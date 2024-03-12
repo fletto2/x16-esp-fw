@@ -1,0 +1,3 @@
+[submodule "components/libsmb2"]
+	path = components/libsmb2
+	url = https://codeberg.org/smrobtzz/libsmb2.git
