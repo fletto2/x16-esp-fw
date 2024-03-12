@@ -1,0 +1,7 @@
+BasedOnStyle: WebKit
+IndentWidth: 4
+AlignConsecutiveDeclarations: true
+AlignConsecutiveMacros: true
+AlignAfterOpenBracket: false
+Cpp11BracedListStyle: false
+PointerAlignment: Right
