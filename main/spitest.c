@@ -15,6 +15,7 @@
 #include "spi.h"
 #include "spitest.h"
 #include "wifi.h"
+#include "flash.h"
 
 // X16 -> ESP32
 // 0 - cmd
@@ -34,7 +35,7 @@
 // 0..n - data
 // n - status byte
 
-static void main_task(void *arg)
+static void dos_task(void *arg)
 {
     dos_t               *dos;
     struct smb2_context *smb = smb2_init_context();
@@ -56,6 +57,10 @@ static void main_task(void *arg)
     dos_exec(dos);
 }
 
+#if FW_DEVICE_ONLY==1 && FW_FLASH_ONLY==1
+    #error "invalid FW mode"
+#endif
+
 void app_main(void)
 {
     ESP_LOGE(TAG, "started");
@@ -70,5 +75,13 @@ void app_main(void)
 
     ESP_LOGI(WIFI_TAG, "ESP_WIFI_MODE_STA");
     wifi_init_sta();
-    xTaskCreatePinnedToCore(main_task, "Main task", 16384, NULL, 1, NULL, 0);
+
+    //#if FW_DEVICE_ONLY==1 || FW_CALYPSO==1
+    #if FW_DEVICE_ONLY==1
+        xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, NULL, 0);
+    #endif
+
+    #if FW_FLASH_ONLY==1 || FW_CALPYSO==1
+        xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, NULL, 1);
+    #endif
 }

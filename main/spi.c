@@ -30,7 +30,7 @@ static void post_trans_cb(spi_slave_transaction_t *t)
 
 static void cs_isr(void *)
 {
-    gpio_set_level(GPIO_READY, 0);
+    gpio_set_level(GPIO_DEV_READY, 0);
 }
 
 void spi_init()
@@ -38,16 +38,16 @@ void spi_init()
     esp_err_t ret;
 
     spi_bus_config_t buscfg = {
-        .mosi_io_num = GPIO_MOSI,
-        .miso_io_num = GPIO_MISO,
-        .sclk_io_num = GPIO_SCLK,
+        .mosi_io_num = GPIO_DEV_MOSI,
+        .miso_io_num = GPIO_DEV_MISO,
+        .sclk_io_num = GPIO_DEV_SCLK,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1
     };
 
     spi_slave_interface_config_t slvcfg = {
         .mode = 0,
-        .spics_io_num = GPIO_CS,
+        .spics_io_num = GPIO_DEV_CS,
         .queue_size = 101,
         .flags = 0,
         .post_setup_cb = post_setup_cb,
@@ -55,22 +55,22 @@ void spi_init()
     };
 
     gpio_config_t g = {
-        .pin_bit_mask = (1 << GPIO_READY),
-        .mode = GPIO_MODE_OUTPUT,
-        .intr_type = GPIO_INTR_DISABLE
+        .pin_bit_mask = (1 << GPIO_DEV_READY),
+        .mode = GPIO_DEV_MODE_OUTPUT,
+        .intr_type = GPIO_DEV_INTR_DISABLE
     };
     ret = gpio_config(&g);
     assert(ret == ESP_OK);
-    gpio_set_level(GPIO_READY, 0);
+    gpio_set_level(GPIO_DEV_READY, 0);
 
-    gpio_set_pull_mode(GPIO_MOSI, GPIO_PULLUP_ONLY);
-    gpio_set_pull_mode(GPIO_SCLK, GPIO_PULLUP_ONLY);
-    gpio_set_pull_mode(GPIO_CS, GPIO_PULLUP_ONLY);
+    gpio_set_pull_mode(GPIO_DEV_MOSI, GPIO_PULLUP_ONLY);
+    gpio_set_pull_mode(GPIO_DEV_SCLK, GPIO_PULLUP_ONLY);
+    gpio_set_pull_mode(GPIO_DEV_CS, GPIO_PULLUP_ONLY);
 
-    gpio_set_intr_type(GPIO_CS, GPIO_INTR_NEGEDGE);
+    gpio_set_intr_type(GPIO_DEV_CS, GPIO_INTR_NEGEDGE);
     gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3);
-    gpio_isr_handler_add(GPIO_CS, cs_isr, NULL);
-    gpio_intr_enable(GPIO_CS);
+    gpio_isr_handler_add(GPIO_DEV_CS, cs_isr, NULL);
+    gpio_intr_enable(GPIO_DEV_CS);
 
     ret = spi_slave_initialize(SPI2_HOST, &buscfg, &slvcfg, SPI_DMA_CH_AUTO);
     assert(ret == ESP_OK);
