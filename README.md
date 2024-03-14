@@ -11,15 +11,27 @@ idf_tools.py install esp-clang
 
 ### Build with  
 ```shell
+idf.py build -DFW_DIY
+```
+or
+```shell
 idf.py build -DFW_CALYPSO
 ```
 
 ### Read VERA firmware  
 ```shell
+curl -o vera.bin http://veraesp.local:8080/firmware
+```
+or
+```shell
 curl -o vera.bin http://calypso.local:8080/firmware
 ```
 
 ### Write VERA firmware  
+```shell
+curl -X POST -d @vera.bin http://veraesp.local:8080/firmware
+```
+or
 ```shell
 curl -X POST -d @vera.bin http://calypso.local:8080/firmware
 ```

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <sys/socket.h>
 
+#include <driver/gpio.h>
 #include <driver/gptimer.h>
 #include <esp_log.h>
 
@@ -15,8 +16,10 @@
 #include "spitest.h"
 
 static gptimer_handle_t s_gptimer = NULL;
-void                    dos_chan_read(dos_t *);
-void                    dos_chan_readdir(dos_t *);
+static void             dos_chan_read(dos_t *);
+static void             dos_chan_readdir(dos_t *);
+static bool             dos_spi_transfer(dos_t *);
+static void             dos_shutdown(dos_t *);
 
 dos_t *dos_init(struct smb2_context *smb, struct smb2_url *url)
 {
@@ -61,9 +64,10 @@ void dos_exec(dos_t *dos)
 {
     uint8_t h, l;
 
-    bool do_it = false;
+    bool log_time = false;
     while (1) {
-        spi_transfer();
+        if (dos_spi_transfer(dos))
+            continue;
 
         s_tx_buf[0] = 0;
         s_tx_buf[1] = DOS_STATUS_OK;
@@ -119,10 +123,7 @@ void dos_exec(dos_t *dos)
                 dos->chan->name[dos->pos] = 0;
                 ESP_LOGE(DOS_TAG, "opened %s\n", dos->chan->name);
                 if (dos->chan->name[0] == 0x51) {
-                    smb2_disconnect_share(dos->smb);
-                    smb2_destroy_url(dos->url);
-                    smb2_destroy_context(dos->smb);
-                    ESP_LOGE(DOS_TAG, "shutdown");
+                    dos_shutdown(dos);
                 } else if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
                     dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
 
@@ -151,7 +152,7 @@ void dos_exec(dos_t *dos)
         case DOS_CMD_UNTLK:
             if (dos->talking) {
                 dos->talking = false;
-                do_it = true;
+                log_time = true;
                 gptimer_get_raw_count(s_gptimer, &dos->end_time);
             } else {
                 abort();
@@ -201,10 +202,12 @@ void dos_exec(dos_t *dos)
             break;
         }
 
-        spi_transfer();
-        if (do_it) {
+        if (dos_spi_transfer(dos))
+            continue;
+
+        if (log_time) {
             ESP_LOGE(DOS_TAG, "action took %llu us", dos->end_time - dos->start_time);
-            do_it = false;
+            log_time = false;
         }
     }
 }
@@ -294,4 +297,57 @@ void dos_chan_readdir(dos_t *dos)
     }
     smb2_closedir(dos->smb, dir);
     dos->chan->len = pos;
+}
+
+static void dos_stop()
+{
+    spi_slave_free(SPI2_HOST);
+    gpio_intr_disable(GPIO_DEV_CS);
+    gpio_isr_handler_remove(GPIO_DEV_CS);
+
+    xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
+    if (xTaskNotifyIndexed(
+            s_flash_task,
+            FLASH_MAILBOX,
+            FLASH_MSG_ACK,
+            eSetValueWithOverwrite)
+        == pdPASS)
+        ESP_LOGE(DOS_TAG, "DOS pass");
+    ESP_LOGE(DOS_TAG, "DOS stopped");
+    uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
+    switch (msg) {
+    case DOS_MSG_CONT:
+        spi_init();
+        ESP_LOGE(DOS_TAG, "DOS continuing");
+        break;
+    default:
+        ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
+        abort();
+    }
+}
+
+static void dos_shutdown(dos_t *dos)
+{
+    smb2_disconnect_share(dos->smb);
+    smb2_destroy_url(dos->url);
+    smb2_destroy_context(dos->smb);
+    spi_slave_free(SPI2_HOST);
+    ESP_LOGE(DOS_TAG, "shutdown");
+}
+
+static bool dos_spi_transfer(dos_t *dos)
+{
+    // spi_slave_queue_trans(SPI2_HOST, &s_xfer, portMAX_DELAY);
+    uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
+    switch (msg) {
+    case DOS_MSG_STOP:
+        dos_stop();
+        return true;
+    case DOS_MSG_SPI:
+        assert(s_xfer.trans_len % 8 == 0);
+        return false;
+    default:
+        ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
+        abort();
+    }
 }

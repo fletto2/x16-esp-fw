@@ -1,17 +1,13 @@
 if (FW_CALYPSO)
-    set(CFG_SRC dos.c spi.c flash.c)
+    set(HW_SRC hw_calypso.c)
 endif()
 
-if (FW_DEVICE_ONLY)
-    set(CFG_SRC dos.c spi.c)
-endif()
-
-if (FW_FLASH_ONLY)
-    set(CFG_SRC flash.c)
+if (FW_DIY)
+    set(HW_SRC hw_diy.c)
 endif()
 
 idf_component_register(
-    SRCS spitest.c wifi.c ${CFG_SRC}
+    SRCS spitest.c wifi.c dos.c spi.c flash.c ${HW_SRC}
     INCLUDE_DIRS include
 )
 
@@ -21,14 +17,8 @@ else()
     add_compile_definitions(FW_CALYPSO=0)
 endif()
 
-if (FW_DEVICE_ONLY)
-    add_compile_definitions(FW_DEVICE_ONLY=1)
+if (FW_DIY)
+    add_compile_definitions(FW_DIY=1)
 else()
-    add_compile_definitions(FW_DEVICE_ONLY=0)
-endif()
-
-if (FW_FLASH_ONLY)
-    add_compile_definitions(FW_FLASH_ONLY=1)
-else()
-    add_compile_definitions(FW_FLASH_ONLY=0)
+    add_compile_definitions(FW_DIY=0)
 endif()

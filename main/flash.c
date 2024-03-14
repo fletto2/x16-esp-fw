@@ -15,7 +15,8 @@
 
 const UBaseType_t   ARRAY_INDEX = 0;
 static TaskHandle_t s_task_to_notify = NULL;
-static esp_flash_t *chip;
+static esp_flash_t *s_chip;
+static httpd_req_t *s_req;
 
 static void flash_begin()
 {
@@ -36,9 +37,9 @@ static void flash_begin()
     ESP_LOGE(TAG, "cdone low");
 
     spi_bus_config_t bus_config = {
-        .mosi_io_num = GPIO_FLASH_MOSI,
-        .miso_io_num = GPIO_FLASH_MISO,
-        .sclk_io_num = GPIO_FLASH_SCLK,
+        .mosi_io_num = GPIO_FPGA_MOSI,
+        .miso_io_num = GPIO_FPGA_MISO,
+        .sclk_io_num = GPIO_FPGA_SCLK,
         .data2_io_num = -1,
         .data3_io_num = -1,
         .data4_io_num = -1,
@@ -50,27 +51,30 @@ static void flash_begin()
         .isr_cpu_id = 1,
     };
     ESP_ERROR_CHECK(spi_bus_initialize(SPI_HOST, &bus_config, SPI_DMA_CH_AUTO));
-    // chip = malloc(sizeof(esp_flash_t));
     esp_flash_spi_device_config_t flash_config = {
         .host_id = SPI_HOST,
-        .cs_io_num = GPIO_FLASH_CS,
+        .cs_io_num = GPIO_FPGA_CS,
         .io_mode = SPI_FLASH_FASTRD,
         .input_delay_ns = 0,
-        .freq_mhz = 12,
+#if FW_CALYPSO == 1
+        .freq_mhz = 80,
+#else
+        .freq_mhz = 15,
+#endif
     };
-    ESP_ERROR_CHECK(spi_bus_add_flash_device(&chip, &flash_config));
-    ESP_ERROR_CHECK(esp_flash_init(chip));
+    ESP_ERROR_CHECK(spi_bus_add_flash_device(&s_chip, &flash_config));
+    ESP_ERROR_CHECK(esp_flash_init(s_chip));
     ESP_LOGE(TAG, "flash_begin done");
 }
 
 static void flash_end()
 {
-    spi_bus_remove_flash_device(chip);
+    spi_bus_remove_flash_device(s_chip);
     spi_bus_free(SPI_HOST);
     gpio_config_t gpio_cfg = {
-        .pin_bit_mask = (1 << GPIO_RESET) | (1 << GPIO_FLASH_MOSI)
-            | (1 << GPIO_FLASH_MISO) | (1 << GPIO_FLASH_SCLK)
-            | (1 << GPIO_FLASH_CS),
+        .pin_bit_mask = (1 << GPIO_RESET) | (1 << GPIO_FPGA_MOSI)
+            | (1 << GPIO_FPGA_MISO) | (1 << GPIO_FPGA_SCLK)
+            | (1 << GPIO_FPGA_CS),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -78,41 +82,34 @@ static void flash_end()
     };
     ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
     ESP_LOGE(TAG, "flash_end done");
+    xTaskNotifyIndexed(
+        s_dos_task,
+        DOS_MAILBOX,
+        DOS_MSG_CONT,
+        eSetValueWithOverwrite);
 }
 
 esp_err_t firmware_post_handler(httpd_req_t *req)
 {
-    char *fw_bin = malloc(131072);
+    httpd_req_async_handler_begin(req, &s_req);
+#if 0
+    xTaskNotifyIndexed(
+        s_flash_task,
+        FLASH_MAILBOX,
+        FLASH_MSG_START_WRITE, eSetValueWithOverwrite);
+#endif
 
-    int ret = httpd_req_recv(req, fw_bin, 4);
-    if (ret <= 0) {
-        if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
-            httpd_resp_send_408(req);
-        }
-        return ESP_FAIL;
-    }
-
-    flash_begin();
-    ESP_ERROR_CHECK(esp_flash_erase_region(chip, 0, 131072));
-    ESP_ERROR_CHECK(esp_flash_write(chip, fw_bin, 0, 131072));
-    flash_end();
-
-    const char resp[] = "VERA flash complete";
-    httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
     return ESP_OK;
 }
 
 esp_err_t firmware_get_handler(httpd_req_t *req)
 {
-    char *fw_bin = calloc(104156, 1);
-    flash_begin();
-    ESP_ERROR_CHECK(esp_flash_read(chip, fw_bin, 0, 104156));
-    flash_end();
+    httpd_req_async_handler_begin(req, &s_req);
+    xTaskNotifyIndexed(
+        s_flash_task,
+        FLASH_MAILBOX,
+        FLASH_MSG_START_READ, eSetValueWithOverwrite);
 
-    ESP_LOGE(TAG, "first byte %x", (unsigned)fw_bin[0]);
-
-    httpd_resp_set_type(req, "application/octet-stream");
-    httpd_resp_send(req, fw_bin, 104156);
     return ESP_OK;
 }
 
@@ -147,18 +144,6 @@ httpd_uri_t uri_fw_get = {
 
 void flash_task(void *arg)
 {
-    gpio_config_t gpio_cfg = {
-        .pin_bit_mask = (1 << GPIO_RESET) | (1 << GPIO_CDONE)
-            | (1 << GPIO_FLASH_MOSI) | (1 << GPIO_FLASH_MISO)
-            | (1 << GPIO_FLASH_SCLK) | (1 << GPIO_FLASH_CS),
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-
-    ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
-
     httpd_config_t config;
     httpd_handle_t server;
     esp_err_t      err = mdns_init();
@@ -183,10 +168,51 @@ void flash_task(void *arg)
     httpd_register_uri_handler(server, &uri_fw_get);
     ESP_LOGE(TAG, "HTTPD started");
 
-    ulTaskNotifyTakeIndexed(ARRAY_INDEX, pdTRUE, portMAX_DELAY);
-    httpd_stop(server);
-    ESP_LOGE(TAG, "HTTPD stopped");
     while (1) {
-        sleep(100);
+        uint32_t msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
+        xTaskNotifyIndexed(s_dos_task,
+            DOS_MAILBOX,
+            DOS_MSG_STOP,
+            eSetValueWithOverwrite);
+        assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
+
+        switch (msg) {
+        case FLASH_MSG_START_READ: {
+            char *fw_bin = calloc(131072, 1);
+            flash_begin();
+            ESP_ERROR_CHECK(esp_flash_read(s_chip, fw_bin, 0, 104156));
+            flash_end();
+
+            ESP_LOGE(TAG, "first byte %x", (unsigned)fw_bin[0]);
+
+            httpd_resp_set_type(s_req, "application/octet-stream");
+            httpd_resp_send(s_req, fw_bin, 104156);
+            break;
+        }
+        case FLASH_MSG_START_WRITE: {
+            flash_begin();
+            char *fw_bin = malloc(131072);
+
+            int ret = httpd_req_recv(s_req, fw_bin, 4);
+            if (ret <= 0) {
+                if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
+                    httpd_resp_send_408(s_req);
+                }
+            }
+
+            flash_begin();
+#if 0
+            ESP_ERROR_CHECK(esp_flash_erase_region(s_chip, 0, 131072));
+            ESP_ERROR_CHECK(esp_flash_write(s_chip, fw_bin, 0, 131072));
+#endif
+            flash_end();
+
+            const char resp[] = "VERA flash complete";
+            httpd_resp_send(s_req, resp, HTTPD_RESP_USE_STRLEN);
+            break;
+        }
+        default:
+            break;
+        }
     }
 }

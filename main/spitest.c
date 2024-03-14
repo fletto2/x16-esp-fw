@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <driver/gpio.h>
 #include <esp_log.h>
 #include <esp_wifi.h>
 #include <nvs_flash.h>
@@ -12,10 +13,13 @@
 #include <smb2/smb2.h>
 
 #include "dos.h"
+#include "flash.h"
 #include "spi.h"
 #include "spitest.h"
 #include "wifi.h"
-#include "flash.h"
+
+TaskHandle_t s_flash_task;
+TaskHandle_t s_dos_task;
 
 // X16 -> ESP32
 // 0 - cmd
@@ -38,6 +42,7 @@
 static void dos_task(void *arg)
 {
     dos_t               *dos;
+//#if 0
     struct smb2_context *smb = smb2_init_context();
     struct smb2_url     *url
         = smb2_parse_url(smb, "smb://alsdkjflajsdf@192.168.1.77/guest_share");
@@ -51,18 +56,22 @@ static void dos_task(void *arg)
         ESP_LOGE(DOS_TAG, "smb2_connect_share failed: %s", smb2_get_error(smb));
     }
     smb2_set_timeout(smb, 1);
+//#endif
 
     spi_init();
     dos = dos_init(smb, url);
+    //dos = dos_init(NULL, NULL);
     dos_exec(dos);
 }
 
-#if FW_DEVICE_ONLY==1 && FW_FLASH_ONLY==1
-    #error "invalid FW mode"
-#endif
-
 void app_main(void)
 {
+    gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3);
+#if FW_CALYPSO == 1
+    hw_calypso_init();
+#elif FW_DIY == 1
+    hw_diy_init();
+#endif
     ESP_LOGE(TAG, "started");
     // Initialize NVS
     esp_err_t ret = nvs_flash_init();
@@ -76,12 +85,6 @@ void app_main(void)
     ESP_LOGI(WIFI_TAG, "ESP_WIFI_MODE_STA");
     wifi_init_sta();
 
-    //#if FW_DEVICE_ONLY==1 || FW_CALYPSO==1
-    #if FW_DEVICE_ONLY==1
-        xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, NULL, 0);
-    #endif
-
-    #if FW_FLASH_ONLY==1 || FW_CALPYSO==1
-        xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, NULL, 1);
-    #endif
+    xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &s_dos_task, 0);
+    xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &s_flash_task, 1);
 }

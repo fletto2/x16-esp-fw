@@ -10,4 +10,3 @@ extern uint8_t s_tx_buf[260];
 extern uint8_t s_rx_buf[260];
 
 void spi_init();
-void spi_transfer();
