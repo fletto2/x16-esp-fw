@@ -7,22 +7,21 @@
 #include <freertos/event_groups.h>
 
 #if FW_CALYPSO == 1
-#error "fixme"
-#define GPIO_FPGA_MOSI 1
-#define GPIO_FPGA_MISO 1
-#define GPIO_FPGA_SCLK 1
-#define GPIO_FPGA_CS   1
-#define GPIO_SD_MOSI   1
-#define GPIO_SD_MISO   1
-#define GPIO_SD_SCLK   1
-#define GPIO_SD_CS     1
-#define GPIO_SD_EN     1
-#define GPIO_RESET     1
-#define GPIO_CDONE     1
+#define GPIO_FPGA_MOSI 37
+#define GPIO_FPGA_MISO 35
+#define GPIO_FPGA_SCLK 36
+#define GPIO_FPGA_CS   38
+#define GPIO_SD_MOSI   10
+#define GPIO_SD_MISO   12
+#define GPIO_SD_SCLK   11
+#define GPIO_SD_CS     9
+#define GPIO_SD_EN     46
+#define GPIO_RESET     47
+#define GPIO_CDONE     14
 
 // I2C pins
 #define GPIO_DEV_CS    1
-#define GPIO_READY     1
+#define GPIO_READY     8
 #define NET_NAME       "calypso"
 
 void hw_calypso_init(void);
