@@ -19,6 +19,8 @@
 #define GPIO_SD_EN     1
 #define GPIO_RESET     1
 #define GPIO_CDONE     1
+
+// I2C pins
 #define GPIO_DEV_CS    1
 #define GPIO_READY     1
 #define NET_NAME       "calypso"
@@ -32,8 +34,8 @@ void hw_calypso_init(void);
 #define GPIO_FPGA_CS   16
 #define GPIO_RESET     17
 #define GPIO_CDONE     18
-#define GPIO_DEV_CS    9
-#define GPIO_READY     10
+#define GPIO_DEV_CS    14
+#define GPIO_READY     4
 #define NET_NAME       "veraesp"
 
 void hw_diy_init(void);

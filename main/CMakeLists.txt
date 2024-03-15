@@ -7,7 +7,7 @@ if (FW_DIY)
 endif()
 
 idf_component_register(
-    SRCS spitest.c wifi.c dos.c spi.c flash.c ${HW_SRC}
+    SRCS main.c wifi.c dos.c spi.c flash.c ${HW_SRC}
     INCLUDE_DIRS include
 )
 

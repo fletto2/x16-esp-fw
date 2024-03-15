@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <driver/gpio.h>
 
-#include "spitest.h"
+#include "defs.h"
 
 void hw_diy_init()
 {

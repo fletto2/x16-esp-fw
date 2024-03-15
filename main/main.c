@@ -15,7 +15,7 @@
 #include "dos.h"
 #include "flash.h"
 #include "spi.h"
-#include "spitest.h"
+#include "defs.h"
 #include "wifi.h"
 
 TaskHandle_t s_flash_task;
@@ -56,6 +56,7 @@ static void dos_task(void *arg)
         ESP_LOGE(DOS_TAG, "smb2_connect_share failed: %s", smb2_get_error(smb));
     }
     smb2_set_timeout(smb, 1);
+    ESP_LOGE(DOS_TAG, "smb success");
 //#endif
 
     spi_init();

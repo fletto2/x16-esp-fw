@@ -4,7 +4,7 @@
 #include <driver/spi_slave.h>
 #include <esp_log.h>
 
-#include "spitest.h"
+#include "defs.h"
 
 spi_slave_transaction_t s_xfer;
 uint8_t                 s_tx_buf[260] __attribute__((aligned(4)));

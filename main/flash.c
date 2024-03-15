@@ -8,8 +8,8 @@
 #include <esp_log.h>
 #include <mdns.h>
 
+#include "defs.h"
 #include "flash.h"
-#include "spitest.h"
 
 #define SPI_HOST SPI3_HOST
 
@@ -56,11 +56,11 @@ static void flash_begin()
         .cs_io_num = GPIO_FPGA_CS,
         .io_mode = SPI_FLASH_FASTRD,
         .input_delay_ns = 0,
-#if FW_CALYPSO == 1
-        .freq_mhz = 80,
-#else
+        // #if FW_CALYPSO == 1
+        //.freq_mhz = 80,
+        // #else
         .freq_mhz = 15,
-#endif
+        // #endif
     };
     ESP_ERROR_CHECK(spi_bus_add_flash_device(&s_chip, &flash_config));
     ESP_ERROR_CHECK(esp_flash_init(s_chip));

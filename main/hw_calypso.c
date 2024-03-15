@@ -2,7 +2,7 @@
 #include <driver/gpio.h>
 #include <esp_attr.h>
 
-#include "spitest.h"
+#include "defs.h"
 
 static void IRAM_ATTR calypso_cdone_irq(void *)
 {

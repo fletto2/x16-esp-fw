@@ -13,7 +13,7 @@
 
 #include "dos.h"
 #include "spi.h"
-#include "spitest.h"
+#include "defs.h"
 
 static gptimer_handle_t s_gptimer = NULL;
 static void             dos_chan_read(dos_t *);
@@ -337,14 +337,18 @@ static void dos_shutdown(dos_t *dos)
 
 static bool dos_spi_transfer(dos_t *dos)
 {
-    // spi_slave_queue_trans(SPI2_HOST, &s_xfer, portMAX_DELAY);
+    spi_slave_queue_trans(SPI2_HOST, &s_xfer, portMAX_DELAY);
     uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     switch (msg) {
     case DOS_MSG_STOP:
         dos_stop();
         return true;
     case DOS_MSG_SPI:
-        assert(s_xfer.trans_len % 8 == 0);
+        if (s_xfer.trans_len % 8 != 0) {
+            ESP_LOGE(DOS_TAG, "BAD READ: transfer length was %u", s_xfer.trans_len);
+            abort();
+        }
+        //assert(s_xfer.trans_len % 8 == 0);
         return false;
     default:
         ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
