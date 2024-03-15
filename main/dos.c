@@ -331,7 +331,6 @@ static void dos_shutdown(dos_t *dos)
     smb2_disconnect_share(dos->smb);
     smb2_destroy_url(dos->url);
     smb2_destroy_context(dos->smb);
-    spi_slave_free(SPI2_HOST);
     ESP_LOGE(DOS_TAG, "shutdown");
 }
 
