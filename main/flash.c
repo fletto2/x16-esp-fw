@@ -92,12 +92,10 @@ static void flash_end()
 esp_err_t firmware_post_handler(httpd_req_t *req)
 {
     httpd_req_async_handler_begin(req, &s_req);
-#if 0
     xTaskNotifyIndexed(
         s_flash_task,
         FLASH_MAILBOX,
         FLASH_MSG_START_WRITE, eSetValueWithOverwrite);
-#endif
 
     return ESP_OK;
 }
@@ -193,7 +191,7 @@ void flash_task(void *arg)
             flash_begin();
             char *fw_bin = malloc(131072);
 
-            int ret = httpd_req_recv(s_req, fw_bin, 4);
+            int ret = httpd_req_recv(s_req, fw_bin, 131072);
             if (ret <= 0) {
                 if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
                     httpd_resp_send_408(s_req);
@@ -201,10 +199,8 @@ void flash_task(void *arg)
             }
 
             flash_begin();
-#if 0
             ESP_ERROR_CHECK(esp_flash_erase_region(s_chip, 0, 131072));
             ESP_ERROR_CHECK(esp_flash_write(s_chip, fw_bin, 0, 131072));
-#endif
             flash_end();
 
             const char resp[] = "VERA flash complete";
