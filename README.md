@@ -11,11 +11,11 @@ idf_tools.py install esp-clang
 
 ### Build with  
 ```shell
-idf.py build -DFW_DIY
+idf.py build -DFW_DIY=1
 ```
 or
 ```shell
-idf.py build -DFW_CALYPSO
+idf.py build -DFW_CALYPSO=1
 ```
 
 ### Read VERA firmware  
