@@ -42,26 +42,8 @@ TaskHandle_t s_dos_task;
 static void dos_task(void *arg)
 {
     dos_t               *dos;
-#if 0
-    struct smb2_context *smb = smb2_init_context();
-    struct smb2_url     *url
-        = smb2_parse_url(smb, "smb://alsdkjflajsdf@192.168.1.77/guest_share");
-    if (url == NULL) {
-        ESP_LOGE(DOS_TAG, "failed to parse url: %s", smb2_get_error(smb));
-    }
-
-    smb2_set_version(smb, SMB2_VERSION_ANY2);
-    // smb2_set_security_mode(smb, SMB2_NEGOTIATE_SIGNING_ENABLED);
-    if (smb2_connect_share(smb, url->server, url->share, url->user) != 0) {
-        ESP_LOGE(DOS_TAG, "smb2_connect_share failed: %s", smb2_get_error(smb));
-    }
-    smb2_set_timeout(smb, 1);
-    ESP_LOGE(DOS_TAG, "smb success");
-#endif
-
     spi_init();
-    //dos = dos_init(smb, url);
-    dos = dos_init(NULL, NULL);
+    dos = dos_init();
     dos_exec(dos);
 }
 
