@@ -107,13 +107,10 @@ typedef struct {
     uint64_t start_time;
     uint64_t end_time;
 
-    struct smb2_context *smb;
-    struct smb2_url     *url;
-
     fs_t *fs;
 } dos_t;
 
-dos_t       *dos_init(struct smb2_context *smb, struct smb2_url *url);
+dos_t       *dos_init();
 void         dos_exec(dos_t *dos);
 dos_status_t dos_from_errno(int err);
 

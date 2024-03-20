@@ -26,13 +26,12 @@ static gptimer_handle_t s_gptimer = NULL;
 static void             dos_chan_read(dos_t *);
 static void             dos_chan_readdir(dos_t *);
 static bool             dos_spi_transfer(dos_t *);
-static void             dos_shutdown(dos_t *);
 static void             dos_handle_command(dos_t *);
 static void             dos_set_status(dos_t *, dos_status_t);
 static void             dos_cmd_mount(dos_t *);
 static void             dos_cmd_unmount(dos_t *dos);
 
-dos_t *dos_init(struct smb2_context *smb, struct smb2_url *url)
+dos_t *dos_init()
 {
     gptimer_config_t timer_config = {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
@@ -64,9 +63,6 @@ dos_t *dos_init(struct smb2_context *smb, struct smb2_url *url)
 
         .start_time = 0,
         .end_time = 0,
-
-        .smb = smb,
-        .url = url,
     };
 
     return dos;
@@ -238,6 +234,7 @@ void dos_exec(dos_t *dos)
 
 void dos_chan_read(dos_t *dos)
 {
+#if 0
     int res;
 
     struct smb2fh *f = smb2_open(dos->smb, dos->chan->name, O_RDONLY);
@@ -256,6 +253,7 @@ void dos_chan_read(dos_t *dos)
 
     res = smb2_close(dos->smb, f);
     assert(res == 0);
+#endif
 }
 
 void dos_chan_readdir(dos_t *dos)
@@ -352,14 +350,6 @@ static void dos_stop()
         ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
         abort();
     }
-}
-
-static void dos_shutdown(dos_t *dos)
-{
-    smb2_disconnect_share(dos->smb);
-    smb2_destroy_url(dos->url);
-    smb2_destroy_context(dos->smb);
-    ESP_LOGE(DOS_TAG, "shutdown");
 }
 
 static bool dos_spi_transfer(dos_t *dos)
