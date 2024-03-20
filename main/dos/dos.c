@@ -11,15 +11,26 @@
 #include <smb2/libsmb2.h>
 #include <smb2/smb2.h>
 
+#include "defs.h"
 #include "dos.h"
 #include "spi.h"
-#include "defs.h"
+
+static const char *dos_status_str[] = {
+    "OK",
+    "BAD URL",
+    "CONNECT FAIL",
+    "BAD SYNTAX",
+};
 
 static gptimer_handle_t s_gptimer = NULL;
 static void             dos_chan_read(dos_t *);
 static void             dos_chan_readdir(dos_t *);
 static bool             dos_spi_transfer(dos_t *);
 static void             dos_shutdown(dos_t *);
+static void             dos_handle_command(dos_t *);
+static void             dos_set_status(dos_t *, dos_status_t);
+static void             dos_cmd_mount(dos_t *);
+static void             dos_cmd_unmount(dos_t *dos);
 
 dos_t *dos_init(struct smb2_context *smb, struct smb2_url *url)
 {
@@ -36,6 +47,7 @@ dos_t *dos_init(struct smb2_context *smb, struct smb2_url *url)
     for (int i = 0; i < 16; i++) {
         chans[i].name = malloc(256);
     }
+    chans[15].data = malloc(81);
 
     dos_t *dos = malloc(sizeof(dos_t));
     *dos = (dos_t) {
@@ -88,11 +100,14 @@ void dos_exec(dos_t *dos)
             dos->nchan = l;
             dos->talking = true;
             dos->pos = 0;
-            gptimer_get_raw_count(s_gptimer, &dos->start_time);
+            // gptimer_get_raw_count(s_gptimer, &dos->start_time);
             if (dos->chan->name[0] == 0x24) {
                 dos_chan_readdir(dos);
-            } else {
-                dos_chan_read(dos);
+            } /* else {
+                 dos_chan_read(dos);
+             }*/
+            if (l == DOS_CHANNEL_CMD) {
+                ESP_LOGE(DOS_TAG, "error talking");
             }
             break;
         case DOS_CMD_LISTN:
@@ -105,7 +120,11 @@ void dos_exec(dos_t *dos)
             dos->nchan = l;
             switch (h) {
             case 0x60: // SECOND
-                abort();
+                ESP_LOGE(DOS_TAG, "SECOND %u", (unsigned)l);
+                if (dos->nchan == DOS_CHANNEL_CMD) {
+                    dos->opening = true;
+                    dos->pos = 0;
+                }
                 break;
             case 0xE0: // CLOSE
                 break;
@@ -121,24 +140,28 @@ void dos_exec(dos_t *dos)
                 dos->opening = false;
                 dos->listening = false;
                 dos->chan->name[dos->pos] = 0;
-                ESP_LOGE(DOS_TAG, "opened %s\n", dos->chan->name);
-                if (dos->chan->name[0] == 0x51) {
-                    dos_shutdown(dos);
-                } else if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
-                    dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
 
-                    struct sockaddr_in saddr;
-                    saddr.sin_family = AF_INET;
-                    saddr.sin_addr.s_addr = inet_addr(dos->chan->name + 9);
-                    saddr.sin_port = htons(128);
+                if (dos->nchan == DOS_CHANNEL_CMD && dos->pos != 0) {
+                    dos_handle_command(dos);
+                } else {
+                    if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
+                        dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
 
-                    if (connect(dos->chan->fd, (struct sockaddr *)&saddr, sizeof(saddr)) != 0) {
-                        printf("failed to connect\n");
-                    } else {
-                        printf("connected to %s:128 successfully\n", dos->chan->name);
+                        struct sockaddr_in saddr;
+                        saddr.sin_family = AF_INET;
+                        saddr.sin_addr.s_addr = inet_addr(dos->chan->name + 9);
+                        saddr.sin_port = htons(128);
+
+                        if (connect(dos->chan->fd, (struct sockaddr *)&saddr, sizeof(saddr)) != 0) {
+                            printf("failed to connect\n");
+                        } else {
+                            printf("connected to %s:128 successfully\n", dos->chan->name);
+                        }
                     }
                 }
+
             } else if (dos->listening) {
+                ESP_LOGE(DOS_TAG, "listening");
                 abort();
             }
             break;
@@ -155,6 +178,7 @@ void dos_exec(dos_t *dos)
                 log_time = true;
                 gptimer_get_raw_count(s_gptimer, &dos->end_time);
             } else {
+                ESP_LOGE(DOS_TAG, "talking");
                 abort();
             }
             break;
@@ -236,9 +260,12 @@ void dos_chan_read(dos_t *dos)
 
 void dos_chan_readdir(dos_t *dos)
 {
-    struct smb2dir *dir = smb2_opendir(dos->smb, "");
+    dir_t       *dir = NULL;
+    dos_status_t status = dos->fs->opendir(dos->fs, "", &dir);
     if (dir == NULL) {
-        ESP_LOGE(DOS_TAG, "failed to open dir: %s", smb2_get_error(dos->smb));
+        ESP_LOGE(DOS_TAG, "failed to open dir");
+        dos_set_status(dos, status);
+        return;
     }
 
     uint8_t *listing_buf = realloc(dos->chan->data, 1024);
@@ -252,12 +279,12 @@ void dos_chan_readdir(dos_t *dos)
     buf = (char *)&listing_buf[pos];
 
     // FIXME: i don't like this
-    struct smb2dirent *ent;
-    while ((ent = smb2_readdir(dos->smb, dir))) {
+    dirent_t *ent;
+    while ((ent = dir->next(dir))) {
         if (!strcmp(ent->name, ".") || !strcmp(ent->name, ".."))
             continue;
 
-        uint16_t sz = ent->st.smb2_size / 256;
+        uint16_t sz = ent->sz / 256;
         buf[0] = sz;
         buf[1] = sz >> 8;
         buf += 2;
@@ -287,7 +314,7 @@ void dos_chan_readdir(dos_t *dos)
         }
         pos += 17;
         buf = (char *)&listing_buf[pos];
-        if (ent->st.smb2_type == SMB2_TYPE_FILE) {
+        if (ent->type == DOS_DIRENT_FILE) {
             pos += snprintf(buf, 1024 - pos, " PRG") + 3;
             buf = (char *)&listing_buf[pos];
         } else {
@@ -295,8 +322,9 @@ void dos_chan_readdir(dos_t *dos)
             buf = (char *)&listing_buf[pos];
         }
     }
-    smb2_closedir(dos->smb, dir);
+    dir->close(dir);
     dos->chan->len = pos;
+    dos_set_status(dos, DOS_OK);
 }
 
 static void dos_stop()
@@ -347,10 +375,54 @@ static bool dos_spi_transfer(dos_t *dos)
             ESP_LOGE(DOS_TAG, "BAD READ: transfer length was %u", s_xfer.trans_len);
             abort();
         }
-        //assert(s_xfer.trans_len % 8 == 0);
+        // assert(s_xfer.trans_len % 8 == 0);
         return false;
     default:
         ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
         abort();
     }
+}
+
+static void dos_handle_command(dos_t *dos)
+{
+    if (strncmp(dos->chan->name, "X-M:", 4) == 0) {
+        ESP_LOGE(DOS_TAG, "mount %s", dos->chan->name);
+        dos_cmd_mount(dos);
+    } else if (strncmp(dos->chan->name, "X-U", 3) == 0) {
+        ESP_LOGE(DOS_TAG, "unmount");
+        dos_cmd_unmount(dos);
+    } else if (strncmp(dos->chan->name, "X-WC:", 5) == 0) {
+        ESP_LOGE(DOS_TAG, "wc %s", dos->chan->name);
+    } else if (strncmp(dos->chan->name, "X-WD", 4) == 0) {
+        ESP_LOGE(DOS_TAG, "wd");
+    } else {
+        dos_set_status(dos, DOS_ERR(BAD_SYNTAX));
+        return;
+    }
+}
+
+static void dos_set_status(dos_t *dos, dos_status_t status)
+{
+    ESP_LOGE(DOS_TAG, "set status %u", (unsigned)status.code);
+    int len = snprintf((char *)dos->chans[15].data, 81, "%u,%s,%u,%u\x0D",
+        (unsigned)status.code,
+        dos_status_str[status.code],
+        (unsigned)status.extra1,
+        (unsigned)status.extra2);
+    dos->chans[15].len = (uint64_t)len;
+}
+
+static void dos_cmd_mount(dos_t *dos)
+{
+    dos_status_t status = DOS_ERR(BAD_SYNTAX);
+    if (strncasecmp(dos->chan->name + 4, "SMB://", 6) == 0) {
+        status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
+    }
+    dos_set_status(dos, status);
+}
+
+static void dos_cmd_unmount(dos_t *dos)
+{
+    dos->fs->unmount(dos->fs);
+    dos_set_status(dos, DOS_OK);
 }

@@ -8,6 +8,8 @@
 #include <smb2/libsmb2.h>
 #include <smb2/smb2.h>
 
+#include "defs.h"
+
 #define DOS_CMD_TALK   0
 #define DOS_CMD_TKSA   1
 #define DOS_CMD_UNTLK  2
@@ -28,13 +30,67 @@
 
 #define DOS_CHANNEL_CMD 0xF
 
+#define DOS_OPEN_READ   0
+#define DOS_OPEN_WRITE  1
+#define DOS_OPEN_APPEND 2
+
+#define DOS_STATUS_OK           0
+#define DOS_STATUS_BAD_URL      1
+#define DOS_STATUS_CONNECT_FAIL 2
+#define DOS_STATUS_BAD_SYNTAX   3
+
+#define DOS_OK                                          \
+    (dos_status_t)                                      \
+    {                                                   \
+        .code = DOS_STATUS_OK, .extra1 = 0, .extra2 = 0 \
+    }
+
+#define DOS_ERR(e)                                       \
+    (dos_status_t)                                       \
+    {                                                    \
+        .code = DOS_STATUS_##e, .extra1 = 0, .extra2 = 0 \
+    }
+
+typedef struct fs_t   fs_t;
+typedef struct file_t file_t;
+typedef struct dir_t  dir_t;
+
 typedef struct {
     char    *name;
-    uint8_t  second;
     uint8_t *data;
     uint64_t len;
     int      fd;
 } channel_t;
+
+typedef struct {
+    uint8_t code;
+    uint8_t extra1;
+    uint8_t extra2;
+} dos_status_t;
+
+typedef struct file_t {
+    void (*close)(file_t *file);
+} file_t;
+
+#define DOS_DIRENT_FILE 0
+#define DOS_DIRENT_DIR  1
+
+typedef struct {
+    const char *name;
+    char        type;
+    uint64_t    sz;
+} dirent_t;
+
+typedef struct dir_t {
+    dirent_t *(*next)(dir_t *dir);
+    void (*close)(dir_t *dir);
+} dir_t;
+
+typedef struct fs_t {
+    dos_status_t (*open)(fs_t *fs, char *name, uint8_t mode, file_t **out);
+    dos_status_t (*opendir)(fs_t *fs, char *name, dir_t **out);
+    void (*unmount)(fs_t *fs);
+} fs_t;
 
 typedef struct {
     bool talking;
@@ -53,7 +109,12 @@ typedef struct {
 
     struct smb2_context *smb;
     struct smb2_url     *url;
+
+    fs_t *fs;
 } dos_t;
 
-dos_t *dos_init(struct smb2_context *smb, struct smb2_url *url);
-void   dos_exec(dos_t *dos);
+dos_t       *dos_init(struct smb2_context *smb, struct smb2_url *url);
+void         dos_exec(dos_t *dos);
+dos_status_t dos_from_errno(int err);
+
+dos_status_t smb_fs_mount(char *uri, fs_t **fs);

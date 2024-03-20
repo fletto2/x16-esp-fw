@@ -42,7 +42,7 @@ TaskHandle_t s_dos_task;
 static void dos_task(void *arg)
 {
     dos_t               *dos;
-//#if 0
+#if 0
     struct smb2_context *smb = smb2_init_context();
     struct smb2_url     *url
         = smb2_parse_url(smb, "smb://alsdkjflajsdf@192.168.1.77/guest_share");
@@ -57,11 +57,11 @@ static void dos_task(void *arg)
     }
     smb2_set_timeout(smb, 1);
     ESP_LOGE(DOS_TAG, "smb success");
-//#endif
+#endif
 
     spi_init();
-    dos = dos_init(smb, url);
-    //dos = dos_init(NULL, NULL);
+    //dos = dos_init(smb, url);
+    dos = dos_init(NULL, NULL);
     dos_exec(dos);
 }
 
