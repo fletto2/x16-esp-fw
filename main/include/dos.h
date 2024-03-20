@@ -34,10 +34,13 @@
 #define DOS_OPEN_WRITE  1
 #define DOS_OPEN_APPEND 2
 
-#define DOS_STATUS_OK           0
-#define DOS_STATUS_BAD_URL      1
-#define DOS_STATUS_CONNECT_FAIL 2
-#define DOS_STATUS_BAD_SYNTAX   3
+// http://cini.classiccmp.org/pdf/Commodore/CBM%20DOS%20Quick%20Ref.pdf
+#define DOS_STATUS_OK             0
+#define DOS_STATUS_SYNTAX_ERR     30
+#define DOS_STATUS_CONNECT_FAIL   35
+#define DOS_STATUS_INVALID_URL    36
+#define DOS_STATUS_FILE_NOT_FOUND 62
+#define DOS_STATUS_FILE_EXISTS    63
 
 #define DOS_OK                                          \
     (dos_status_t)                                      \

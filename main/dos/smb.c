@@ -61,7 +61,7 @@ dos_status_t smb_fs_mount(char *uri, fs_t **fs)
     smb_fs.url = smb2_parse_url(smb_fs.ctx, uri);
     if (smb_fs.url == NULL) {
         smb2_destroy_context(smb_fs.ctx);
-        return DOS_ERR(BAD_URL);
+        return DOS_ERR(INVALID_URL);
     }
 
     smb2_set_version(smb_fs.ctx, SMB2_VERSION_ANY2);

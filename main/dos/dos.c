@@ -15,12 +15,24 @@
 #include "dos.h"
 #include "spi.h"
 
+// clang-format off
 static const char *dos_status_str[] = {
-    "OK",
-    "BAD URL",
-    "CONNECT FAIL",
-    "BAD SYNTAX",
+    "OK",                                                        // 0
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 1-10
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 11-20
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,        // 21-29
+    "SYNTAX ERROR",                                              // 30
+    NULL, NULL, NULL, NULL,                                      // 31-34
+    "CONNECTION FAILED",                                         // 35
+    "INVALID URL",                                               // 36
+    NULL, NULL, NULL, NULL,                                      // 37-40
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 41-50
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 51-60
+    NULL,                                                        // 61
+    "FILE NOT FOUND",                                            // 62
+    "FILE EXISTS",                                               // 63
 };
+// clang-format on
 
 static gptimer_handle_t s_gptimer = NULL;
 static void             dos_chan_read(dos_t *);
@@ -386,7 +398,7 @@ static void dos_handle_command(dos_t *dos)
     } else if (strncmp(dos->chan->name, "X-WD", 4) == 0) {
         ESP_LOGE(DOS_TAG, "wd");
     } else {
-        dos_set_status(dos, DOS_ERR(BAD_SYNTAX));
+        dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
         return;
     }
 }
@@ -404,7 +416,7 @@ static void dos_set_status(dos_t *dos, dos_status_t status)
 
 static void dos_cmd_mount(dos_t *dos)
 {
-    dos_status_t status = DOS_ERR(BAD_SYNTAX);
+    dos_status_t status = DOS_ERR(SYNTAX_ERR);
     if (strncasecmp(dos->chan->name + 4, "SMB://", 6) == 0) {
         status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
     }
