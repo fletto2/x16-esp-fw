@@ -187,6 +187,9 @@ void dos_exec(dos_t *dos)
             if (dos->pos < dos->chan->len) {
                 s_tx_buf[0] = dos->chan->data[dos->pos];
                 dos->pos++;
+                if (dos->pos == dos->chan->len) {
+                    dos->chan->len = 0;
+                }
             } else {
                 s_tx_buf[1] = DOS_STATUS_EOF;
             }
@@ -208,6 +211,9 @@ void dos_exec(dos_t *dos)
                     cnt = dos->chan->len - dos->pos;
                 memcpy(s_tx_buf, dos->chan->data + dos->pos, cnt);
                 dos->pos += cnt;
+                if (dos->pos == dos->chan->len) {
+                    dos->chan->len = 0;
+                }
                 s_tx_buf[len] = (uint8_t)cnt;
                 s_tx_buf[len + 1] = (uint8_t)(cnt >> 8);
                 s_tx_buf[len + 2] = DOS_STATUS_OK;
