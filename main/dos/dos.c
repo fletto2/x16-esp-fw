@@ -35,6 +35,7 @@ static const char *dos_status_str[] = {
 // clang-format on
 
 static gptimer_handle_t s_gptimer = NULL;
+static void             dos_chan_open(dos_t *);
 static void             dos_chan_read(dos_t *);
 static void             dos_chan_readdir(dos_t *);
 static bool             dos_spi_transfer(dos_t *);
@@ -95,7 +96,7 @@ void dos_exec(dos_t *dos)
         // ESP_LOGI(TAG, "%x %x %u", (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3], s_xfer.trans_len);
         // ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
 
-        uint16_t len = s_rx_buf[4];
+        uint16_t len = s_rx_buf[3];
         if (len == 0)
             len = 256;
         switch (s_rx_buf[2]) {
@@ -149,25 +150,9 @@ void dos_exec(dos_t *dos)
                 dos->listening = false;
                 dos->chan->name[dos->pos] = 0;
 
-                if (dos->nchan == DOS_CHANNEL_CMD && dos->pos != 0) {
-                    dos_handle_command(dos);
-                } else {
-                    if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
-                        dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
-
-                        struct sockaddr_in saddr;
-                        saddr.sin_family = AF_INET;
-                        saddr.sin_addr.s_addr = inet_addr(dos->chan->name + 9);
-                        saddr.sin_port = htons(128);
-
-                        if (connect(dos->chan->fd, (struct sockaddr *)&saddr, sizeof(saddr)) != 0) {
-                            printf("failed to connect\n");
-                        } else {
-                            printf("connected to %s:128 successfully\n", dos->chan->name);
-                        }
-                    }
-                }
-
+                gptimer_get_raw_count(s_gptimer, &dos->start_time);
+                dos_chan_open(dos);
+                dos->pos = 0;
             } else if (dos->listening) {
                 ESP_LOGE(DOS_TAG, "listening");
                 abort();
@@ -191,6 +176,10 @@ void dos_exec(dos_t *dos)
             }
             break;
         case DOS_CMD_ACPTR:
+            if (dos->chan->len == 0) {
+                dos_chan_read(dos);
+                dos->pos = 0;
+            }
             if (!dos->talking) {
                 s_tx_buf[1] = DOS_STATUS_NOT_PRESENT;
                 break;
@@ -203,6 +192,11 @@ void dos_exec(dos_t *dos)
             }
             break;
         case DOS_CMD_MACPTR:
+            //ESP_LOGE(DOS_TAG, "macptr %x %x %x %x", (unsigned)s_rx_buf[0], (unsigned)s_rx_buf[1], (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3]);
+            if (dos->chan->len == 0) {
+                dos_chan_read(dos);
+                dos->pos = 0;
+            }
             if (!dos->talking) {
                 s_tx_buf[0] = 0;
                 s_tx_buf[1] = 0;
@@ -224,10 +218,10 @@ void dos_exec(dos_t *dos)
             }
             break;
         case DOS_CMD_XCHG:
-            if (send(dos->chan->fd, &s_rx_buf[3], 1, 0) < 0) {
+            /*if (send(dos->chan->fd, &s_rx_buf[3], 1, 0) < 0) {
                 ESP_LOGE(DOS_TAG, "failed to send\n");
             }
-            recv(dos->chan->fd, s_tx_buf, 1, MSG_DONTWAIT);
+            recv(dos->chan->fd, s_tx_buf, 1, MSG_DONTWAIT);*/
             break;
         default:
             s_tx_buf[1] = DOS_STATUS_NOT_PRESENT;
@@ -244,28 +238,71 @@ void dos_exec(dos_t *dos)
     }
 }
 
-void dos_chan_read(dos_t *dos)
+static void dos_chan_open(dos_t *dos)
 {
+    if (dos->pos == 0)
+        return;
+
+    if (dos->nchan == DOS_CHANNEL_CMD) {
+        dos_handle_command(dos);
+    } else {
+        uint8_t mode = DOS_OPEN_READ;
+        char   *modestr;
+        if (dos->chan->name[0] == '$') {
+            dos_chan_readdir(dos);
+            return;
+        }
+
+        if ((modestr = memchr(dos->chan->name, ',', dos->pos)) != NULL) {
+            ESP_LOGE(DOS_TAG, "modestr: %s, %u", modestr, dos->pos - (modestr - dos->chan->name));
+            if (dos->pos - (modestr - dos->chan->name) != 4 || modestr[2] != ',') {
+                dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+            } else {
+                // Null-terminate path component of name string
+                *modestr = 0;
+                switch (modestr[3]) {
+                case 'R':
+                    // File defaults to reading
+                    break;
+                case 'W':
+                    ESP_LOGE(DOS_TAG, "unhandled ,W file");
+                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                    break;
+                case 'A':
+                    ESP_LOGE(DOS_TAG, "unhandled ,A file");
+                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                    break;
+                default:
+                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                }
+            }
+        }
+        dos_set_status(
+            dos,
+            dos->fs->open(dos->fs, dos->chan->name, mode, &dos->chan->file));
 #if 0
-    int res;
+        if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
+            dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
 
-    struct smb2fh *f = smb2_open(dos->smb, dos->chan->name, O_RDONLY);
-    assert(f);
+            struct sockaddr_in saddr;
+            saddr.sin_family = AF_INET;
+            saddr.sin_addr.s_addr = inet_addr(dos->chan->name + 9);
+            saddr.sin_port = htons(128);
 
-    struct smb2_stat_64 st;
-    res = smb2_fstat(dos->smb, f, &st);
-    assert(res == 0);
-
-    dos->chan->data = realloc(dos->chan->data, st.smb2_size);
-    dos->chan->len = st.smb2_size;
-
-    res = smb2_read(dos->smb, f, dos->chan->data, dos->chan->len);
-    assert(res >= 0);
-    ESP_LOGE(TAG, "successfully read %d bytes", res);
-
-    res = smb2_close(dos->smb, f);
-    assert(res == 0);
+            if (connect(dos->chan->fd, (struct sockaddr *)&saddr, sizeof(saddr)) != 0) {
+                printf("failed to connect\n");
+            } else {
+                printf("connected to %s:128 successfully\n", dos->chan->name);
+            }
+        }
 #endif
+    }
+}
+
+static void dos_chan_read(dos_t *dos)
+{
+    dos->pos = 0;
+    dos->chan->file->read(dos->chan->file, dos->chan);
 }
 
 void dos_chan_readdir(dos_t *dos)

@@ -62,7 +62,7 @@ typedef struct {
     char    *name;
     uint8_t *data;
     uint64_t len;
-    int      fd;
+    file_t  *file;
 } channel_t;
 
 typedef struct {
@@ -73,6 +73,7 @@ typedef struct {
 
 typedef struct file_t {
     void (*close)(file_t *file);
+    void (*read)(file_t *file, channel_t *chan);
 } file_t;
 
 #define DOS_DIRENT_FILE 0

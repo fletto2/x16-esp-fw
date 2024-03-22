@@ -22,6 +22,7 @@ typedef struct {
     file_t               file;
     struct smb2_context *ctx;
     struct smb2fh       *f;
+    size_t               read;
 } smb_file_t;
 
 typedef struct {
@@ -37,6 +38,7 @@ void         smb_fs_unmount(fs_t *fs);
 dos_status_t smb_fs_err(smb_fs_t *fs);
 
 void smb_file_close(file_t *file);
+void smb_file_read(file_t *file, channel_t *chan);
 
 dirent_t *smb_dir_next(dir_t *dir);
 void      smb_dir_close(dir_t *dir);
@@ -97,8 +99,10 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
     smb_file_t *file = malloc(sizeof(smb_file_t));
     file->file = (file_t) {
         .close = smb_file_close,
+        .read = smb_file_read,
     };
     file->ctx = smb_fs->ctx;
+    file->read = 0;
 
     int flags = 0;
     switch (mode) {
@@ -117,6 +121,7 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
 
     file->f = smb2_open(smb_fs->ctx, name, flags);
     if (file->f == NULL) {
+        ESP_LOGE(DOS_TAG, "f == NULL");
         // return smb_fs_err(smb_fs);
     }
 
@@ -126,6 +131,7 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
             // return dos_from_errno(ret);
         }
     }
+    ESP_LOGE(DOS_TAG, "file open");
 
     *out = (file_t *)file;
     return DOS_OK;
@@ -155,6 +161,33 @@ void smb_file_close(file_t *file)
 {
     smb_file_t *smb_file = (smb_file_t *)file;
     smb2_close(smb_file->ctx, smb_file->f);
+}
+
+void smb_file_read(file_t *file, channel_t *chan)
+{
+    int                 res;
+    smb_file_t         *smb_file = (smb_file_t *)file;
+    struct smb2_stat_64 st;
+
+    if (smb_file->read != 0) {
+        return;
+    }
+
+    res = smb2_fstat(smb_file->ctx, smb_file->f, &st);
+    if (res != 0) {
+        ESP_LOGE(DOS_TAG, "fail fstat");
+        return;
+    }
+
+    chan->data = realloc(chan->data, st.smb2_size);
+
+    res = smb2_read(smb_file->ctx, smb_file->f, chan->data, st.smb2_size - smb_file->read);
+    if (res < 0) {
+        ESP_LOGE(DOS_TAG, "fail read");
+        return;
+    }
+    smb_file->read += res;
+    chan->len = res;
 }
 
 dirent_t *smb_dir_next(dir_t *dir)
