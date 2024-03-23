@@ -131,7 +131,6 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
             // return dos_from_errno(ret);
         }
     }
-    ESP_LOGE(DOS_TAG, "file open");
 
     *out = (file_t *)file;
     return DOS_OK;

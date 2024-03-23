@@ -9,14 +9,21 @@
 | Directory | $               | Get directory listing   |
 *? = ignored*
 
-### File interface (sa<15, no FS mounted)
-| Feature    | Syntax                         | Description                  | Requires WiFi |
-|:-----------|:-------------------------------|:-----------------------------|:--------------|
-| Telnet     | TELNET://*address*:*port*      | Open Telnet client socket    | Yes           |
-| TCP Server | TCP://*port*                   | Open TCP server socket       | Yes           |
+### Pseudo-files
+These behave like actual files, sometimes
 
-### Command interface (sa=15)
-| Command             | Syntax                 | Description           |
+| What       | Syntax (ASCII)           | Description                        |
+|:-----------|:-------------------------|:-----------------------------------|
+| HTTP file  | http://*address*/*path*  | Download a file using COPY command |
+| HTTPS file | https://*address*/*path* | Download a file using COPY command |
+
+### Standard command interface (sa=15)
+| Command | Syntax         | Description   |
+|:--------|:---------------|:--------------|
+| COPY    | C:*DEST*=*SRC* | Copies a file |
+
+### Extended command interface (sa=15)
+| Command             | Syntax (ASCII)         | Description           |
 |:--------------------|:-----------------------|:----------------------|
 | EXT-MOUNT           | X-M:*URI*              | Mount a device        |
 | EXT-UNMOUNT         | X-U                    | Unmount a device      |

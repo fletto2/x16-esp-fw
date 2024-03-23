@@ -195,7 +195,6 @@ void dos_exec(dos_t *dos)
             }
             break;
         case DOS_CMD_MACPTR:
-            //ESP_LOGE(DOS_TAG, "macptr %x %x %x %x", (unsigned)s_rx_buf[0], (unsigned)s_rx_buf[1], (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3]);
             if (dos->chan->len == 0) {
                 dos_chan_read(dos);
                 dos->pos = 0;
@@ -260,7 +259,6 @@ static void dos_chan_open(dos_t *dos)
         }
 
         if ((modestr = memchr(dos->chan->name, ',', dos->pos)) != NULL) {
-            ESP_LOGE(DOS_TAG, "modestr: %s, %u", modestr, dos->pos - (modestr - dos->chan->name));
             if (dos->pos - (modestr - dos->chan->name) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
@@ -387,19 +385,15 @@ static void dos_stop()
     gpio_isr_handler_remove(GPIO_DEV_CS);
 
     xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
-    if (xTaskNotifyIndexed(
+    xTaskNotifyIndexed(
             s_flash_task,
             FLASH_MAILBOX,
             FLASH_MSG_ACK,
-            eSetValueWithOverwrite)
-        == pdPASS)
-        ESP_LOGE(DOS_TAG, "DOS pass");
-    ESP_LOGE(DOS_TAG, "DOS stopped");
+            eSetValueWithOverwrite);
     uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     switch (msg) {
     case DOS_MSG_CONT:
         spi_init();
-        ESP_LOGE(DOS_TAG, "DOS continuing");
         break;
     default:
         ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
@@ -420,7 +414,6 @@ static bool dos_spi_transfer(dos_t *dos)
             ESP_LOGE(DOS_TAG, "BAD READ: transfer length was %u", s_xfer.trans_len);
             abort();
         }
-        // assert(s_xfer.trans_len % 8 == 0);
         return false;
     default:
         ESP_LOGE(DOS_TAG, "unexpected msg %u", msg);
