@@ -222,6 +222,13 @@ void dos_exec(dos_t *dos)
                 s_tx_buf[len + 2] = DOS_STATUS_EOF;
             }
             break;
+        case DOS_CMD_MCIOUT:
+            ESP_LOGE(DOS_TAG, "MCIOUT, %x %x %x", (unsigned)s_rx_buf[1], (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3]);
+            ESP_LOG_BUFFER_HEXDUMP(DOS_TAG, s_rx_buf, s_xfer.trans_len / 8, ESP_LOG_ERROR);
+            s_tx_buf[0] = (uint8_t)len;
+            s_tx_buf[1] = (uint8_t)(len >> 8);
+            s_tx_buf[2] = DOS_STATUS_OK;
+            break;
         case DOS_CMD_XCHG:
             /*if (send(dos->chan->fd, &s_rx_buf[3], 1, 0) < 0) {
                 ESP_LOGE(DOS_TAG, "failed to send\n");
@@ -270,7 +277,7 @@ static void dos_chan_open(dos_t *dos)
                     break;
                 case 'W':
                     ESP_LOGE(DOS_TAG, "unhandled ,W file");
-                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                    //dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
                     break;
                 case 'A':
                     ESP_LOGE(DOS_TAG, "unhandled ,A file");

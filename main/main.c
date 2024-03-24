@@ -72,5 +72,5 @@ void app_main(void)
 
     xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &s_dos_task, 0);
     xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &s_flash_task, 1);
-    xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);
+    //xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);
 }
