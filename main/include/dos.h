@@ -28,7 +28,9 @@
 #define DOS_STATUS_EOF           (1 << 6)
 #define DOS_STATUS_NOT_PRESENT   (1 << 7)
 
-#define DOS_CHANNEL_CMD 0xF
+#define DOS_CHANNEL_LOAD 0
+#define DOS_CHANNEL_SAVE 1
+#define DOS_CHANNEL_CMD  15
 
 #define DOS_OPEN_READ   0
 #define DOS_OPEN_WRITE  1
@@ -74,6 +76,7 @@ typedef struct {
 typedef struct file_t {
     void (*close)(file_t *file);
     void (*read)(file_t *file, channel_t *chan);
+    void (*write)(file_t *file, uint8_t *buf, size_t len);
 } file_t;
 
 #define DOS_DIRENT_FILE 0
@@ -91,7 +94,7 @@ typedef struct dir_t {
 } dir_t;
 
 typedef struct fs_t {
-    dos_status_t (*open)(fs_t *fs, char *name, uint8_t mode, file_t **out);
+    dos_status_t (*open)(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
     dos_status_t (*opendir)(fs_t *fs, char *name, dir_t **out);
     void (*unmount)(fs_t *fs);
 } fs_t;

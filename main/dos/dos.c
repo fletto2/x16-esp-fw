@@ -127,19 +127,23 @@ void dos_exec(dos_t *dos)
             l = s_rx_buf[3] & 0x0f;
             dos->chan = dos->chans + l;
             dos->nchan = l;
+            dos->pos = 0;
             switch (h) {
             case 0x60: // SECOND
                 ESP_LOGE(DOS_TAG, "SECOND %u", (unsigned)l);
+                dos->listening = true;
                 if (dos->nchan == DOS_CHANNEL_CMD) {
                     dos->opening = true;
-                    dos->pos = 0;
                 }
                 break;
             case 0xE0: // CLOSE
+                if (dos->chan->file != NULL)
+                    dos->chan->file->close(dos->chan->file);
+                dos->chan->file = NULL;
+                ESP_LOGE(DOS_TAG, "closed %u", (unsigned)l);
                 break;
             case 0xF0: // OPEN
                 dos->opening = true;
-                dos->pos = 0;
                 break;
             }
             break;
@@ -147,22 +151,23 @@ void dos_exec(dos_t *dos)
         case DOS_CMD_UNLSN:
             if (dos->opening) {
                 dos->opening = false;
-                dos->listening = false;
                 dos->chan->name[dos->pos] = 0;
 
                 gptimer_get_raw_count(s_gptimer, &dos->start_time);
                 dos_chan_open(dos);
                 dos->pos = 0;
             } else if (dos->listening) {
-                ESP_LOGE(DOS_TAG, "listening");
-                abort();
+                ESP_LOGE(DOS_TAG, "unlistening");
+            } else {
+                ESP_LOGE(DOS_TAG, "unexpected UNLSN");
             }
+            dos->listening = false;
             break;
         case DOS_CMD_CIOUT:
             if (dos->opening) {
                 dos->chan->name[dos->pos++] = s_rx_buf[3];
-            } else {
-                s_tx_buf[1] = DOS_STATUS_NOT_PRESENT;
+            } else if (dos->listening && dos->chan->file != NULL) {
+                dos->chan->file->write(dos->chan->file, s_rx_buf + 3, 1);
             }
             break;
         case DOS_CMD_UNTLK:
@@ -223,8 +228,8 @@ void dos_exec(dos_t *dos)
             }
             break;
         case DOS_CMD_MCIOUT:
-            ESP_LOGE(DOS_TAG, "MCIOUT, %x %x %x", (unsigned)s_rx_buf[1], (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3]);
-            ESP_LOG_BUFFER_HEXDUMP(DOS_TAG, s_rx_buf, s_xfer.trans_len / 8, ESP_LOG_ERROR);
+            if (dos->chan->file != NULL)
+                dos->chan->file->write(dos->chan->file, s_rx_buf + 3, len);
             s_tx_buf[0] = (uint8_t)len;
             s_tx_buf[1] = (uint8_t)(len >> 8);
             s_tx_buf[2] = DOS_STATUS_OK;
@@ -254,19 +259,31 @@ static void dos_chan_open(dos_t *dos)
 {
     if (dos->pos == 0)
         return;
+    ESP_LOGE(DOS_TAG, "opening %s", dos->chan->name);
 
     if (dos->nchan == DOS_CHANNEL_CMD) {
         dos_handle_command(dos);
     } else {
+        bool    overwrite = false;
         uint8_t mode = DOS_OPEN_READ;
         char   *modestr;
+        char   *namestr = dos->chan->name;
         if (dos->chan->name[0] == '$') {
             dos_chan_readdir(dos);
             return;
         }
 
-        if ((modestr = memchr(dos->chan->name, ',', dos->pos)) != NULL) {
-            if (dos->pos - (modestr - dos->chan->name) != 4 || modestr[2] != ',') {
+        if (memcmp(dos->chan->name, "@:", 2) == 0) {
+            overwrite = true;
+            namestr += 2;
+        }
+
+        if (dos->nchan == DOS_CHANNEL_SAVE) {
+            mode = DOS_OPEN_WRITE;
+        }
+
+        if ((modestr = strchr(namestr, ',')) != NULL) {
+            if (dos->pos - (modestr - namestr) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
                 // Null-terminate path component of name string
@@ -276,21 +293,20 @@ static void dos_chan_open(dos_t *dos)
                     // File defaults to reading
                     break;
                 case 'W':
-                    ESP_LOGE(DOS_TAG, "unhandled ,W file");
-                    //dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                    mode = DOS_OPEN_WRITE;
                     break;
                 case 'A':
-                    ESP_LOGE(DOS_TAG, "unhandled ,A file");
-                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                    mode = DOS_OPEN_APPEND;
                     break;
                 default:
                     dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
                 }
             }
         }
+
         dos_set_status(
             dos,
-            dos->fs->open(dos->fs, dos->chan->name, mode, &dos->chan->file));
+            dos->fs->open(dos->fs, namestr, mode, overwrite, &dos->chan->file));
 #if 0
         if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
             dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -312,6 +328,9 @@ static void dos_chan_open(dos_t *dos)
 
 static void dos_chan_read(dos_t *dos)
 {
+    // might be listing directory
+    if (dos->chan->file == NULL)
+        return;
     dos->pos = 0;
     dos->chan->file->read(dos->chan->file, dos->chan);
 }
@@ -393,10 +412,10 @@ static void dos_stop()
 
     xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
     xTaskNotifyIndexed(
-            s_flash_task,
-            FLASH_MAILBOX,
-            FLASH_MSG_ACK,
-            eSetValueWithOverwrite);
+        s_flash_task,
+        FLASH_MAILBOX,
+        FLASH_MSG_ACK,
+        eSetValueWithOverwrite);
     uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     switch (msg) {
     case DOS_MSG_CONT:
@@ -449,7 +468,7 @@ static void dos_handle_command(dos_t *dos)
 static void dos_set_status(dos_t *dos, dos_status_t status)
 {
     ESP_LOGE(DOS_TAG, "set status %u", (unsigned)status.code);
-    int len = snprintf((char *)dos->chans[15].data, 81, "%u,%s,%u,%u\x0D",
+    int len = snprintf((char *)dos->chans[15].data, 81, "%02u,%s,%02u,%02u\x0D",
         (unsigned)status.code,
         dos_status_str[status.code],
         (unsigned)status.extra1,

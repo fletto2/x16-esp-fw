@@ -32,13 +32,14 @@ typedef struct {
     struct smb2_context *ctx;
 } smb_dir_t;
 
-dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out);
+dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
 dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out);
 void         smb_fs_unmount(fs_t *fs);
 dos_status_t smb_fs_err(smb_fs_t *fs);
 
 void smb_file_close(file_t *file);
 void smb_file_read(file_t *file, channel_t *chan);
+void smb_file_write(file_t *file, uint8_t *buf, size_t len);
 
 dirent_t *smb_dir_next(dir_t *dir);
 void      smb_dir_close(dir_t *dir);
@@ -92,7 +93,7 @@ void smb_fs_unmount(fs_t *fs)
     ESP_LOGE(DOS_TAG, "unmounted");
 }
 
-dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
+dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out)
 {
     int         ret;
     smb_fs_t   *smb_fs = (smb_fs_t *)fs;
@@ -100,9 +101,11 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
     file->file = (file_t) {
         .close = smb_file_close,
         .read = smb_file_read,
+        .write = smb_file_write,
     };
     file->ctx = smb_fs->ctx;
     file->read = 0;
+    *out = NULL;
 
     int flags = 0;
     switch (mode) {
@@ -110,7 +113,7 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
         flags = O_RDONLY;
         break;
     case DOS_OPEN_WRITE:
-        flags = O_WRONLY;
+        flags = O_WRONLY | O_CREAT;
         break;
     case DOS_OPEN_APPEND:
         flags = O_WRONLY | O_APPEND;
@@ -119,9 +122,20 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, file_t **out)
         break;
     }
 
+    if (mode == DOS_OPEN_WRITE && !overwrite) {
+        struct smb2_stat_64 st;
+        ret = smb2_stat(smb_fs->ctx, name, &st);
+        if (ret == 0) {
+            return DOS_ERR(FILE_EXISTS);
+        } else if (ret != -ENOENT) {
+            // return dos_from_errno(ret);
+        }
+    }
+
     file->f = smb2_open(smb_fs->ctx, name, flags);
     if (file->f == NULL) {
         ESP_LOGE(DOS_TAG, "f == NULL");
+        ESP_LOGE(DOS_TAG, "err %s", smb2_get_error(smb_fs->ctx));
         // return smb_fs_err(smb_fs);
     }
 
@@ -187,6 +201,19 @@ void smb_file_read(file_t *file, channel_t *chan)
     }
     smb_file->read += res;
     chan->len = res;
+}
+
+void smb_file_write(file_t *file, uint8_t *buf, size_t len)
+{
+    int         res;
+    smb_file_t *smb_file = (smb_file_t *)file;
+
+    res = smb2_write(smb_file->ctx, smb_file->f, buf, len);
+
+    if (res < 0) {
+        ESP_LOGE(DOS_TAG, "fail write, %d", res);
+        return;
+    }
 }
 
 dirent_t *smb_dir_next(dir_t *dir)
