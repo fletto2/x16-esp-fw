@@ -16,15 +16,17 @@
 #define GPIO_SD_SCLK   11
 #define GPIO_SD_CS     9
 #define GPIO_SD_EN     46
-#define GPIO_RESET     47
+#define GPIO_RESET     48
 #define GPIO_CDONE     14
 
 // I2C pins
-#define GPIO_DEV_CS    1
-#define GPIO_READY     8
-#define NET_NAME       "calypso"
+#define GPIO_SDA 1 // SCL
+#define GPIO_SCL 8 // SDA
+#define NET_NAME "calypso"
 
 void hw_calypso_init(void);
+void calypso_request_sdcard();
+void calypso_return_sdcard();
 
 #elif FW_DIY == 1
 #define GPIO_FPGA_MOSI 12
@@ -43,10 +45,11 @@ void hw_diy_init(void);
 #define TAG     "spitest"
 #define DOS_TAG "dos"
 
-#define DOS_MAILBOX  0
-#define DOS_MSG_STOP 1
-#define DOS_MSG_CONT 2
-#define DOS_MSG_SPI  3
+#define DOS_MAILBOX        0
+#define DOS_MSG_START      1
+#define DOS_MSG_STOP_FLASH 2
+#define DOS_MSG_STOP_I2C   3
+#define DOS_MSG_SPI        4
 
 #define FLASH_MAILBOX         0
 #define FLASH_MSG_START_READ  1
@@ -55,3 +58,6 @@ void hw_diy_init(void);
 
 extern TaskHandle_t s_flash_task;
 extern TaskHandle_t s_dos_task;
+extern TaskHandle_t s_i2c_task;
+
+void i2c_task(void *);

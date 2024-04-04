@@ -34,7 +34,8 @@ These behave like actual files, sometimes
 | Device            | URI                                 |
 |:------------------|:------------------------------------|
 | SMB 2.0 Server    | SMB://*user*@*address*/*share name* |
-| FAT32 SD card     | SD://*partition*                    |
+| FAT32 SD card\*   | SD://*partition*                    |
+\* *partition* is currently ignored and defaults to the first partition
 ---
 ## Examples
 These examples work from BASIC and assume you have selected device 31

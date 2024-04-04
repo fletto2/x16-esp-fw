@@ -10,11 +10,6 @@ spi_slave_transaction_t s_xfer;
 uint8_t                 s_tx_buf[260] __attribute__((aligned(4)));
 uint8_t                 s_rx_buf[260] __attribute__((aligned(4)));
 
-static void post_setup_cb(spi_slave_transaction_t *t)
-{
-    gpio_set_level(GPIO_READY, 1);
-}
-
 static void post_trans_cb(spi_slave_transaction_t *t)
 {
     BaseType_t higher_priority_task_woken = pdFALSE;
@@ -23,18 +18,12 @@ static void post_trans_cb(spi_slave_transaction_t *t)
         DOS_MAILBOX,
         DOS_MSG_SPI,
         eSetValueWithoutOverwrite,
-        &higher_priority_task_woken
-    );
+        &higher_priority_task_woken);
 
     portYIELD_FROM_ISR(higher_priority_task_woken);
 }
 
-static void cs_isr(void *)
-{
-    gpio_set_level(GPIO_READY, 0);
-}
-
-void spi_init()
+void spi_start()
 {
     esp_err_t ret;
 
@@ -48,29 +37,17 @@ void spi_init()
 
     spi_slave_interface_config_t slvcfg = {
         .mode = 0,
-        .spics_io_num = GPIO_DEV_CS,
-        .queue_size = 101,
+        .spics_io_num = GPIO_FPGA_CS,
+        .queue_size = 1,
         .flags = 0,
-        .post_setup_cb = post_setup_cb,
+        .post_setup_cb = NULL,
         .post_trans_cb = post_trans_cb
     };
 
-    gpio_config_t g = {
-        .pin_bit_mask = (1 << GPIO_READY),
-        .mode = GPIO_MODE_OUTPUT,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-    ret = gpio_config(&g);
-    assert(ret == ESP_OK);
-    gpio_set_level(GPIO_READY, 0);
-
+    gpio_set_pull_mode(GPIO_FPGA_CS, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
-    gpio_set_pull_mode(GPIO_DEV_CS, GPIO_PULLUP_ONLY);
-
-    gpio_set_intr_type(GPIO_DEV_CS, GPIO_INTR_NEGEDGE);
-    gpio_isr_handler_add(GPIO_DEV_CS, cs_isr, NULL);
-    gpio_intr_enable(GPIO_DEV_CS);
+    //gpio_set_pull_mode(GPIO_SD_MISO, GPIO_PULLUP_ONLY);
 
     ret = spi_slave_initialize(SPI2_HOST, &buscfg, &slvcfg, SPI_DMA_CH_AUTO);
     assert(ret == ESP_OK);
@@ -80,5 +57,20 @@ void spi_init()
     s_xfer.rx_buffer = s_rx_buf;
     s_xfer.user = NULL;
 
-    ESP_LOGI(TAG, "ready");
+    ESP_LOGE(TAG, "ready");
+}
+
+void spi_end()
+{
+    spi_slave_free(SPI2_HOST);
+
+    gpio_config_t g = {
+        .pin_bit_mask = ((uint64_t)1 << GPIO_FPGA_MOSI) | ((uint64_t)1 << GPIO_FPGA_MISO)
+            | ((uint64_t)1 << GPIO_FPGA_SCLK) | ((uint64_t)1 << GPIO_FPGA_CS),
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE
+    };
+    gpio_config(&g);
 }
