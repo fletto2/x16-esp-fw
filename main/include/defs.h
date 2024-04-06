@@ -22,6 +22,8 @@
 // I2C pins
 #define GPIO_SDA 1 // SCL
 #define GPIO_SCL 8 // SDA
+
+#define GPIO_READY 6
 #define NET_NAME "calypso"
 
 void hw_calypso_init(void);

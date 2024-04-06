@@ -92,7 +92,7 @@ void dos_exec(dos_t *dos)
         if (msg != DOS_MSG_START) 
             continue;
 
-        //gpio_set_level(GPIO_SD_EN, 0);
+        gpio_set_level(GPIO_SD_EN, 0);
         //sd_mount();
         spi_start();
 
@@ -101,7 +101,7 @@ void dos_exec(dos_t *dos)
 
         spi_end();
         //sd_unmount();
-        //gpio_set_level(GPIO_SD_EN, 1);
+        gpio_set_level(GPIO_SD_EN, 1);
         dos_stop(msg == DOS_MSG_STOP_FLASH ? true : false);
         ESP_LOGE(DOS_TAG, "dos stopped");
     }
@@ -118,21 +118,21 @@ static uint32_t dos_loop(dos_t *dos)
         if ((msg = dos_spi_transfer(dos)) != DOS_MSG_SPI)
             return msg;
 
+        s_tx_buf[0] = DOS_STATUS_OK;
         s_tx_buf[1] = DOS_STATUS_OK;
-        s_tx_buf[2] = DOS_STATUS_OK;
 
-        ESP_LOGI(TAG, "%x %x %u", (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3], s_xfer.trans_len);
+        //ESP_LOGE(TAG, "%x %x %u", (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3], s_xfer.trans_len);
         // ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
 
-        uint16_t len = s_rx_buf[4];
+        uint16_t len = s_rx_buf[3];
         if (len == 0)
             len = 256;
-        switch (s_rx_buf[3]) {
+        switch (s_rx_buf[2]) {
         case DOS_CMD_TALK:
             break;
         case DOS_CMD_TKSA:
-            h = s_rx_buf[4] & 0xf0;
-            l = s_rx_buf[4] & 0x0f;
+            h = s_rx_buf[3] & 0xf0;
+            l = s_rx_buf[3] & 0x0f;
             dos->chan = dos->chans + l;
             dos->nchan = l;
             dos->talking = true;
@@ -145,11 +145,11 @@ static uint32_t dos_loop(dos_t *dos)
             }
             break;
         case DOS_CMD_LISTN:
-            dos->addr = s_rx_buf[4];
+            dos->addr = s_rx_buf[3];
             break;
         case DOS_CMD_SECND: {
-            h = s_rx_buf[4] & 0xf0;
-            l = s_rx_buf[4] & 0x0f;
+            h = s_rx_buf[3] & 0xf0;
+            l = s_rx_buf[3] & 0x0f;
             dos->chan = dos->chans + l;
             dos->nchan = l;
             dos->pos = 0;
@@ -190,7 +190,7 @@ static uint32_t dos_loop(dos_t *dos)
             break;
         case DOS_CMD_CIOUT:
             if (dos->opening) {
-                dos->chan->name[dos->pos++] = s_rx_buf[4];
+                dos->chan->name[dos->pos++] = s_rx_buf[3];
             } else if (dos->listening && dos->chan->file != NULL) {
                 dos->chan->file->write(dos->chan->file, s_rx_buf + 3, 1);
             }
@@ -211,17 +211,17 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->pos = 0;
             }
             if (!dos->talking) {
-                s_tx_buf[2] = DOS_STATUS_NOT_PRESENT;
+                s_tx_buf[1] = DOS_STATUS_NOT_PRESENT;
                 break;
             }
             if (dos->pos < dos->chan->len) {
-                s_tx_buf[1] = dos->chan->data[dos->pos];
+                s_tx_buf[0] = dos->chan->data[dos->pos];
                 dos->pos++;
                 if (dos->pos == dos->chan->len) {
                     dos->chan->len = 0;
                 }
             } else {
-                s_tx_buf[2] = DOS_STATUS_EOF;
+                s_tx_buf[1] = DOS_STATUS_EOF;
             }
             break;
         case DOS_CMD_MACPTR:
@@ -230,34 +230,34 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->pos = 0;
             }
             if (!dos->talking) {
+                s_tx_buf[0] = 0;
                 s_tx_buf[1] = 0;
-                s_tx_buf[2] = 0;
-                s_tx_buf[3] = DOS_STATUS_NOT_PRESENT;
+                s_tx_buf[2] = DOS_STATUS_NOT_PRESENT;
             }
             if (dos->pos < dos->chan->len) {
                 uint16_t cnt = len;
                 if (dos->pos + len > dos->chan->len)
                     cnt = dos->chan->len - dos->pos;
-                memcpy(s_tx_buf + 1, dos->chan->data + dos->pos, cnt);
+                memcpy(s_tx_buf, dos->chan->data + dos->pos, cnt);
                 dos->pos += cnt;
                 if (dos->pos == dos->chan->len) {
                     dos->chan->len = 0;
                 }
-                s_tx_buf[len + 1] = (uint8_t)cnt;
-                s_tx_buf[len + 2] = (uint8_t)(cnt >> 8);
-                s_tx_buf[len + 3] = DOS_STATUS_OK;
+                s_tx_buf[len] = (uint8_t)cnt;
+                s_tx_buf[len + 1] = (uint8_t)(cnt >> 8);
+                s_tx_buf[len + 2] = DOS_STATUS_OK;
             } else {
+                s_tx_buf[len] = 0;
                 s_tx_buf[len + 1] = 0;
-                s_tx_buf[len + 2] = 0;
-                s_tx_buf[len + 3] = DOS_STATUS_EOF;
+                s_tx_buf[len + 2] = DOS_STATUS_EOF;
             }
             break;
         case DOS_CMD_MCIOUT:
             if (dos->chan->file != NULL)
                 dos->chan->file->write(dos->chan->file, s_rx_buf + 3, len);
-            s_tx_buf[1] = (uint8_t)len;
-            s_tx_buf[2] = (uint8_t)(len >> 8);
-            s_tx_buf[3] = DOS_STATUS_OK;
+            s_tx_buf[0] = (uint8_t)len;
+            s_tx_buf[1] = (uint8_t)(len >> 8);
+            s_tx_buf[2] = DOS_STATUS_OK;
             break;
         case DOS_CMD_XCHG:
             /*if (send(dos->chan->fd, &s_rx_buf[3], 1, 0) < 0) {
@@ -266,7 +266,7 @@ static uint32_t dos_loop(dos_t *dos)
             recv(dos->chan->fd, s_tx_buf, 1, MSG_DONTWAIT);*/
             break;
         default:
-            s_tx_buf[2] = DOS_STATUS_NOT_PRESENT;
+            s_tx_buf[1] = DOS_STATUS_NOT_PRESENT;
             break;
         }
 
@@ -431,7 +431,6 @@ void dos_chan_readdir(dos_t *dos)
 
 static void dos_stop(bool flash_sender)
 {
-
     xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
     if (flash_sender) {
         xTaskNotifyIndexed(
@@ -447,8 +446,10 @@ static uint32_t dos_spi_transfer(dos_t *dos)
     spi_slave_queue_trans(SPI2_HOST, &s_xfer, portMAX_DELAY);
     uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     if (msg == DOS_MSG_SPI) {
+        //spi_slave_transaction_t *t;
+        //spi_slave_get_trans_result(SPI2_HOST, &t, 0);
         if (s_xfer.trans_len % 8 != 0) {
-            ESP_LOGE(DOS_TAG, "BAD READ: transfer length was %u", s_xfer.trans_len);
+            ESP_LOGE(DOS_TAG, "transfer length was %u", s_xfer.trans_len);
             abort();
         }
     }

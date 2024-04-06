@@ -4,13 +4,22 @@
 #include <driver/spi_slave.h>
 #include <esp_log.h>
 
+#include <hal/spi_hal.h>
+#include <soc/spi_periph.h>
+#include <soc/spi_struct.h>
+
 #include "defs.h"
 
 spi_slave_transaction_t s_xfer;
 uint8_t                 s_tx_buf[260] __attribute__((aligned(4)));
 uint8_t                 s_rx_buf[260] __attribute__((aligned(4)));
 
-static void post_trans_cb(spi_slave_transaction_t *t)
+static IRAM_ATTR void post_setup_cb(spi_slave_transaction_t *t)
+{
+    gpio_set_level(GPIO_READY, 1);
+}
+
+static IRAM_ATTR void post_trans_cb(spi_slave_transaction_t *t)
 {
     BaseType_t higher_priority_task_woken = pdFALSE;
     xTaskNotifyIndexedFromISR(
@@ -19,7 +28,6 @@ static void post_trans_cb(spi_slave_transaction_t *t)
         DOS_MSG_SPI,
         eSetValueWithoutOverwrite,
         &higher_priority_task_woken);
-
     portYIELD_FROM_ISR(higher_priority_task_woken);
 }
 
@@ -39,15 +47,14 @@ void spi_start()
         .mode = 0,
         .spics_io_num = GPIO_FPGA_CS,
         .queue_size = 1,
-        .flags = 0,
-        .post_setup_cb = NULL,
+        .flags = SPI_SLAVE_NO_RETURN_RESULT,
+        .post_setup_cb = post_setup_cb,
         .post_trans_cb = post_trans_cb
     };
 
     gpio_set_pull_mode(GPIO_FPGA_CS, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
-    //gpio_set_pull_mode(GPIO_SD_MISO, GPIO_PULLUP_ONLY);
 
     ret = spi_slave_initialize(SPI2_HOST, &buscfg, &slvcfg, SPI_DMA_CH_AUTO);
     assert(ret == ESP_OK);
@@ -56,6 +63,9 @@ void spi_start()
     s_xfer.tx_buffer = s_tx_buf;
     s_xfer.rx_buffer = s_rx_buf;
     s_xfer.user = NULL;
+
+    spi_dev_t *spi2 = SPI_LL_GET_HW(1);
+    spi2->slave.rsck_data_out = 1;
 
     ESP_LOGE(TAG, "ready");
 }
