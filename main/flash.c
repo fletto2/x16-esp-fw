@@ -20,14 +20,6 @@ static httpd_req_t *s_req;
 
 static void flash_begin()
 {
-    gpio_config_t gpio_cfg = {
-        .pin_bit_mask = ((uint64_t)1 << GPIO_RESET),
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
     ESP_ERROR_CHECK(gpio_set_level(GPIO_RESET, 0));
 
     while (gpio_get_level(GPIO_CDONE) == 1) {
@@ -72,7 +64,7 @@ static void flash_end()
     spi_bus_remove_flash_device(s_chip);
     spi_bus_free(SPI_HOST);
     gpio_config_t gpio_cfg = {
-        .pin_bit_mask = ((uint64_t)1 << GPIO_RESET) | ((uint64_t)1 << GPIO_FPGA_MOSI)
+        .pin_bit_mask = ((uint64_t)1 << GPIO_FPGA_MOSI)
             | ((uint64_t)1 << GPIO_FPGA_MISO) | ((uint64_t)1 << GPIO_FPGA_SCLK)
             | ((uint64_t)1 << GPIO_FPGA_CS),
         .mode = GPIO_MODE_INPUT,
@@ -163,11 +155,15 @@ void flash_task(void *arg)
 
     while (1) {
         uint32_t msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
-        /*xTaskNotifyIndexed(s_dos_task,
+        xTaskNotifyIndexed(s_dos_task,
             DOS_MAILBOX,
             DOS_MSG_STOP_FLASH,
             eSetValueWithOverwrite);
-        assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);*/
+        xTaskNotifyIndexed(s_reset_task,
+            RESET_MAILBOX,
+            RESET_MSG_STOP_FLASH,
+            eSetValueWithOverwrite);
+        assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
 
         switch (msg) {
         case FLASH_MSG_START_READ: {
@@ -205,5 +201,7 @@ void flash_task(void *arg)
         default:
             break;
         }
+
+        xTaskNotifyIndexed(s_reset_task, RESET_MAILBOX, RESET_MSG_START, eSetValueWithOverwrite);
     }
 }
