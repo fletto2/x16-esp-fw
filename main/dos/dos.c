@@ -46,7 +46,7 @@ static void             dos_handle_command(dos_t *);
 static void             dos_set_status(dos_t *, dos_status_t);
 static void             dos_cmd_mount(dos_t *);
 static void             dos_cmd_unmount(dos_t *);
-static void             dos_stop(bool);
+static void             dos_stop(dos_t *);
 
 dos_t *dos_init()
 {
@@ -89,20 +89,52 @@ void dos_exec(dos_t *dos)
 {
     while (1) {
         uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
-        if (msg != DOS_MSG_START) 
+        switch (msg) {
+        case DOS_MSG_START:
+        case DOS_MSG_RESET:
+            break;
+        case DOS_MSG_STOP_FLASH:
+            xTaskNotifyIndexed(
+                s_flash_task,
+                FLASH_MAILBOX,
+                FLASH_MSG_ACK,
+                eSetValueWithOverwrite);
             continue;
+        case DOS_MSG_STOP_RESET:
+            xTaskNotifyIndexed(
+                s_reset_task,
+                RESET_MAILBOX,
+                RESET_MSG_ACK,
+                eSetValueWithOverwrite);
+            continue;
+        default:
+            continue;
+        }
 
-        gpio_set_level(GPIO_SD_EN, 0);
-        //sd_mount();
         spi_start();
 
         ESP_LOGE(DOS_TAG, "dos started");
         msg = dos_loop(dos);
 
         spi_end();
-        //sd_unmount();
         gpio_set_level(GPIO_SD_EN, 1);
-        dos_stop(msg == DOS_MSG_STOP_FLASH ? true : false);
+        xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
+        switch (msg) {
+        case DOS_MSG_STOP_FLASH:
+            xTaskNotifyIndexed(
+                s_flash_task,
+                FLASH_MAILBOX,
+                FLASH_MSG_ACK,
+                eSetValueWithOverwrite);
+            break;
+        case DOS_MSG_STOP_RESET:
+            xTaskNotifyIndexed(
+                s_reset_task,
+                RESET_MAILBOX,
+                RESET_MSG_ACK,
+                eSetValueWithOverwrite);
+            break;
+        }
         ESP_LOGE(DOS_TAG, "dos stopped");
     }
 }
@@ -113,7 +145,6 @@ static uint32_t dos_loop(dos_t *dos)
     bool     log_time = false;
     uint32_t msg;
 
-    s_tx_buf[0] = 0;
     while (1) {
         if ((msg = dos_spi_transfer(dos)) != DOS_MSG_SPI)
             return msg;
@@ -122,7 +153,7 @@ static uint32_t dos_loop(dos_t *dos)
         s_tx_buf[1] = DOS_STATUS_OK;
 
         //ESP_LOGE(TAG, "%x %x %u", (unsigned)s_rx_buf[2], (unsigned)s_rx_buf[3], s_xfer.trans_len);
-        // ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
+        //   ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
 
         uint16_t len = s_rx_buf[3];
         if (len == 0)
@@ -211,7 +242,7 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->pos = 0;
             }
             if (!dos->talking) {
-                s_tx_buf[1] = DOS_STATUS_NOT_PRESENT;
+                s_tx_buf[1] = 0x42;
                 break;
             }
             if (dos->pos < dos->chan->len) {
@@ -221,7 +252,7 @@ static uint32_t dos_loop(dos_t *dos)
                     dos->chan->len = 0;
                 }
             } else {
-                s_tx_buf[1] = DOS_STATUS_EOF;
+                s_tx_buf[1] = 0x42;//DOS_STATUS_EOF;
             }
             break;
         case DOS_CMD_MACPTR:
@@ -272,6 +303,7 @@ static uint32_t dos_loop(dos_t *dos)
 
         if ((msg = dos_spi_transfer(dos)) != DOS_MSG_SPI)
             return msg;
+        //ESP_LOGE("dos", "b");
 
         if (log_time) {
             ESP_LOGE(DOS_TAG, "action took %llu us", dos->end_time - dos->start_time);
@@ -329,9 +361,13 @@ static void dos_chan_open(dos_t *dos)
             }
         }
 
-        dos_set_status(
-            dos,
-            dos->fs->open(dos->fs, namestr, mode, overwrite, &dos->chan->file));
+        if (dos->fs == NULL) {
+            dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
+        } else {
+            dos_set_status(
+                dos,
+                dos->fs->open(dos->fs, namestr, mode, overwrite, &dos->chan->file));
+        }
 #if 0
         if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
             dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
@@ -429,16 +465,14 @@ void dos_chan_readdir(dos_t *dos)
     dos_set_status(dos, DOS_OK);
 }
 
-static void dos_stop(bool flash_sender)
+static void dos_stop(dos_t *dos)
 {
-    xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
-    if (flash_sender) {
-        xTaskNotifyIndexed(
-            s_flash_task,
-            FLASH_MAILBOX,
-            FLASH_MSG_ACK,
-            eSetValueWithOverwrite);
+    for (int i = 0; i < 15; i++) {
+        file_t *file = dos->chans[i].file;
+        if (file != NULL)
+            file->close(file);
     }
+    dos_cmd_unmount(dos);
 }
 
 static uint32_t dos_spi_transfer(dos_t *dos)
@@ -446,8 +480,8 @@ static uint32_t dos_spi_transfer(dos_t *dos)
     spi_slave_queue_trans(SPI2_HOST, &s_xfer, portMAX_DELAY);
     uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     if (msg == DOS_MSG_SPI) {
-        //spi_slave_transaction_t *t;
-        //spi_slave_get_trans_result(SPI2_HOST, &t, 0);
+        // spi_slave_transaction_t *xfer;
+        // spi_slave_get_trans_result(SPI2_HOST, &xfer, portMAX_DELAY);
         if (s_xfer.trans_len % 8 != 0) {
             ESP_LOGE(DOS_TAG, "transfer length was %u", s_xfer.trans_len);
             abort();
@@ -494,7 +528,6 @@ static void dos_cmd_mount(dos_t *dos)
 #if FW_CALYPSO == 1
     if (strncasecmp(dos->chan->name + 4, "SD://", 5) == 0) {
         status = DOS_OK;
-        calypso_request_sdcard();
     }
 #endif
     dos_set_status(dos, status);
@@ -503,7 +536,6 @@ static void dos_cmd_mount(dos_t *dos)
 static void dos_cmd_unmount(dos_t *dos)
 {
     if (dos->fs == NULL) {
-        //calypso_return_sdcard();
         dos_set_status(dos, DOS_OK);
         return;
     }

@@ -2,8 +2,9 @@
 #include <driver/gpio.h>
 #include <driver/gptimer.h>
 #include <driver/spi_slave.h>
-#include <rom/ets_sys.h>
+#include <driver/gpio_filter.h>
 #include <esp_log.h>
+#include <rom/ets_sys.h>
 
 #include <hal/spi_hal.h>
 #include <soc/spi_periph.h>
@@ -18,7 +19,7 @@ extern uint32_t         spi_ready;
 
 static IRAM_ATTR void post_setup_cb(spi_slave_transaction_t *t)
 {
-    spi_ready = 1;
+    gpio_set_level(GPIO_READY, 1);
 }
 
 static IRAM_ATTR void post_trans_cb(spi_slave_transaction_t *t)
@@ -33,25 +34,28 @@ static IRAM_ATTR void post_trans_cb(spi_slave_transaction_t *t)
     portYIELD_FROM_ISR(higher_priority_task_woken);
 }
 
+static IRAM_ATTR void cs_irq(void *)
+{
+    gpio_set_level(GPIO_READY, 0);
+}
+
 void spi_start()
 {
     esp_err_t ret;
-
-    ESP_LOGE("spi", "%x", *((volatile uint32_t *)0x6000410C));
 
     spi_bus_config_t buscfg = {
         .mosi_io_num = GPIO_FPGA_MOSI,
         .miso_io_num = GPIO_FPGA_MISO,
         .sclk_io_num = GPIO_FPGA_SCLK,
         .quadwp_io_num = -1,
-        .quadhd_io_num = -1
+        .quadhd_io_num = -1,
+        .isr_cpu_id = ESP_INTR_CPU_AFFINITY_0
     };
 
-    ESP_LOGE(TAG, "test0");
     spi_slave_interface_config_t slvcfg = {
         .mode = 0,
-        .spics_io_num = GPIO_FPGA_CS,
-        .queue_size = 1,
+        .spics_io_num = GPIO_DEV_CS,
+        .queue_size = 100,
         .flags = SPI_SLAVE_NO_RETURN_RESULT,
         .post_setup_cb = post_setup_cb,
         .post_trans_cb = post_trans_cb
@@ -60,23 +64,25 @@ void spi_start()
     gpio_set_pull_mode(GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
 
-    ESP_LOGE(TAG, "test1");
     ret = spi_slave_initialize(SPI2_HOST, &buscfg, &slvcfg, SPI_DMA_CH_AUTO);
 
     gpio_config_t gpio = {
-        .pin_bit_mask = (1ULL << GPIO_FPGA_CS),
+        .pin_bit_mask = (1ULL << GPIO_DEV_CS),
         .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_ANYEDGE
+        .intr_type = GPIO_INTR_NEGEDGE
     };
-    gpio_config(&gpio);
+    ESP_ERROR_CHECK(gpio_config(&gpio));
+    ESP_ERROR_CHECK(gpio_isr_handler_add(GPIO_DEV_CS, cs_irq, NULL));
+    ESP_ERROR_CHECK(gpio_intr_enable(GPIO_DEV_CS));
 
-    intr_matrix_set(0, ETS_GPIO_NMI_SOURCE, 14);
-    *((volatile uint32_t *)0x6000410C) |= (1 << 14);
-    *((volatile uint32_t *)0x6000430C) = (1 << 7) | (0x38);
-    ESP_LOGE(TAG, "test2");
-    assert(ret == ESP_OK);
+    gpio_pin_glitch_filter_config_t glitch_cfg = {
+        .gpio_num = GPIO_FPGA_SCLK,
+    };
+    gpio_glitch_filter_handle_t glitch_handle;
+    ESP_ERROR_CHECK(gpio_new_pin_glitch_filter(&glitch_cfg, &glitch_handle));
+    ESP_ERROR_CHECK(gpio_glitch_filter_enable(glitch_handle));
 
     s_xfer.length = 8 * 260;
     s_xfer.tx_buffer = s_tx_buf;

@@ -60,11 +60,8 @@ void do_reset()
         assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
     }
 
-    ESP_LOGE("reset", "starting");
-
-    gpio_set_level(GPIO_SD_EN, 0);
-    sd_mount();
-    ESP_LOGE("reset", "reset things");
-    sd_unmount();
+    ESP_LOGE("reset", "reset tasks");
     gpio_set_level(GPIO_RESET, 1);
+    while (s_dos_task == NULL) {}
+    xTaskNotifyIndexed(s_dos_task, DOS_MAILBOX, DOS_MSG_RESET, eSetValueWithOverwrite);
 }

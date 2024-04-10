@@ -115,6 +115,7 @@ typedef struct {
     uint64_t end_time;
 
     fs_t *fs;
+    fs_t *sd_fs;
 } dos_t;
 
 dos_t       *dos_init();

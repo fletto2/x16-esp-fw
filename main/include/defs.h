@@ -23,7 +23,8 @@
 #define GPIO_SDA 1 // SCL
 #define GPIO_SCL 8 // SDA
 
-#define GPIO_READY 6
+#define GPIO_DEV_CS 1 // PB0
+#define GPIO_READY  8 // PB7
 #define NET_NAME   "calypso"
 
 void hw_calypso_init(void);

@@ -14,7 +14,7 @@
 
 static void IRAM_ATTR calypso_cdone_irq(void *)
 {
-    gpio_set_level(GPIO_SD_EN, gpio_get_level(GPIO_CDONE));
+    //gpio_set_level(GPIO_SD_EN, gpio_get_level(GPIO_CDONE));
 }
 
 void hw_calypso_init()
@@ -27,7 +27,7 @@ void hw_calypso_init()
 
     gpio_hold_en(GPIO_SD_EN);
     g.pin_bit_mask = (1ULL << GPIO_SD_EN) | (1ULL << GPIO_READY);
-    g.mode = GPIO_MODE_OUTPUT;
+    g.mode = GPIO_MODE_INPUT_OUTPUT;
     gpio_config(&g);
     gpio_set_level(GPIO_SD_EN, 0);
     gpio_hold_dis(GPIO_SD_EN);
