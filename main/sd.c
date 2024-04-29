@@ -2,16 +2,38 @@
 #include <driver/sdmmc_host.h>
 #include <driver/sdspi_host.h>
 #include <driver/spi_common.h>
-#include <sdmmc_cmd.h>
 #include <esp_log.h>
+#include <sdmmc_cmd.h>
+
+#include <diskio_impl.h>
+#include <esp_vfs_fat.h>
+#include <ff.h>
 
 #include "defs.h"
 
+DSTATUS ff_sdmbr_init(uint8_t);
+DSTATUS ff_sdmbr_status(uint8_t);
+DRESULT ff_sdmbr_read(uint8_t, uint8_t *, uint32_t, unsigned);
+DRESULT ff_sdmbr_write(uint8_t, const uint8_t *, uint32_t, unsigned);
+DRESULT ff_sdmbr_ioctl(uint8_t, uint8_t, void *);
+
+static bool               s_sd_mounted = false;
+static uint32_t           s_part_offset;
+static uint32_t           s_part_len;
 static sdspi_dev_handle_t s_sdspi_handle;
 static sdmmc_card_t       s_sdmmc_card;
+static FATFS             *s_fs;
+static ff_diskio_impl_t   s_sdmbr_diskio = {
+      .init = ff_sdmbr_init,
+      .status = ff_sdmbr_status,
+      .read = ff_sdmbr_read,
+      .write = ff_sdmbr_write,
+      .ioctl = ff_sdmbr_ioctl
+};
 
 void sd_mount()
 {
+    esp_err_t ret;
     sdspi_host_init();
 
     spi_bus_config_t bus_config = {
@@ -28,7 +50,9 @@ void sd_mount()
         .flags = 0,
         .isr_cpu_id = 1,
     };
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI3_HOST, &bus_config, SPI_DMA_CH_AUTO));
+    ret = spi_bus_initialize(SPI3_HOST, &bus_config, SPI_DMA_CH_AUTO);
+    if (ret != ESP_OK)
+        goto err1;
 
     sdspi_device_config_t dev_config = {
         .host_id = SPI3_HOST,
@@ -37,22 +61,57 @@ void sd_mount()
         .gpio_wp = SDSPI_SLOT_NO_WP,
         .gpio_int = SDSPI_SLOT_NO_INT,
     };
-    ESP_ERROR_CHECK(sdspi_host_init_device(&dev_config, &s_sdspi_handle));
+    ret = sdspi_host_init_device(&dev_config, &s_sdspi_handle);
+    if (ret != ESP_OK)
+        goto err2;
 
     sdmmc_host_t mmc_config = SDSPI_HOST_DEFAULT();
     mmc_config.slot = s_sdspi_handle;
-    ESP_ERROR_CHECK(sdmmc_card_init(&mmc_config, &s_sdmmc_card));
+    ret = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
+    ESP_LOGE("sd", "a");
+    if (ret != ESP_OK)
+        goto err3;
 
-    uint8_t *buf = malloc(512);
-    ESP_ERROR_CHECK(sdmmc_read_sectors(&s_sdmmc_card, buf, 0, 1));
-    ESP_LOG_BUFFER_HEXDUMP("sd", buf, 512, ESP_LOG_ERROR);
+    ESP_LOGE("sd", "b");
+    ret = esp_vfs_fat_register("/sd", "", 16, &s_fs);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
+    if (ret != ESP_OK)
+        goto err3;
+
+    ESP_LOGE("sd", "c");
+    ff_diskio_register(0, &s_sdmbr_diskio);
+    ESP_LOGE("sd", "d");
+    ret = f_mount(s_fs, "", 1);
+    ESP_LOGE("sd", "e");
+    if (ret != FR_OK)
+        goto err4;
+
+    ESP_LOGE("sd", "f");
+    s_sd_mounted = true;
+    return;
+
+err4:
+    ff_diskio_register(0, NULL);
+    esp_vfs_fat_unregister_path("/sd");
+err3:
+    sdspi_host_remove_device(s_sdspi_handle);
+err2:
+    spi_bus_free(SPI3_HOST);
+err1:
+    sdspi_host_deinit();
 }
 
 void sd_unmount()
 {
-    ESP_ERROR_CHECK(s_sdmmc_card.host.deinit_p(s_sdspi_handle));
-    ESP_ERROR_CHECK(sdspi_host_deinit());
-    ESP_ERROR_CHECK(spi_bus_free(SPI3_HOST));
+    if (s_sd_mounted) {
+        f_mount(NULL, "", 1);
+        ff_diskio_register(0, NULL);
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_vfs_fat_unregister_path("/sd"));
+        ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_remove_device(s_sdspi_handle));
+        ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_deinit());
+        ESP_ERROR_CHECK_WITHOUT_ABORT(spi_bus_free(SPI3_HOST));
+        s_sd_mounted = false;
+    }
 
     gpio_config_t gpio_cfg = {
         .pin_bit_mask = ((uint64_t)1 << GPIO_SD_MOSI) | ((uint64_t)1 << GPIO_SD_MISO)
@@ -63,4 +122,51 @@ void sd_unmount()
         .intr_type = GPIO_INTR_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
+}
+
+DSTATUS ff_sdmbr_init(uint8_t pdrv)
+{
+    uint8_t   sect0[512];
+    esp_err_t ret = sdmmc_read_sectors(&s_sdmmc_card, sect0, 0, 1);
+    if (ret != ESP_OK)
+        return STA_NOINIT;
+
+    s_part_offset = *((uint32_t *)(sect0 + 0x1be + 0x8));
+    s_part_len = *((uint32_t *)(sect0 + 0x1be + 0xc));
+    ESP_LOGE("sdmbr", "offset %u, len %u", s_part_offset, s_part_len);
+
+    return 0;
+}
+
+DSTATUS ff_sdmbr_status(uint8_t pdrv)
+{
+    return 0;
+}
+
+DRESULT ff_sdmbr_read(uint8_t pdrv, uint8_t *buf, uint32_t sector, uint32_t count)
+{
+    esp_err_t ret = sdmmc_read_sectors(&s_sdmmc_card, buf, s_part_offset + sector, count);
+    return (ret == ESP_OK) ? RES_OK : RES_ERROR;
+}
+
+DRESULT ff_sdmbr_write(uint8_t pdrv, const uint8_t *buf, uint32_t sector, uint32_t count)
+{
+    esp_err_t ret = sdmmc_write_sectors(&s_sdmmc_card, buf, s_part_offset + sector, count);
+    return (ret == ESP_OK) ? RES_OK : RES_ERROR;
+}
+
+DRESULT ff_sdmbr_ioctl(uint8_t pdrv, uint8_t cmd, void *buf)
+{
+    switch (cmd) {
+    case CTRL_SYNC:
+        return RES_OK;
+    case GET_SECTOR_COUNT:
+        *((uint32_t *)buf) = s_part_len;
+        return RES_OK;
+    case GET_SECTOR_SIZE:
+        *((uint16_t *)buf) = s_sdmmc_card.csd.sector_size;
+        return RES_OK;
+    default:
+        return RES_ERROR;
+    }
 }

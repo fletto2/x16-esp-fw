@@ -9,6 +9,7 @@
 #if FW_CALYPSO == 1
 #define GPIO_FPGA_MOSI 37
 #define GPIO_FPGA_MISO 35
+
 #define GPIO_FPGA_SCLK 36
 #define GPIO_FPGA_CS   38
 #define GPIO_SD_MOSI   10
@@ -74,3 +75,4 @@ extern TaskHandle_t s_i2c_task;
 
 void i2c_task(void *);
 void reset_task(void *);
+void usb_task(void *);

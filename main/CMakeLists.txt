@@ -1,5 +1,5 @@
 if (FW_CALYPSO)
-    set(HW_SRC hw_calypso.c sd.c)
+    set(HW_SRC hw_calypso.c sd.c usb.c)
 endif()
 
 if (FW_DIY)

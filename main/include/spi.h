@@ -3,11 +3,10 @@
 
 #include <stdint.h>
 
-#include <driver/spi_slave.h>
+#include <driver/spi_slave_hd.h>
 
-extern spi_slave_transaction_t s_xfer;
-extern uint8_t s_tx_buf[260];
-extern uint8_t s_rx_buf[260];
+extern spi_slave_hd_data_t s_xfer;
+extern uint8_t             s_spibuf[260];
 
 void spi_start();
 void spi_end();

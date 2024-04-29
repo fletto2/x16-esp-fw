@@ -37,23 +37,33 @@
 #define DOS_OPEN_APPEND 2
 
 // http://cini.classiccmp.org/pdf/Commodore/CBM%20DOS%20Quick%20Ref.pdf
-#define DOS_STATUS_OK             0
-#define DOS_STATUS_SYNTAX_ERR     30
-#define DOS_STATUS_CONNECT_FAIL   35
-#define DOS_STATUS_INVALID_URL    36
-#define DOS_STATUS_FILE_NOT_FOUND 62
-#define DOS_STATUS_FILE_EXISTS    63
+#define R_OK           0
+#define R_NONE         1
+#define R_CONNECT_FAIL 2
+#define R_INVALID_URL  3
+#define R_WOULD_BLOCK  4
+#define R_ALREADY_OPEN 5
+#define R_NOT_OPEN     6
 
-#define DOS_OK                                          \
-    (dos_status_t)                                      \
-    {                                                   \
-        .code = DOS_STATUS_OK, .extra1 = 0, .extra2 = 0 \
+#define R_SYNTAX_ERR     30
+#define R_FILE_NOT_FOUND 62
+#define R_FILE_EXISTS    63
+
+#define F_TCP      1
+#define F_UDP      2
+#define F_NONBLOCK 4
+#define F_LISTEN   8
+
+#define DOS_OK                                 \
+    (dos_status_t)                             \
+    {                                          \
+        .code = R_OK, .extra1 = 0, .extra2 = 0 \
     }
 
-#define DOS_ERR(e)                                       \
-    (dos_status_t)                                       \
-    {                                                    \
-        .code = DOS_STATUS_##e, .extra1 = 0, .extra2 = 0 \
+#define DOS_ERR(e)                              \
+    (dos_status_t)                              \
+    {                                           \
+        .code = R_##e, .extra1 = 0, .extra2 = 0 \
     }
 
 typedef struct fs_t   fs_t;

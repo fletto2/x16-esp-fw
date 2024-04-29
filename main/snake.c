@@ -89,7 +89,12 @@ void snake_task(void *arg)
     ESP_ERROR_CHECK(esp_lcd_new_panel_ssd1306(io_handle, &panel_config, &panel_handle));
 
     ESP_ERROR_CHECK(esp_lcd_panel_reset(panel_handle));
-    ESP_ERROR_CHECK(esp_lcd_panel_init(panel_handle));
+    esp_err_t ret = esp_lcd_panel_init(panel_handle);
+    while (ret != ESP_OK) {
+        vTaskDelay(2);
+        ret = esp_lcd_panel_init(panel_handle);
+        ESP_LOGE("snek", "e");
+    }
     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel_handle, true));
     ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel_handle, true, true));
 
@@ -196,7 +201,7 @@ void snake_task(void *arg)
 
         ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, 128, 64, screen));
 
-delay:
+    delay:
         vTaskDelay(3);
     }
 }

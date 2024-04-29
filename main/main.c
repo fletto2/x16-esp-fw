@@ -53,7 +53,7 @@ static void dos_task(void *arg)
 
 void app_main(void)
 {
-    gpio_install_isr_service(ESP_INTR_FLAG_LEVEL1);
+    gpio_install_isr_service(ESP_INTR_FLAG_LEVEL3);
 #if FW_CALYPSO == 1
     hw_calypso_init();
 #elif FW_DIY == 1
@@ -73,10 +73,10 @@ void app_main(void)
     wifi_init_sta();
 
     gpio_set_level(GPIO_RESET, 0);
-    sd_mount();
-    xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &s_dos_task, 0);
     xTaskCreatePinnedToCore(reset_task, "Reset task", 16384, NULL, 1, &s_reset_task, 0);
-    //xTaskCreatePinnedToCore(i2c_task, "I2C task", 16384, NULL, 1, &s_i2c_task, 1);
-    // xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &s_flash_task, 1);
-    // xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);
+    xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &s_dos_task, 0);
+    xTaskCreatePinnedToCore(i2c_task, "I2C task", 16384, NULL, 1, &s_i2c_task, 1);
+    //xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &s_flash_task, 1);
+    //xTaskCreatePinnedToCore(usb_task, "USB", 16384, NULL, 2, NULL, 1);
+    //xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);
 }

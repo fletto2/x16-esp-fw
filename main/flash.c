@@ -21,6 +21,7 @@ static httpd_req_t *s_req;
 static void flash_begin()
 {
     ESP_ERROR_CHECK(gpio_set_level(GPIO_RESET, 0));
+    gpio_set_level(GPIO_SD_EN, 0);
 
     while (gpio_get_level(GPIO_CDONE) == 1) {
         ESP_LOGE(TAG, "cdone high");
@@ -159,6 +160,7 @@ void flash_task(void *arg)
             DOS_MAILBOX,
             DOS_MSG_STOP_FLASH,
             eSetValueWithOverwrite);
+        assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
         xTaskNotifyIndexed(s_reset_task,
             RESET_MAILBOX,
             RESET_MSG_STOP_FLASH,
@@ -169,6 +171,7 @@ void flash_task(void *arg)
         case FLASH_MSG_START_READ: {
             char *fw_bin = calloc(131072, 1);
             flash_begin();
+            ESP_LOGE("flash", "%u %u", (unsigned)fw_bin, s_chip->size);
             ESP_ERROR_CHECK(esp_flash_read(s_chip, fw_bin, 0, 104156));
             flash_end();
 

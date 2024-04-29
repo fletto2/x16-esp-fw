@@ -10,16 +10,23 @@
 void do_reset();
 void reset_loop();
 
+extern bool    cdone;
+bool DRAM_ATTR reset_done = false;
+
 static void IRAM_ATTR reset_isr(void *)
 {
-    BaseType_t higher_priority_task_woken = pdFALSE;
-    xTaskNotifyIndexedFromISR(
-        s_reset_task,
-        RESET_MAILBOX,
-        RESET_MSG_RESET,
-        eSetValueWithoutOverwrite,
-        &higher_priority_task_woken);
-    portYIELD_FROM_ISR(higher_priority_task_woken);
+    if (reset_done) {
+        cdone = false;
+        reset_done = false;
+        BaseType_t higher_priority_task_woken = pdFALSE;
+        xTaskNotifyIndexedFromISR(
+            s_reset_task,
+            RESET_MAILBOX,
+            RESET_MSG_RESET,
+            eSetValueWithoutOverwrite,
+            &higher_priority_task_woken);
+        portYIELD_FROM_ISR(higher_priority_task_woken);
+    }
 }
 
 void reset_task(void *)
@@ -40,10 +47,12 @@ void reset_loop()
             stopped = false;
             break;
         case RESET_MSG_STOP_FLASH:
+            xTaskNotifyIndexed(s_flash_task, FLASH_MAILBOX, FLASH_MSG_ACK, eSetValueWithOverwrite);
             stopped = true;
             continue;
         case RESET_MSG_RESET:
-            break;
+            if (!stopped)
+                break;
         default:
             continue;
         }
@@ -60,8 +69,10 @@ void do_reset()
         assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
     }
 
-    ESP_LOGE("reset", "reset tasks");
+    gpio_set_level(GPIO_SD_EN, 0);
+    //sd_mount();
+    ESP_LOGE("reset", "reset things");
+    //sd_unmount();
     gpio_set_level(GPIO_RESET, 1);
-    while (s_dos_task == NULL) {}
-    xTaskNotifyIndexed(s_dos_task, DOS_MAILBOX, DOS_MSG_RESET, eSetValueWithOverwrite);
+    reset_done = true;
 }
