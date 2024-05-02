@@ -77,6 +77,6 @@ void app_main(void)
     xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &s_dos_task, 0);
     xTaskCreatePinnedToCore(i2c_task, "I2C task", 16384, NULL, 1, &s_i2c_task, 1);
     //xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &s_flash_task, 1);
-    //xTaskCreatePinnedToCore(usb_task, "USB", 16384, NULL, 2, NULL, 1);
+    xTaskCreatePinnedToCore(usb_task, "USB", 16384, NULL, 2, NULL, 1);
     //xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);
 }
