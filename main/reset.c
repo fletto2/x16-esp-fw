@@ -10,14 +10,22 @@
 void do_reset();
 void reset_loop();
 
-extern bool    cdone;
-bool DRAM_ATTR reset_done = false;
+static bool DRAM_ATTR s_reset_done = false;
+static bool DRAM_ATTR s_cdone = false;
+
+static void IRAM_ATTR cdone_isr(void *)
+{
+    if (s_reset_done && !s_cdone) {
+        gpio_set_level(CONFIG_X_GPIO_SD_EN, 1);
+        s_cdone = true;
+    }
+}
 
 static void IRAM_ATTR reset_isr(void *)
 {
-    if (reset_done) {
-        cdone = false;
-        reset_done = false;
+    if (s_reset_done) {
+        s_cdone = false;
+        s_reset_done = false;
         BaseType_t higher_priority_task_woken = pdFALSE;
         xTaskNotifyIndexedFromISR(
             s_reset_task,
@@ -31,8 +39,13 @@ static void IRAM_ATTR reset_isr(void *)
 
 void reset_task(void *)
 {
-    gpio_set_intr_type(GPIO_RESET, GPIO_INTR_NEGEDGE);
-    gpio_isr_handler_add(GPIO_RESET, reset_isr, NULL);
+    gpio_set_intr_type(CONFIG_X_GPIO_RESET, GPIO_INTR_NEGEDGE);
+    gpio_isr_handler_add(CONFIG_X_GPIO_RESET, reset_isr, NULL);
+
+    gpio_set_intr_type(CONFIG_X_GPIO_CDONE, GPIO_INTR_POSEDGE);
+    gpio_isr_handler_add(CONFIG_X_GPIO_CDONE, cdone_isr, NULL);
+    gpio_intr_enable(CONFIG_X_GPIO_CDONE);
+
     do_reset();
     reset_loop();
 }
@@ -63,16 +76,16 @@ void reset_loop()
 
 void do_reset()
 {
-    gpio_set_level(GPIO_RESET, 0);
+    gpio_set_level(CONFIG_X_GPIO_RESET, 0);
     if (s_dos_task != NULL) {
         xTaskNotifyIndexed(s_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
         assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
     }
 
-    gpio_set_level(GPIO_SD_EN, 0);
+    gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
     //sd_mount();
-    ESP_LOGE("reset", "reset things");
+    ESP_LOGE("reset", "did reset");
     //sd_unmount();
-    gpio_set_level(GPIO_RESET, 1);
-    reset_done = true;
+    gpio_set_level(CONFIG_X_GPIO_RESET, 1);
+    s_reset_done = true;
 }

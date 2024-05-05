@@ -111,7 +111,7 @@ void dos_exec(dos_t *dos)
             continue;
         }
 
-        gpio_set_level(GPIO_SD_EN, 0);
+        gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
         spi_start();
 
         ESP_LOGE(DOS_TAG, "dos started");
@@ -375,22 +375,6 @@ static void dos_chan_open(dos_t *dos)
                 dos,
                 dos->fs->open(dos->fs, namestr, mode, overwrite, &dos->chan->file));
         }
-#if 0
-        if (strncmp(dos->chan->name, "TELNET://", 9) == 0) {
-            dos->chan->fd = socket(AF_INET, SOCK_STREAM, 0);
-
-            struct sockaddr_in saddr;
-            saddr.sin_family = AF_INET;
-            saddr.sin_addr.s_addr = inet_addr(dos->chan->name + 9);
-            saddr.sin_port = htons(128);
-
-            if (connect(dos->chan->fd, (struct sockaddr *)&saddr, sizeof(saddr)) != 0) {
-                printf("failed to connect\n");
-            } else {
-                printf("connected to %s:128 successfully\n", dos->chan->name);
-            }
-        }
-#endif
     }
 }
 
@@ -528,7 +512,7 @@ static void dos_cmd_mount(dos_t *dos)
     if (strncasecmp(dos->chan->name + 4, "SMB://", 6) == 0) {
         status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
     }
-#if FW_CALYPSO == 1
+#if CONFIG_X_SD_ENABLE
     if (strncasecmp(dos->chan->name + 4, "SD://", 5) == 0) {
         status = DOS_OK;
     }

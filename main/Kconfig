@@ -1,0 +1,86 @@
+menu "Firmware Options"
+    config X_SD_ENABLE
+        bool "SD Card"
+        help
+            Enable if the ESP32 has an SD card available.
+            SD card is used for configuration and can be made
+            available under DOS.
+    menu "SD Card GPIO"
+        visible if X_SD_ENABLE
+
+        config X_GPIO_SD_MOSI
+            int "MOSI"
+        config X_GPIO_SD_MISO
+            int "MISO"
+        config X_GPIO_SD_SCLK
+            int "SCLK"
+        config X_GPIO_SD_CS
+            int "CS"
+        config X_GPIO_SD_EN
+            int "Enable"
+    endmenu
+
+    config X_WEBDAV_ENABLE
+        bool "WebDAV access"
+        depends on X_SD_ENABLE
+        help
+            Enables access to SD card over WebDAV.
+
+    config X_SPI_DEV_ENABLE
+        bool "SPI device interface"
+    config X_SPI_DEV_HD
+        bool "SPI device half-duplex mode"
+        depends on X_SPI_DEV_ENABLE
+    menu "SPI GPIO"
+        visible if X_SPI_DEV_ENABLE || X_VERA_FLASH_ENABLE
+
+        config X_GPIO_FPGA_MOSI
+            int "MOSI"
+        config X_GPIO_FPGA_MISO
+            int "MISO"
+        config X_GPIO_FPGA_SCLK
+            int "SCLK"
+        config X_GPIO_FPGA_CS
+            int "CS (from VERA)"
+        config X_GPIO_DEV_CS
+            depends on !X_SPI_DEV_HD
+            int "CS"
+        config X_GPIO_DEV_HANDSHAKE
+            depends on !X_SPI_DEV_HD
+            int "Handshake"
+    endmenu
+
+    config X_GPIO_CDONE
+        int "CDONE pin"
+        default 0
+    config X_GPIO_RESET
+        int "Reset pin"
+        default 0
+
+    config X_I2C_ENABLE
+        bool "I2C interface"
+    menu "I2C GPIO"
+        visible if X_I2C_ENABLE
+
+        config X_GPIO_I2C_SDA
+            int "SDA"
+        config X_GPIO_I2C_SCL
+            int "SCL"
+    endmenu
+
+    config X_VERA_FLASH_ENABLE
+        bool "VERA flashing"
+        help
+            Enables VERA flashing over HTTP
+
+    config X_NET_NAME
+        depends on X_VERA_FLASH_ENABLE
+        string "Network name"
+
+    config X_USB_HOST_ENABLE
+        bool "USB host"
+
+    config X_DOS_ENABLE
+        depends on X_SPI_DEV_ENABLE
+        bool "DOS"
+endmenu

@@ -6,45 +6,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 
-#if FW_CALYPSO == 1
-#define GPIO_FPGA_MOSI 37
-#define GPIO_FPGA_MISO 35
-
-#define GPIO_FPGA_SCLK 36
-#define GPIO_FPGA_CS   38
-#define GPIO_SD_MOSI   10
-#define GPIO_SD_MISO   12
-#define GPIO_SD_SCLK   11
-#define GPIO_SD_CS     9
-#define GPIO_SD_EN     46
-#define GPIO_RESET     48
-#define GPIO_CDONE     14
-
-// I2C pins
-#define GPIO_SDA 1 // SCL
-#define GPIO_SCL 8 // SDA
-
-#define GPIO_DEV_CS 1 // PB0
-#define GPIO_READY  8 // PB7
-#define NET_NAME   "calypso"
-
 void hw_calypso_init(void);
-void calypso_request_sdcard();
-void calypso_return_sdcard();
-
-#elif FW_DIY == 1
-#define GPIO_FPGA_MOSI 12
-#define GPIO_FPGA_MISO 13
-#define GPIO_FPGA_SCLK 15
-#define GPIO_FPGA_CS   16
-#define GPIO_RESET     17
-#define GPIO_CDONE     18
-#define GPIO_DEV_CS    14
-#define GPIO_READY     4
-#define NET_NAME       "veraesp"
-
 void hw_diy_init(void);
-#endif
 
 #define TAG     "spitest"
 #define DOS_TAG "dos"

@@ -34,7 +34,6 @@ static bool IRAM_ATTR cb_sent(void *arg, spi_slave_hd_event_t *event, BaseType_t
 
 static bool IRAM_ATTR cb_recv(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    // ESP_DRAM_LOGE("spi", "cb_recv");
     xTaskNotifyIndexedFromISR(
         s_dos_task,
         DOS_MAILBOX,
@@ -46,7 +45,6 @@ static bool IRAM_ATTR cb_recv(void *arg, spi_slave_hd_event_t *event, BaseType_t
 
 static bool IRAM_ATTR cb_send_dma_ready(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    // ESP_DRAM_LOGE("spi", "cb_send_dma_ready");
     uint8_t buf = SPI_STATUS_RESPONSE;
     spi_slave_hd_write_buffer(SPI2_HOST, 0, &buf, 1);
     return true;
@@ -54,7 +52,6 @@ static bool IRAM_ATTR cb_send_dma_ready(void *arg, spi_slave_hd_event_t *event, 
 
 static bool IRAM_ATTR cb_recv_dma_ready(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    // ESP_DRAM_LOGE("spi", "cb_recv_dma_ready");
     uint8_t buf = SPI_STATUS_REQUEST;
     spi_slave_hd_write_buffer(SPI2_HOST, 0, &buf, 1);
     return true;
@@ -63,15 +60,15 @@ static bool IRAM_ATTR cb_recv_dma_ready(void *arg, spi_slave_hd_event_t *event, 
 void spi_start()
 {
     spi_bus_config_t buscfg = {
-        .mosi_io_num = GPIO_FPGA_MOSI,
-        .miso_io_num = GPIO_FPGA_MISO,
-        .sclk_io_num = GPIO_FPGA_SCLK,
+        .mosi_io_num = CONFIG_X_GPIO_FPGA_MOSI,
+        .miso_io_num = CONFIG_X_GPIO_FPGA_MISO,
+        .sclk_io_num = CONFIG_X_GPIO_FPGA_SCLK,
         .isr_cpu_id = ESP_INTR_CPU_AFFINITY_0
     };
 
     spi_slave_hd_slot_config_t slvcfg = {
         .mode = 0,
-        .spics_io_num = GPIO_FPGA_CS,
+        .spics_io_num = CONFIG_X_GPIO_FPGA_CS,
         .flags = 0,
         .command_bits = 8,
         .address_bits = 8,
@@ -85,13 +82,13 @@ void spi_start()
             .cb_recv_dma_ready = cb_recv_dma_ready }
     };
 
-    gpio_set_pull_mode(GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
-    gpio_set_pull_mode(GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
+    gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
+    gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
 
     ESP_ERROR_CHECK(spi_slave_hd_init(SPI2_HOST, &buscfg, &slvcfg));
 
     gpio_pin_glitch_filter_config_t glitch_cfg = {
-        .gpio_num = GPIO_FPGA_SCLK,
+        .gpio_num = CONFIG_X_GPIO_FPGA_SCLK,
     };
     ESP_ERROR_CHECK(gpio_new_pin_glitch_filter(&glitch_cfg, &s_glitch));
     ESP_ERROR_CHECK(gpio_glitch_filter_enable(s_glitch));
@@ -114,8 +111,10 @@ void spi_end()
     ESP_ERROR_CHECK(gpio_del_glitch_filter(s_glitch));
 
     gpio_config_t g = {
-        .pin_bit_mask = ((uint64_t)1 << GPIO_FPGA_MOSI) | ((uint64_t)1 << GPIO_FPGA_MISO)
-            | ((uint64_t)1 << GPIO_FPGA_SCLK) | ((uint64_t)1 << GPIO_FPGA_CS),
+        .pin_bit_mask = ((uint64_t)1 << CONFIG_X_GPIO_FPGA_MOSI)
+            | ((uint64_t)1 << CONFIG_X_GPIO_FPGA_MISO)
+            | ((uint64_t)1 << CONFIG_X_GPIO_FPGA_SCLK)
+            | ((uint64_t)1 << CONFIG_X_GPIO_FPGA_CS),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,

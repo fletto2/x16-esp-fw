@@ -1,28 +1,30 @@
-if ((NOT FW_CALYPSO) AND (NOT FW_DIY))
-    set(FW_CALYPSO 1)
+set(srcs main.c wifi.c reset.c)
+
+if (CONFIG_X_USB_HOST_ENABLE)
+    list(APPEND srcs usb.c)
 endif()
 
-if (FW_CALYPSO)
-    set(HW_SRC hw_calypso.c sd.c usb.c)
+if (CONFIG_X_SD_ENABLE)
+    list(APPEND srcs sd.c)
 endif()
 
-if (FW_DIY)
-    set(HW_SRC hw_diy.c)
+if (CONFIG_X_SPI_DEV_ENABLE)
+    list(APPEND srcs spi.c)
+endif()
+
+if (CONFIG_X_DOS_ENABLE)
+    list(APPEND srcs dos/dos.c dos/smb.c)
+endif()
+
+if (CONFIG_X_VERA_FLASH_ENABLE)
+    list(APPEND srcs flash.c)
+endif()
+
+if (CONFIG_X_I2C_ENABLE)
+    list(APPEND srcs i2c.c)
 endif()
 
 idf_component_register(
-    SRCS main.c wifi.c dos/dos.c dos/smb.c spi.c flash.c snake.c i2c.c reset.c ${HW_SRC}
+    SRCS "${srcs}"
     INCLUDE_DIRS include
 )
-
-if (FW_CALYPSO)
-    add_compile_definitions(FW_CALYPSO=1)
-else()
-    add_compile_definitions(FW_CALYPSO=0)
-endif()
-
-if (FW_DIY)
-    add_compile_definitions(FW_DIY=1)
-else()
-    add_compile_definitions(FW_DIY=0)
-endif()

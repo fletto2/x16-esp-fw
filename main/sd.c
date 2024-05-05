@@ -37,9 +37,9 @@ void sd_mount()
     sdspi_host_init();
 
     spi_bus_config_t bus_config = {
-        .mosi_io_num = GPIO_SD_MOSI,
-        .miso_io_num = GPIO_SD_MISO,
-        .sclk_io_num = GPIO_SD_SCLK,
+        .mosi_io_num = CONFIG_X_GPIO_SD_MOSI,
+        .miso_io_num = CONFIG_X_GPIO_SD_MISO,
+        .sclk_io_num = CONFIG_X_GPIO_SD_SCLK,
         .data2_io_num = -1,
         .data3_io_num = -1,
         .data4_io_num = -1,
@@ -56,7 +56,7 @@ void sd_mount()
 
     sdspi_device_config_t dev_config = {
         .host_id = SPI3_HOST,
-        .gpio_cs = GPIO_SD_CS,
+        .gpio_cs = CONFIG_X_GPIO_SD_CS,
         .gpio_cd = SDSPI_SLOT_NO_CD,
         .gpio_wp = SDSPI_SLOT_NO_WP,
         .gpio_int = SDSPI_SLOT_NO_INT,
@@ -68,25 +68,19 @@ void sd_mount()
     sdmmc_host_t mmc_config = SDSPI_HOST_DEFAULT();
     mmc_config.slot = s_sdspi_handle;
     ret = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
-    ESP_LOGE("sd", "a");
     if (ret != ESP_OK)
         goto err3;
 
-    ESP_LOGE("sd", "b");
     ret = esp_vfs_fat_register("/sd", "", 16, &s_fs);
     ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
     if (ret != ESP_OK)
         goto err3;
 
-    ESP_LOGE("sd", "c");
     ff_diskio_register(0, &s_sdmbr_diskio);
-    ESP_LOGE("sd", "d");
     ret = f_mount(s_fs, "", 1);
-    ESP_LOGE("sd", "e");
     if (ret != FR_OK)
         goto err4;
 
-    ESP_LOGE("sd", "f");
     s_sd_mounted = true;
     return;
 
@@ -114,8 +108,8 @@ void sd_unmount()
     }
 
     gpio_config_t gpio_cfg = {
-        .pin_bit_mask = ((uint64_t)1 << GPIO_SD_MOSI) | ((uint64_t)1 << GPIO_SD_MISO)
-            | ((uint64_t)1 << GPIO_SD_SCLK) | ((uint64_t)1 << GPIO_SD_CS),
+        .pin_bit_mask = ((uint64_t)1 << CONFIG_X_GPIO_SD_MOSI) | ((uint64_t)1 << CONFIG_X_GPIO_SD_MISO)
+            | ((uint64_t)1 << CONFIG_X_GPIO_SD_SCLK) | ((uint64_t)1 << CONFIG_X_GPIO_SD_CS),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
