@@ -28,7 +28,7 @@ static void IRAM_ATTR reset_isr(void *)
         s_reset_done = false;
         BaseType_t higher_priority_task_woken = pdFALSE;
         xTaskNotifyIndexedFromISR(
-            s_reset_task,
+            g_reset_task,
             RESET_MAILBOX,
             RESET_MSG_RESET,
             eSetValueWithoutOverwrite,
@@ -60,7 +60,7 @@ void reset_loop()
             stopped = false;
             break;
         case RESET_MSG_STOP_FLASH:
-            xTaskNotifyIndexed(s_flash_task, FLASH_MAILBOX, FLASH_MSG_ACK, eSetValueWithOverwrite);
+            xTaskNotifyIndexed(g_flash_task, FLASH_MAILBOX, FLASH_MSG_ACK, eSetValueWithOverwrite);
             stopped = true;
             continue;
         case RESET_MSG_RESET:
@@ -77,8 +77,8 @@ void reset_loop()
 void do_reset()
 {
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
-    if (s_dos_task != NULL) {
-        xTaskNotifyIndexed(s_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
+    if (g_dos_task != NULL) {
+        xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
         assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
     }
 

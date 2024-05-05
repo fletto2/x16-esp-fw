@@ -81,7 +81,7 @@ esp_err_t firmware_post_handler(httpd_req_t *req)
 {
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
-        s_flash_task,
+        g_flash_task,
         FLASH_MAILBOX,
         FLASH_MSG_START_WRITE, eSetValueWithOverwrite);
 
@@ -92,7 +92,7 @@ esp_err_t firmware_get_handler(httpd_req_t *req)
 {
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
-        s_flash_task,
+        g_flash_task,
         FLASH_MAILBOX,
         FLASH_MSG_START_READ, eSetValueWithOverwrite);
 
@@ -156,12 +156,12 @@ void flash_task(void *arg)
 
     while (1) {
         uint32_t msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
-        xTaskNotifyIndexed(s_dos_task,
+        xTaskNotifyIndexed(g_dos_task,
             DOS_MAILBOX,
             DOS_MSG_STOP_FLASH,
             eSetValueWithOverwrite);
         assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
-        xTaskNotifyIndexed(s_reset_task,
+        xTaskNotifyIndexed(g_reset_task,
             RESET_MAILBOX,
             RESET_MSG_STOP_FLASH,
             eSetValueWithOverwrite);
@@ -205,6 +205,6 @@ void flash_task(void *arg)
             break;
         }
 
-        xTaskNotifyIndexed(s_reset_task, RESET_MAILBOX, RESET_MSG_START, eSetValueWithOverwrite);
+        xTaskNotifyIndexed(g_reset_task, RESET_MAILBOX, RESET_MSG_START, eSetValueWithOverwrite);
     }
 }

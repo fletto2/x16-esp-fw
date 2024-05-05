@@ -54,7 +54,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
                 if (byte == 0x00) {
                     ESP_DRAM_LOGE("i2c", "starting dos");
                     xTaskNotifyIndexedFromISR(
-                        s_dos_task,
+                        g_dos_task,
                         DOS_MAILBOX,
                         DOS_MSG_START,
                         eSetValueWithOverwrite,
@@ -62,7 +62,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
                 } else if (byte == 0x01) {
                     ESP_DRAM_LOGE("i2c", "stopping dos");
                     xTaskNotifyIndexedFromISR(
-                        s_dos_task,
+                        g_dos_task,
                         DOS_MAILBOX,
                         DOS_MSG_STOP_I2C,
                         eSetValueWithOverwrite,

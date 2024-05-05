@@ -24,7 +24,7 @@ extern uint32_t     spi_ready;
 static bool IRAM_ATTR cb_sent(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
     xTaskNotifyIndexedFromISR(
-        s_dos_task,
+        g_dos_task,
         DOS_MAILBOX,
         DOS_MSG_SPI,
         eSetValueWithoutOverwrite,
@@ -35,7 +35,7 @@ static bool IRAM_ATTR cb_sent(void *arg, spi_slave_hd_event_t *event, BaseType_t
 static bool IRAM_ATTR cb_recv(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
     xTaskNotifyIndexedFromISR(
-        s_dos_task,
+        g_dos_task,
         DOS_MAILBOX,
         DOS_MSG_SPI,
         eSetValueWithoutOverwrite,

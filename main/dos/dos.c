@@ -95,14 +95,14 @@ void dos_exec(dos_t *dos)
             break;
         case DOS_MSG_STOP_FLASH:
             xTaskNotifyIndexed(
-                s_flash_task,
+                g_flash_task,
                 FLASH_MAILBOX,
                 FLASH_MSG_ACK,
                 eSetValueWithOverwrite);
             continue;
         case DOS_MSG_STOP_RESET:
             xTaskNotifyIndexed(
-                s_reset_task,
+                g_reset_task,
                 RESET_MAILBOX,
                 RESET_MSG_ACK,
                 eSetValueWithOverwrite);
@@ -122,14 +122,14 @@ void dos_exec(dos_t *dos)
         switch (msg) {
         case DOS_MSG_STOP_FLASH:
             xTaskNotifyIndexed(
-                s_flash_task,
+                g_flash_task,
                 FLASH_MAILBOX,
                 FLASH_MSG_ACK,
                 eSetValueWithOverwrite);
             break;
         case DOS_MSG_STOP_RESET:
             xTaskNotifyIndexed(
-                s_reset_task,
+                g_reset_task,
                 RESET_MAILBOX,
                 RESET_MSG_ACK,
                 eSetValueWithOverwrite);

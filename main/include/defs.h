@@ -31,10 +31,10 @@ void hw_diy_init(void);
 #define RESET_MSG_STOP_FLASH 3
 #define RESET_MSG_START      4
 
-extern TaskHandle_t s_reset_task;
-extern TaskHandle_t s_flash_task;
-extern TaskHandle_t s_dos_task;
-extern TaskHandle_t s_i2c_task;
+extern TaskHandle_t g_reset_task;
+extern TaskHandle_t g_flash_task;
+extern TaskHandle_t g_dos_task;
+extern TaskHandle_t g_i2c_task;
 
 void i2c_task(void *);
 void reset_task(void *);
