@@ -21,11 +21,6 @@
 
 extern void snake_task(void *);
 
-TaskHandle_t g_reset_task;
-TaskHandle_t g_flash_task;
-TaskHandle_t g_dos_task;
-TaskHandle_t g_i2c_task;
-
 // X16 -> ESP32
 // 0 - cmd
 //   0 - talk

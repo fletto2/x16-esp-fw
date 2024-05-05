@@ -5,6 +5,8 @@
 #include <usb/hid_host.h>
 #include <usb/usb_host.h>
 
+#include "defs.h"
+
 #define KEY_REPEAT_DELAY pdMS_TO_TICKS(500)
 #define KEY_REPEAT_SPEED pdMS_TO_TICKS(100)
 
@@ -111,6 +113,8 @@ static void hid_driver_cb(
 
 void usb_task(void *arg)
 {
+    // FIXME: check for NULL ptrs
+    g_key_queue = xQueueCreate(48, 1);
     s_key_timer = xTimerCreate("", 1, pdFALSE, NULL, key_timer_callback);
 
     usb_host_config_t usb_host_config = {

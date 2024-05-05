@@ -59,10 +59,12 @@ void reset_loop()
         case RESET_MSG_START:
             stopped = false;
             break;
+#if CONFIG_X_VERA_FLASH_ENABLE
         case RESET_MSG_STOP_FLASH:
             xTaskNotifyIndexed(g_flash_task, FLASH_MAILBOX, FLASH_MSG_ACK, eSetValueWithOverwrite);
             stopped = true;
             continue;
+#endif
         case RESET_MSG_RESET:
             if (!stopped)
                 break;
@@ -77,10 +79,12 @@ void reset_loop()
 void do_reset()
 {
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
+#if CONFIG_X_DOS_ENABLE
     if (g_dos_task != NULL) {
         xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
         assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
     }
+#endif
 
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
     //sd_mount();

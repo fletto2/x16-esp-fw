@@ -93,6 +93,7 @@ void dos_exec(dos_t *dos)
         case DOS_MSG_START:
         case DOS_MSG_RESET:
             break;
+#if CONFIG_X_VERA_FLASH_ENABLE
         case DOS_MSG_STOP_FLASH:
             xTaskNotifyIndexed(
                 g_flash_task,
@@ -100,6 +101,7 @@ void dos_exec(dos_t *dos)
                 FLASH_MSG_ACK,
                 eSetValueWithOverwrite);
             continue;
+#endif
         case DOS_MSG_STOP_RESET:
             xTaskNotifyIndexed(
                 g_reset_task,
@@ -120,6 +122,7 @@ void dos_exec(dos_t *dos)
         spi_end();
         xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
         switch (msg) {
+#if CONFIG_X_VERA_FLASH_ENABLE
         case DOS_MSG_STOP_FLASH:
             xTaskNotifyIndexed(
                 g_flash_task,
@@ -127,6 +130,7 @@ void dos_exec(dos_t *dos)
                 FLASH_MSG_ACK,
                 eSetValueWithOverwrite);
             break;
+#endif
         case DOS_MSG_STOP_RESET:
             xTaskNotifyIndexed(
                 g_reset_task,

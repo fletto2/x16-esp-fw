@@ -1,4 +1,4 @@
-set(srcs main.c wifi.c reset.c)
+set(srcs main.c wifi.c reset.c globals.c)
 
 if (CONFIG_X_USB_HOST_ENABLE)
     list(APPEND srcs usb.c)

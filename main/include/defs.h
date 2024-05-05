@@ -5,6 +5,8 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
+#include <freertos/task.h>
+#include <freertos/queue.h>
 
 void hw_calypso_init(void);
 void hw_diy_init(void);
@@ -32,9 +34,22 @@ void hw_diy_init(void);
 #define RESET_MSG_START      4
 
 extern TaskHandle_t g_reset_task;
+
+#if CONFIG_X_VERA_FLASH_ENABLE
 extern TaskHandle_t g_flash_task;
+#endif
+
+#if CONFIG_X_DOS_ENABLE
 extern TaskHandle_t g_dos_task;
+#endif
+
+#if CONFIG_X_I2C_ENABLE
 extern TaskHandle_t g_i2c_task;
+#endif
+
+#if CONFIG_X_USB_HOST_ENABLE
+extern QueueHandle_t g_key_queue;
+#endif
 
 void i2c_task(void *);
 void reset_task(void *);
