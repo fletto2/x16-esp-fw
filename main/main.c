@@ -74,7 +74,7 @@ static void pinit()
         | (1ULL << CONFIG_X_GPIO_FPGA_SCLK) | (1ULL << CONFIG_X_GPIO_FPGA_CS);
     g.mode = GPIO_MODE_INPUT;
     gpio_config(&g);
-    gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_CS, GPIO_PULLUP_ONLY);
+    //gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_CS, GPIO_PULLUP_ONLY);
 #endif
 
     g.pin_bit_mask = 1ULL << CONFIG_X_GPIO_RESET;

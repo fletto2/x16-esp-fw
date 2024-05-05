@@ -14,23 +14,51 @@
 #define KEY_STATE_WAIT_REPEAT 1
 #define KEY_STATE_REPEAT      2
 
+const uint8_t KEY_PRESS_CODE[0xe8] = {
+    0, 0, 0, 0, 0x1f, 0x32, 0x30, 0x21, 0x13, 0x22, 0x23, 0x24, 0x18, 0x25, 0x26, 0x27, 0x34,
+    0x33, 0x19, 0x1a, 0x11, 0x14, 0x20, 0x15, 0x17, 0x31, 0x12, 0x2f, 0x16, 0x2e, 0x2, 0x3,
+    0x4, 0x5, 0x6, 0x7, 0x8, 0x9, 0xa, 0xb, 0x2b, 0x6e, 0xf, 0x10, 0x3d, 0xc, 0xd, 0x1b, 0x1c,
+    0x31, 0, 0x28, 0x29, 0x1, 0x35, 0x36, 0x37, 0x1e, 0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76,
+    0x77, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x4b, 0x50, 0x55, 0x4c, 0x51, 0x56, 0x59,
+    0x4f, 0x54, 0x53, 0x5a, 0x5f, 0x64, 0x69, 0x57, 0x6c, 0x5d, 0x62, 0x67, 0x5c, 0x61, 0x66,
+    0x5b, 0x60, 0x65, 0x63, 0x68,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0x3a, 0x2c, 0x3c, 0, 0x40, 0x39, 0x3e, 0
+};
+
 static int           s_key_state = KEY_STATE_NONE;
 static int           s_repeat_key = 0;
 static TimerHandle_t s_key_timer;
 static uint8_t       s_keys[6];
+static uint8_t       s_last_mods = 0;
 
 static void key_press(uint8_t key)
 {
-    if (key >= 0x04 && key <= 0x1d) {
-        printf("%c", key + 0x61 - 0x4);
-    } else if (key == 0x28) {
-        printf("\n");
-    } else if (key == 0x2a) {
-        printf("\b \b");
-    } else if (key == 0x2c) {
-        printf(" ");
-    }
-    fflush(stdout);
+    if (key > 0xe7)
+        return;
+    uint8_t tl_key = KEY_PRESS_CODE[key];
+    if (tl_key != 0)
+        xQueueSend(g_key_queue, &tl_key, 3);
+}
+
+static void key_release(uint8_t key)
+{
+    if (key > 0xe7)
+        return;
+    uint8_t tl_key = KEY_PRESS_CODE[key] + 0x80;
+    if (tl_key != 0x80)
+        xQueueSend(g_key_queue, &tl_key, 3);
 }
 
 static void key_timer_callback(TimerHandle_t timer)
@@ -61,12 +89,31 @@ static void hid_iface_cb(
             buf,
             8,
             &len));
-        //ESP_LOG_BUFFER_HEX_LEVEL("usb", buf, 8, ESP_LOG_ERROR);
+
+        if (buf[0] != s_last_mods) {
+            uint8_t chgd_mods = buf[0] ^ s_last_mods;
+            for (int i = 0; i < 8; i++) {
+                if ((chgd_mods & (1 << i)) == 0)
+                    continue;
+
+                if (buf[0] & (1 << i)) {
+                    key_press(0xe0 + i);
+                } else {
+                    key_release(0xe0 + i);
+                }
+            }
+
+            s_last_mods = buf[0];
+        }
+
         for (int i = 0; i < 6; i++) {
             uint8_t *key = &s_keys[i];
             uint8_t  code = buf[2 + i];
             if (code == 0) {
-                *key = 0;
+                if (*key != 0) {
+                    key_release(*key);
+                    *key = 0;
+                }
                 if (s_repeat_key == i) {
                     s_key_state = KEY_STATE_NONE;
                     xTimerStop(s_key_timer, portMAX_DELAY);
@@ -114,7 +161,7 @@ static void hid_driver_cb(
 void usb_task(void *arg)
 {
     // FIXME: check for NULL ptrs
-    g_key_queue = xQueueCreate(48, 1);
+    g_key_queue = xQueueCreate(128, 1);
     s_key_timer = xTimerCreate("", 1, pdFALSE, NULL, key_timer_callback);
 
     usb_host_config_t usb_host_config = {

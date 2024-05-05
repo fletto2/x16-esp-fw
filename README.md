@@ -11,4 +11,6 @@ idf_tools.py install esp-clang
 ```
 
 #### Build with
-fixme
+```
+idf.py build
+```

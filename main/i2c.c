@@ -76,9 +76,9 @@ static IRAM_ATTR void i2c_isr(void *arg)
     } else {
         i2c_slave_stretch_cause_t stretch;
         i2c_ll_slave_get_stretch_cause(dev, &stretch);
-        ESP_DRAM_LOGE("i2c", "stretch cause %u", (unsigned)stretch);
+        //ESP_DRAM_LOGE("i2c", "stretch cause %u", (unsigned)stretch);
 
-        cnt = 0;
+        /*cnt = 0;
         // i2c_ll_get_rxfifo_cnt(dev, &cnt);
         if (cnt == 0) {
             ESP_DRAM_LOGE("i2c", "cnt == 0, scl_main_state_last = %u, scl_state_last = %u", (dev->sr.val >> 24) & 0b111, (dev->sr.val >> 28) & 0b111);
@@ -92,7 +92,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
             i2c_ll_slave_clear_stretch(dev);
 
             return;
-        }
+        }*/
 
         uint8_t byte = 0;
         i2c_ll_read_rxfifo(dev, &byte, 1);
@@ -106,13 +106,16 @@ static IRAM_ATTR void i2c_isr(void *arg)
             break;
         case 0x32:
             byte = 56;
+        case 0x33:
+            byte = 0;
+            xQueueReceiveFromISR(g_key_queue, &byte, NULL);
             break;
         }
 
         i2c_ll_write_txfifo(dev, &byte, 1);
 
-        dev->scl_stretch_conf.slave_byte_ack_lvl = 0;
-        i2c_ll_update(dev);
+        //dev->scl_stretch_conf.slave_byte_ack_lvl = 0;
+        //i2c_ll_update(dev);
         i2c_ll_slave_clear_stretch(dev);
     }
 }
@@ -158,7 +161,7 @@ void i2c_task(void *arg)
     dev->ctr.sda_force_out = 0;
     dev->ctr.scl_force_out = 0;
     dev->scl_stretch_conf.stretch_protect_num = 0x3FF;
-    dev->scl_stretch_conf.slave_byte_ack_ctl_en = 1;
+    //dev->scl_stretch_conf.slave_byte_ack_ctl_en = 1;
     // dev->scl_stretch_conf.slave_byte_ack_lvl = 0;
     i2c_ll_update(dev);
     i2c_ll_enable_intr_mask(dev, I2C_RXFIFO_WM_INT_ENA_M | I2C_SLAVE_STRETCH_INT_ENA_M);

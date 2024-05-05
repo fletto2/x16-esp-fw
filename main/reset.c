@@ -79,6 +79,7 @@ void reset_loop()
 void do_reset()
 {
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
+    s_cdone = false;
 #if CONFIG_X_DOS_ENABLE
     if (g_dos_task != NULL) {
         xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
@@ -90,6 +91,6 @@ void do_reset()
     //sd_mount();
     ESP_LOGE("reset", "did reset");
     //sd_unmount();
-    gpio_set_level(CONFIG_X_GPIO_RESET, 1);
     s_reset_done = true;
+    gpio_set_level(CONFIG_X_GPIO_RESET, 1);
 }
