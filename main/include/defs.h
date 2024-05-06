@@ -8,6 +8,8 @@
 #include <freertos/task.h>
 #include <freertos/queue.h>
 
+#include <usb/hid_host.h>
+
 void hw_calypso_init(void);
 void hw_diy_init(void);
 
@@ -48,7 +50,22 @@ extern TaskHandle_t g_i2c_task;
 #endif
 
 #if CONFIG_X_USB_HOST_ENABLE
+struct hid_cb_event {
+    hid_host_device_handle_t handle;
+    hid_host_driver_event_t event;
+    void *arg;
+};
+
+struct mouse_event {
+    uint8_t bt;
+    int16_t x, y;
+    int8_t w;
+} __attribute__((packed));
+
 extern QueueHandle_t g_key_queue;
+extern QueueHandle_t g_kb_light_queue;
+extern uint8_t g_cur_mouse_evt;
+extern struct mouse_event g_mouse_evt[2];
 #endif
 
 void i2c_task(void *);

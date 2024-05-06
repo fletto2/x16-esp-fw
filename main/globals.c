@@ -3,6 +3,8 @@
 #include <freertos/task.h>
 #include <freertos/queue.h>
 
+#include "defs.h"
+
 TaskHandle_t g_reset_task = NULL;
 
 #if CONFIG_X_VERA_FLASH_ENABLE
@@ -19,4 +21,8 @@ TaskHandle_t g_i2c_task = NULL;
 
 #if CONFIG_X_USB_HOST_ENABLE
 QueueHandle_t g_key_queue = NULL;
+QueueHandle_t g_kb_light_queue = NULL;
+
+uint8_t g_cur_mouse_evt = 0;
+struct mouse_event g_mouse_evt[2];
 #endif
