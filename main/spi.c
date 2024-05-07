@@ -79,7 +79,10 @@ void spi_start()
             .cb_sent = cb_sent,
             .cb_recv = cb_recv,
             .cb_send_dma_ready = cb_send_dma_ready,
-            .cb_recv_dma_ready = cb_recv_dma_ready }
+            .cb_recv_dma_ready = cb_recv_dma_ready,
+            .cb_buffer_tx = NULL,
+            .cb_buffer_rx = NULL
+        }
     };
 
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
@@ -91,7 +94,7 @@ void spi_start()
         .gpio_num = CONFIG_X_GPIO_FPGA_SCLK,
     };
     ESP_ERROR_CHECK(gpio_new_pin_glitch_filter(&glitch_cfg, &s_glitch));
-    ESP_ERROR_CHECK(gpio_glitch_filter_enable(s_glitch));
+    //ESP_ERROR_CHECK(gpio_glitch_filter_enable(s_glitch));
 
     s_xfer.len = 8 * 260;
     s_xfer.data = s_spibuf;

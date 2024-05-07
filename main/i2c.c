@@ -50,9 +50,11 @@ static IRAM_ATTR void i2c_isr(void *arg)
 
         if (i2c_cmd != 0xFF) {
             switch (i2c_cmd) {
+#if CONFIG_X_USB_HOST_ENABLE
             case 0x34:
                 xQueueSendFromISR(g_kb_light_queue, &byte, NULL);
                 break;
+#endif
             case 0x7f:
                 if (byte == 0x00) {
                     ESP_DRAM_LOGE("i2c", "starting dos");
@@ -94,6 +96,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
             byte = 56;
             i2c_ll_write_txfifo(dev, &byte, 1);
             break;
+#if CONFIG_X_USB_HOST_ENABLE
         case 0x33:
             byte = 0;
             xQueueReceiveFromISR(g_key_queue, &byte, NULL);
@@ -115,6 +118,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
             evt->y = 0;
             evt->w = 0;
         } break;
+#endif
         }
 
         i2c_ll_slave_clear_stretch(dev);

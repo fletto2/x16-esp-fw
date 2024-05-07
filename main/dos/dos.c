@@ -154,7 +154,7 @@ static uint32_t dos_loop(dos_t *dos)
         if ((msg = dos_spi_transfer(dos, SPI_SLAVE_CHAN_RX)) != DOS_MSG_SPI)
             return msg;
 
-        //ESP_LOGE(TAG, "%x %x %u", (unsigned)s_spibuf[0], (unsigned)s_spibuf[1], s_xfer.trans_len);
+        //ESP_LOGE(TAG, "%x %x %u", (unsigned)s_spibuf[2], (unsigned)s_spibuf[3], s_xfer.trans_len);
         //    ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
 
         uint16_t len = s_spibuf[3];
@@ -235,7 +235,6 @@ static uint32_t dos_loop(dos_t *dos)
                 gptimer_get_raw_count(s_gptimer, &dos->end_time);
             } else {
                 ESP_LOGE(DOS_TAG, "talking");
-                abort();
             }
             break;
         case DOS_CMD_ACPTR:
@@ -472,11 +471,11 @@ static void dos_stop(dos_t *dos)
 
 static uint32_t dos_spi_transfer(dos_t *dos, spi_slave_chan_t chan)
 {
-    spi_slave_hd_queue_trans(SPI2_HOST, chan, &s_xfer, portMAX_DELAY);
+    ESP_ERROR_CHECK(spi_slave_hd_queue_trans(SPI2_HOST, chan, &s_xfer, portMAX_DELAY));
     uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     if (msg == DOS_MSG_SPI) {
         spi_slave_hd_data_t *xfer;
-        spi_slave_hd_get_trans_res(SPI2_HOST, chan, &xfer, portMAX_DELAY);
+        ESP_ERROR_CHECK(spi_slave_hd_get_trans_res(SPI2_HOST, chan, &xfer, portMAX_DELAY));
     }
     return msg;
 }

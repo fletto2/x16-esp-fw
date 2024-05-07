@@ -13,8 +13,8 @@
 
 DSTATUS ff_sdmbr_init(uint8_t);
 DSTATUS ff_sdmbr_status(uint8_t);
-DRESULT ff_sdmbr_read(uint8_t, uint8_t *, uint32_t, unsigned);
-DRESULT ff_sdmbr_write(uint8_t, const uint8_t *, uint32_t, unsigned);
+DRESULT ff_sdmbr_read(uint8_t, uint8_t *, uint32_t, uint32_t);
+DRESULT ff_sdmbr_write(uint8_t, const uint8_t *, uint32_t, uint32_t);
 DRESULT ff_sdmbr_ioctl(uint8_t, uint8_t, void *);
 
 static bool               s_sd_mounted = false;
@@ -127,7 +127,7 @@ DSTATUS ff_sdmbr_init(uint8_t pdrv)
 
     s_part_offset = *((uint32_t *)(sect0 + 0x1be + 0x8));
     s_part_len = *((uint32_t *)(sect0 + 0x1be + 0xc));
-    ESP_LOGE("sdmbr", "offset %u, len %u", s_part_offset, s_part_len);
+    ESP_LOGE("sdmbr", "offset %u, len %u", (unsigned)s_part_offset, (unsigned)s_part_len);
 
     return 0;
 }
