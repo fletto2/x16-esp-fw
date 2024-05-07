@@ -162,7 +162,7 @@ dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out)
     dir->ctx = smb_fs->ctx;
 
     if (dir->smb2dir == NULL) {
-        ESP_LOGE(DOS_TAG, "smb2_opendir error");
+        ESP_LOGE(DOS_TAG, "smb2_opendir error %s", smb2_get_error(smb_fs->ctx));
         // return smb_fs_err(smb_fs);
     }
 
