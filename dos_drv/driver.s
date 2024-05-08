@@ -15,6 +15,35 @@
         ram_bank = 0
         rom_bank = 1
 
+	slow = 0
+
+	.if slow == 1
+	cs_clock = %00000011
+	cs_clock_autotx = %00000111
+	wait_busy .macro
+		.block
+	_a	lda VERA_SPI_CTRL
+		bmi _a
+		.endblock
+		.endmacro
+	wait_busy_or_nop .macro
+		.block
+	_a	lda VERA_SPI_CTRL
+		bmi _a
+		.endblock
+		.endmacro
+	.else
+	cs_clock = %00000001
+	cs_clock_autotx = %00000101
+	wait_busy .macro
+		.endmacro
+	wait_busy_or_nop .macro
+		nop
+		nop
+		nop
+		.endmacro
+	.endif
+
         .section code
 spi_init:
         brk
@@ -70,39 +99,34 @@ spi_talk:
 	jmp spi_txrx
 
 spi_start_request .macro
-        php
-        sei
 	; Enable CS
-	lda #1
+	lda #cs_clock
 	sta VERA_SPI_CTRL
 
 -	; CMD = Rd_BUF
 	lda #2
 	sta VERA_SPI_DATA
 
-	nop
-	nop
 	; ADDR = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-	nop
-	nop
+
+	#wait_busy_or_nop
 	ldx VERA_SPI_DATA
 	
 	; Toggle CS
 	stz VERA_SPI_CTRL
-	lda #1
 	nop
 	nop
 	nop
+	lda #cs_clock
 	sta VERA_SPI_CTRL
 
 	cpx #1
@@ -112,25 +136,20 @@ spi_start_request .macro
 	lda #3
 	sta VERA_SPI_DATA
 
-	nop
-	nop
 	; ADDR = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
 	; Ready to send DATA
-        plp
         .endmacro
 
 spi_end_request .macro
-        php
-        sei
 	stz VERA_SPI_CTRL
-	lda #1
+	lda #cs_clock
 	nop
 	nop
 	nop
@@ -140,60 +159,51 @@ spi_end_request .macro
 	lda #7
 	sta VERA_SPI_DATA
 
-	nop
-	nop
 	; ADDR = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DATA = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-	nop
-	nop
 
+	; Disable CS
+	#wait_busy_or_nop
 	stz VERA_SPI_CTRL
-        plp
         .endmacro
 
 spi_start_response .macro
-        php
-        sei
 	; Enable CS
-	lda #1
+	lda #cs_clock
 	sta VERA_SPI_CTRL
 
 -	; CMD = Rd_BUF
 	lda #2
 	sta VERA_SPI_DATA
 
-	nop
-	nop
 	; ADDR = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DATA = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-	nop
-	nop
+
+	#wait_busy_or_nop
 	ldx VERA_SPI_DATA
 	stz VERA_SPI_CTRL
-	lda #1
 	nop
 	nop
 	nop
+	lda #cs_clock
 	sta VERA_SPI_CTRL
 	cpx #2
 	bne -
@@ -202,53 +212,43 @@ spi_start_response .macro
 	lda #4
 	sta VERA_SPI_DATA
 
-	nop
-	nop
 	; ADDR = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
 	; Ready to receive DATA
-        plp
         .endmacro
 
 spi_end_response .macro
-        php
-        sei
 	stz VERA_SPI_CTRL
-	lda #1
 	nop
 	nop
 	nop
+	lda #cs_clock
 	sta VERA_SPI_CTRL
 
 	; CMD = CMD8
 	lda #8
 	sta VERA_SPI_DATA
 
-	nop
-	nop
 	; ADDR = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 
-	nop
-	nop
 	; DATA = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-	nop
-	nop
 
+	#wait_busy_or_nop
 	stz VERA_SPI_CTRL
-        plp
         .endmacro
 
 spi_txrx:
@@ -260,12 +260,12 @@ spi_txrx:
 
 	; Send 4 byte request 
 	ldx #4
+	#wait_busy
 -	pla
 	sta VERA_SPI_DATA
--	lda VERA_SPI_CTRL
-	bmi -
+	#wait_busy_or_nop
 	dex
-	bne --
+	bne -
 
 	#spi_end_request
 	nop
@@ -279,15 +279,16 @@ spi_txrx:
 	nop
 	#spi_start_response
 
+	#wait_busy_or_nop
 	; Receive 2 byte response
 	ldx #2
+	#wait_busy
 -	stz VERA_SPI_DATA
--	lda VERA_SPI_CTRL
-	bmi -
+	#wait_busy_or_nop
 	lda VERA_SPI_DATA
 	pha
 	dex
-	bne --
+	bne -
 
 	#spi_end_response
 	
@@ -319,18 +320,25 @@ spi_macptr: .block
 
 	; Send 4 byte request
 	ldx #4
+	#wait_busy
 -	pla
 	sta VERA_SPI_DATA
--	lda VERA_SPI_CTRL
-	bmi -
+	#wait_busy_or_nop
 	dex
-	bne --
+	bne -
 
 	#spi_end_request
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
+	nop
 	#spi_start_response
 
 	; Enable auto-tx
-	lda #%00000101
+	lda #cs_clock_autotx
 	sta VERA_SPI_CTRL
 
 	; Start auto-tx
@@ -343,7 +351,8 @@ spi_macptr: .block
 
 	; Receive 'A'-byte response (will wrap on bank)
 	plx
--	lda VERA_SPI_DATA
+-	#wait_busy
+	lda VERA_SPI_DATA
 	sta (krn_ptr1)
 	inc krn_ptr1
 	bne ++
@@ -365,7 +374,8 @@ nowrap:
 	; Receive 'A'-byte response (will not wrap on bank)
 	plx
 	ldy #0
--	lda VERA_SPI_DATA
+-	#wait_busy
+	lda VERA_SPI_DATA
 	sta (krn_ptr1), y
 	iny
 	bne +
@@ -377,27 +387,27 @@ nowrap:
 noinc:
 	; Receive 'A'-byte response (will not increment dest addr)
 	plx
-_	lda VERA_SPI_DATA
+-	#wait_busy
+	lda VERA_SPI_DATA
 	sta (krn_ptr1)
 	dex
 	bne -
 
 status:
 	; Receive length low
+	#wait_busy
 	ldx VERA_SPI_DATA
-	nop
-	nop
 
 	; Receive length high
+	#wait_busy_or_nop
 	ldy VERA_SPI_DATA
-	nop
-	nop
 
 	; Disable auto-tx
-	lda #1
+	#wait_busy_or_nop
+	lda #cs_clock
 	sta VERA_SPI_CTRL
-	nop
 
+	#wait_busy
 	; Receive status
 	lda VERA_SPI_DATA
 	sta ieee_status
@@ -405,9 +415,9 @@ status:
 	#spi_end_response
 
 	clc
-        pha
-        phy
         phx
+        phy
+        pha
         jmp ext_ret
         .endblock
 
@@ -426,16 +436,14 @@ spi_mciout: .block
 
 	#spi_start_request
 
-	nop
-	nop
+	#wait_busy_or_nop
 	sta VERA_SPI_DATA	; junk
-	nop
-	nop
+	#wait_busy_or_nop
 	sta VERA_SPI_DATA	; junk
+	#wait_busy_or_nop
 	lda #8			; MCIOUT
-	nop
 	sta VERA_SPI_DATA
-	nop
+	#wait_busy_or_nop
 	plx
 	stx VERA_SPI_DATA	; length
 
@@ -449,7 +457,6 @@ spi_mciout: .block
 	sta VERA_SPI_DATA
 	inc krn_ptr1
 	bne ++
-	stz krn_ptr1
 	lda krn_ptr1+1
 	cmp #$BF
 	bne +
@@ -499,23 +506,19 @@ pad:
 	lda #%00000101
 	sta VERA_SPI_CTRL
 	lda VERA_SPI_DATA
-	nop
-	nop
 
 	; Receive length low
+	#wait_busy_or_nop
 	ldx VERA_SPI_DATA
-	nop
-	nop
 
 	; Receive length high
+	#wait_busy_or_nop
 	ldy VERA_SPI_DATA
-	nop
-	nop
 
 	; Disable auto-tx
+	#wait_busy_or_nop
 	lda #1
 	sta VERA_SPI_CTRL
-	nop
 
 	; Receive status
 	lda VERA_SPI_DATA
@@ -524,9 +527,9 @@ pad:
 	#spi_end_response
 
 	clc
-        pha
-        phy
         phx
+        phy
+        pha
         jmp ext_ret
         .endblock
         .endsection
