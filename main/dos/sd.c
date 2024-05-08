@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <esp_log.h>
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#include <sys/param.h>
+#include <unistd.h>
+
+#include "defs.h"
+#include "dos.h"
+
+typedef struct {
+    file_t file;
+    int    fd;
+    size_t read;
+} sd_file_t;
+
+typedef struct {
+    dir_t    dir;
+    dirent_t dirent;
+    DIR     *d;
+} sd_dir_t;
+
+dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
+dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out);
+void         sd_fs_unmount(fs_t *fs);
+dos_status_t sd_fs_err(fs_t *fs);
+
+void sd_file_close(file_t *file);
+void sd_file_read(file_t *file, channel_t *chan);
+void sd_file_write(file_t *file, uint8_t *buf, size_t len);
+
+dirent_t *sd_dir_next(dir_t *dir);
+void      sd_dir_close(dir_t *dir);
+
+static fs_t s_sd_fs = {
+    .open = sd_fs_open,
+    .opendir = sd_fs_opendir,
+    .unmount = sd_fs_unmount
+};
+
+static char path_tmp[260] = "/sd/";
+
+dos_status_t sd_fs_mount(fs_t **fs)
+{
+    *fs = &s_sd_fs;
+    return DOS_OK;
+}
+
+void sd_fs_unmount(fs_t *fs)
+{
+}
+
+char *sd_get_name(char *name)
+{
+    size_t name_len = strlen(name);
+    assert(name_len <= 255);
+
+    memcpy(path_tmp + 4, name, name_len);
+    path_tmp[4 + name_len] = 0;
+    return path_tmp;
+}
+
+dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out)
+{
+    int        ret;
+    sd_file_t *file = malloc(sizeof(sd_file_t));
+    file->read = 0;
+    file->file = (file_t) {
+        .close = sd_file_close,
+        .read = sd_file_read,
+        .write = sd_file_write,
+    };
+    *out = NULL;
+
+    int flags = 0;
+    switch (mode) {
+    case DOS_OPEN_READ:
+        flags = O_RDONLY;
+        break;
+    case DOS_OPEN_WRITE:
+        flags = O_WRONLY | O_CREAT;
+        break;
+    case DOS_OPEN_APPEND:
+        flags = O_WRONLY | O_APPEND;
+        break;
+    default:
+        break;
+    }
+
+    if (mode == DOS_OPEN_WRITE && !overwrite) {
+        struct stat st;
+        ret = stat(name, &st);
+        if (ret == 0) {
+            return DOS_ERR(FILE_EXISTS);
+        } else if (ret != -ENOENT) {
+            // return dos_from_errno(errno);
+        }
+    }
+
+    file->fd = open(sd_get_name(name), flags);
+    if (file->fd == -1) {
+        ESP_LOGE(DOS_TAG, "fd == -1, errno %d, name %s", errno, sd_get_name(name));
+        // return dos_from_errno(errno);
+    }
+
+    if (mode == DOS_OPEN_WRITE) {
+        ret = ftruncate(file->fd, 0);
+        if (ret != 0) {
+            // return dos_from_errno(errno);
+        }
+    }
+
+    *out = (file_t *)file;
+    return DOS_OK;
+}
+
+dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out)
+{
+    sd_dir_t *dir = malloc(sizeof(sd_dir_t));
+    dir->dir = (dir_t) {
+        .next = sd_dir_next,
+        .close = sd_dir_close
+    };
+    dir->d = opendir(sd_get_name(name));
+
+    if (dir->d == NULL) {
+        // return dos_from_errno(errno);
+    }
+
+    *out = (dir_t *)dir;
+    return DOS_OK;
+}
+
+void sd_file_close(file_t *file)
+{
+    sd_file_t *sd_file = (sd_file_t *)file;
+    close(sd_file->fd);
+    free(file);
+}
+
+void sd_file_read(file_t *file, channel_t *chan)
+{
+    int         res;
+    sd_file_t  *sd_file = (sd_file_t *)file;
+    struct stat st;
+    size_t cnt;
+
+    res = fstat(sd_file->fd, &st);
+    if (res == -1) {
+        ESP_LOGE(DOS_TAG, "fail fstat");
+        // dos_from_errno(errno);
+    }
+
+    cnt = MIN(st.st_size - sd_file->read, 32768);
+    if (cnt == 0)
+        return;
+
+    chan->data = realloc(chan->data, cnt);
+    if (chan->data == NULL) {
+        ESP_LOGE(DOS_TAG, "fail alloc %zu", cnt);
+        return;
+    }
+
+    res = read(sd_file->fd, chan->data, cnt);
+    if (res < 0) {
+        ESP_LOGE(DOS_TAG, "fail read");
+        return;
+    }
+    sd_file->read += res;
+    chan->len = res;
+    ESP_LOGE(DOS_TAG, "sd_file_read: %d, %llu", res, chan->len);
+}
+
+void sd_file_write(file_t *file, uint8_t *buf, size_t len)
+{
+    int        res;
+    sd_file_t *sd_file = (sd_file_t *)file;
+
+    // FIXME: Can this ever return <len?
+    res = write(sd_file->fd, buf, len);
+    if (res < 0) {
+        ESP_LOGE(DOS_TAG, "fail write");
+        return;
+    }
+}
+
+dirent_t *sd_dir_next(dir_t *dir)
+{
+    int            res;
+    sd_dir_t      *sd_dir = (sd_dir_t *)dir;
+    struct dirent *ent = readdir(sd_dir->d);
+    struct stat    st;
+
+    if (ent == NULL) {
+        ESP_LOGE(DOS_TAG, "fail readdir, %d", errno);
+        return NULL;
+    }
+
+    res = stat(sd_get_name(ent->d_name), &st);
+    if (res < 0) {
+        ESP_LOGE(DOS_TAG, "fail stat, %d", errno);
+        return NULL;
+    }
+
+    sd_dir->dirent.name = ent->d_name;
+    sd_dir->dirent.sz = st.st_size;
+    sd_dir->dirent.type = (ent->d_type == DT_DIR) ? DOS_DIRENT_DIR : DOS_DIRENT_FILE;
+
+    return &sd_dir->dirent;
+}
+
+void sd_dir_close(dir_t *dir)
+{
+    sd_dir_t *sd_dir = (sd_dir_t *)dir;
+    closedir(sd_dir->d);
+}

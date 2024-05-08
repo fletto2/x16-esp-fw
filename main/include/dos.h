@@ -133,3 +133,4 @@ void         dos_exec(dos_t *dos);
 dos_status_t dos_from_errno(int err);
 
 dos_status_t smb_fs_mount(char *uri, fs_t **fs);
+dos_status_t sd_fs_mount(fs_t **fs);

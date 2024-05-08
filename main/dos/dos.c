@@ -115,10 +115,13 @@ void dos_exec(dos_t *dos)
 
         gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
         spi_start();
+        sd_mount();
+        sd_fs_mount(&dos->fs);
 
         ESP_LOGE(DOS_TAG, "dos started");
         msg = dos_loop(dos);
 
+        sd_unmount();
         spi_end();
         xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
         switch (msg) {
@@ -188,7 +191,7 @@ static uint32_t dos_loop(dos_t *dos)
             dos->pos = 0;
             switch (h) {
             case 0x60: // SECOND
-                ESP_LOGE(DOS_TAG, "SECOND %u", (unsigned)l);
+                //ESP_LOGE(DOS_TAG, "SECOND %u", (unsigned)l);
                 dos->listening = true;
                 if (dos->nchan == DOS_CHANNEL_CMD) {
                     dos->opening = true;
@@ -291,7 +294,7 @@ static uint32_t dos_loop(dos_t *dos)
             break;
         case DOS_CMD_MCIOUT:
             if (dos->chan->file != NULL)
-                dos->chan->file->write(dos->chan->file, s_spibuf + 3, len);
+                dos->chan->file->write(dos->chan->file, s_spibuf + 4, len);
             s_spibuf[0] = (uint8_t)len;
             s_spibuf[1] = (uint8_t)(len >> 8);
             s_spibuf[2] = DOS_STATUS_OK;
@@ -335,6 +338,7 @@ static void dos_chan_open(dos_t *dos)
         uint8_t mode = DOS_OPEN_READ;
         char   *modestr;
         char   *namestr = dos->chan->name;
+        size_t namestr_len = dos->pos;
         if (dos->chan->name[0] == '$') {
             dos_chan_readdir(dos);
             return;
@@ -343,6 +347,7 @@ static void dos_chan_open(dos_t *dos)
         if (memcmp(dos->chan->name, "@:", 2) == 0) {
             overwrite = true;
             namestr += 2;
+            namestr_len -= 2;
         }
 
         if (dos->nchan == DOS_CHANNEL_SAVE) {
@@ -350,9 +355,10 @@ static void dos_chan_open(dos_t *dos)
         }
 
         if ((modestr = strchr(namestr, ',')) != NULL) {
-            if (dos->pos - (modestr - namestr) != 4 || modestr[2] != ',') {
+            if (namestr_len - (modestr - namestr) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
+                ESP_LOGE("dos", "modestr %s", modestr);
                 // Null-terminate path component of name string
                 *modestr = 0;
                 switch (modestr[3]) {

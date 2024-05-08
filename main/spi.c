@@ -110,7 +110,7 @@ void spi_end()
 {
     ESP_ERROR_CHECK(spi_slave_hd_deinit(SPI2_HOST));
 
-    ESP_ERROR_CHECK(gpio_glitch_filter_disable(s_glitch));
+    //ESP_ERROR_CHECK(gpio_glitch_filter_disable(s_glitch));
     ESP_ERROR_CHECK(gpio_del_glitch_filter(s_glitch));
 
     gpio_config_t g = {

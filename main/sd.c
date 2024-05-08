@@ -68,6 +68,7 @@ void sd_mount()
     sdmmc_host_t mmc_config = SDSPI_HOST_DEFAULT();
     mmc_config.slot = s_sdspi_handle;
     ret = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
     if (ret != ESP_OK)
         goto err3;
 
@@ -78,6 +79,7 @@ void sd_mount()
 
     ff_diskio_register(0, &s_sdmbr_diskio);
     ret = f_mount(s_fs, "", 1);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
     if (ret != FR_OK)
         goto err4;
 

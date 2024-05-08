@@ -174,6 +174,7 @@ void smb_file_close(file_t *file)
 {
     smb_file_t *smb_file = (smb_file_t *)file;
     smb2_close(smb_file->ctx, smb_file->f);
+    free(file);
 }
 
 void smb_file_read(file_t *file, channel_t *chan)
@@ -182,6 +183,7 @@ void smb_file_read(file_t *file, channel_t *chan)
     smb_file_t         *smb_file = (smb_file_t *)file;
     struct smb2_stat_64 st;
 
+    // FIXME
     if (smb_file->read != 0) {
         return;
     }
@@ -237,4 +239,5 @@ void smb_dir_close(dir_t *dir)
 {
     smb_dir_t *smb_dir = (smb_dir_t *)dir;
     smb2_closedir(smb_dir->ctx, smb_dir->smb2dir);
+    free(dir);
 }
