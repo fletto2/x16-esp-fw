@@ -3,6 +3,7 @@
 #include <esp_log.h>
 #include <esp_wifi.h>
 #include <nvs_flash.h>
+#include <mdns.h>
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
@@ -19,6 +20,7 @@
 #include "spi.h"
 #include "wifi.h"
 
+extern void webdav_init();
 extern void snake_task(void *);
 
 // X16 -> ESP32
@@ -101,6 +103,13 @@ void app_main(void)
 
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
     xTaskCreatePinnedToCore(reset_task, "Reset task", 16384, NULL, 1, &g_reset_task, 0);
+
+    ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
+    ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_hostname_set(CONFIG_X_NET_NAME));
+
+#if CONFIG_X_WEBDAV_ENABLE
+    webdav_init();
+#endif
 
 #if CONFIG_X_DOS_ENABLE
     xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &g_dos_task, 0);

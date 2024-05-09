@@ -132,14 +132,6 @@ void flash_task(void *arg)
 {
     httpd_config_t config;
     httpd_handle_t server;
-    esp_err_t      err = mdns_init();
-    if (err) {
-        ESP_LOGE(TAG, "mDNS init failed: %d\n", err);
-        return;
-    }
-
-    mdns_hostname_set(NET_NAME);
-    ESP_LOGE(TAG, "mDNS init successful");
 
     s_task_to_notify = xTaskGetCurrentTaskHandle();
 

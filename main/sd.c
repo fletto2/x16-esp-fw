@@ -13,8 +13,8 @@
 
 DSTATUS ff_sdmbr_init(uint8_t);
 DSTATUS ff_sdmbr_status(uint8_t);
-DRESULT ff_sdmbr_read(uint8_t, uint8_t *, uint32_t, uint32_t);
-DRESULT ff_sdmbr_write(uint8_t, const uint8_t *, uint32_t, uint32_t);
+DRESULT ff_sdmbr_read(uint8_t, uint8_t *, uint32_t, unsigned);
+DRESULT ff_sdmbr_write(uint8_t, const uint8_t *, uint32_t, unsigned);
 DRESULT ff_sdmbr_ioctl(uint8_t, uint8_t, void *);
 
 static bool               s_sd_mounted = false;
@@ -139,13 +139,13 @@ DSTATUS ff_sdmbr_status(uint8_t pdrv)
     return 0;
 }
 
-DRESULT ff_sdmbr_read(uint8_t pdrv, uint8_t *buf, uint32_t sector, uint32_t count)
+DRESULT ff_sdmbr_read(uint8_t pdrv, uint8_t *buf, uint32_t sector, unsigned count)
 {
     esp_err_t ret = sdmmc_read_sectors(&s_sdmmc_card, buf, s_part_offset + sector, count);
     return (ret == ESP_OK) ? RES_OK : RES_ERROR;
 }
 
-DRESULT ff_sdmbr_write(uint8_t pdrv, const uint8_t *buf, uint32_t sector, uint32_t count)
+DRESULT ff_sdmbr_write(uint8_t pdrv, const uint8_t *buf, uint32_t sector, unsigned count)
 {
     esp_err_t ret = sdmmc_write_sectors(&s_sdmmc_card, buf, s_part_offset + sector, count);
     return (ret == ESP_OK) ? RES_OK : RES_ERROR;

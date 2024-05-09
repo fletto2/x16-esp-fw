@@ -74,7 +74,6 @@ menu "Firmware Options"
             Enables VERA flashing over HTTP
 
     config X_NET_NAME
-        depends on X_VERA_FLASH_ENABLE
         string "Network name"
 
     config X_USB_HOST_ENABLE

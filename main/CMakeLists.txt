@@ -16,12 +16,20 @@ if (CONFIG_X_DOS_ENABLE)
     list(APPEND srcs dos/dos.c dos/smb.c)
 endif()
 
+if (CONFIG_X_DOS_ENABLE AND CONFIG_X_SD_ENABLE)
+    list(APPEND srcs dos/sd.c)
+endif()
+
 if (CONFIG_X_VERA_FLASH_ENABLE)
     list(APPEND srcs flash.c)
 endif()
 
 if (CONFIG_X_I2C_ENABLE)
     list(APPEND srcs i2c.c)
+endif()
+
+if (CONFIG_X_WEBDAV_ENABLE)
+    list(APPEND srcs webdav.c)
 endif()
 
 idf_component_register(
