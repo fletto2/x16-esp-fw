@@ -19,11 +19,11 @@ esp_err_t webdav_unimp(httpd_req_t *req);
 esp_err_t webdav_get(httpd_req_t *req);
 esp_err_t webdav_options(httpd_req_t *req);
 esp_err_t webdav_propfind(httpd_req_t *req);
-void      webdav_prop_resp(httpd_req_t *req, char *path, bool recurse);
 esp_err_t webdav_delete(httpd_req_t *req);
 esp_err_t webdav_patch(httpd_req_t *req);
 esp_err_t webdav_put(httpd_req_t *req);
 esp_err_t webdav_mkcol(httpd_req_t *req);
+void      webdav_prop_resp(httpd_req_t *req, char *path, bool recurse);
 
 const struct http_hdlr HANDLERS[] = {
     { HTTP_DELETE, webdav_delete },

@@ -131,7 +131,6 @@ void reset_cfg()
 
     while (pos != res) {
         char c = buf[pos];
-        ESP_LOGE("ini", "c: %c", c);
         if (c == '[') {
             tag = &buf[++pos];
             while (pos != res && buf[pos] != '\n') {
@@ -177,7 +176,6 @@ done:
 
 void reset_cfg_option(char *tag, char *key, char *val)
 {
-    ESP_LOGE("reset", "reset_cfg_option '%s' '%s' '%s'", tag, key, val);
     if (strncmp(tag, "wifi", 4) == 0) {
         if (strncmp(key, "ssid", 4) == 0) {
             while (val[0] == ' ')

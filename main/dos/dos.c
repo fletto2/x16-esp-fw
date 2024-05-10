@@ -17,8 +17,19 @@
 #include "sd.h"
 #include "spi.h"
 
+static uint32_t dos_loop(dos_t *);
+static void     dos_chan_open(dos_t *);
+static void     dos_chan_read(dos_t *);
+static void     dos_chan_readdir(dos_t *);
+static uint32_t dos_spi_transfer(dos_t *, spi_slave_chan_t);
+static void     dos_handle_command(dos_t *);
+static void     dos_set_status(dos_t *, dos_status_t);
+static void     dos_cmd_mount(dos_t *);
+static void     dos_cmd_unmount(dos_t *);
+static void     dos_stop(dos_t *);
+
 // clang-format off
-static const char *dos_status_str[] = {
+static const char *STATUS[] = {
     "OK",                                                        // 0
     NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 1-10
     NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 11-20
@@ -37,35 +48,29 @@ static const char *dos_status_str[] = {
 // clang-format on
 
 static gptimer_handle_t s_gptimer = NULL;
-static uint32_t         dos_loop(dos_t *);
-static void             dos_chan_open(dos_t *);
-static void             dos_chan_read(dos_t *);
-static void             dos_chan_readdir(dos_t *);
-static uint32_t         dos_spi_transfer(dos_t *, spi_slave_chan_t);
-static void             dos_handle_command(dos_t *);
-static void             dos_set_status(dos_t *, dos_status_t);
-static void             dos_cmd_mount(dos_t *);
-static void             dos_cmd_unmount(dos_t *);
-static void             dos_stop(dos_t *);
 
 dos_t *dos_init()
 {
-    gptimer_config_t timer_config = {
+    dos_t           *dos;
+    channel_t       *chans;
+    gptimer_config_t timer_config;
+
+    timer_config = (gptimer_config_t) {
         .clk_src = GPTIMER_CLK_SRC_DEFAULT,
         .direction = GPTIMER_COUNT_UP,
         .resolution_hz = 1 * 1000 * 1000
     };
-    ESP_ERROR_CHECK(gptimer_new_timer(&timer_config, &s_gptimer));
+    gptimer_new_timer(&timer_config, &s_gptimer);
     gptimer_enable(s_gptimer);
     gptimer_start(s_gptimer);
 
-    channel_t *chans = calloc(16, sizeof(channel_t));
+    chans = calloc(16, sizeof(channel_t));
     for (int i = 0; i < 16; i++) {
         chans[i].name = malloc(256);
     }
     chans[15].data = malloc(81);
 
-    dos_t *dos = malloc(sizeof(dos_t));
+    dos = malloc(sizeof(dos_t));
     *dos = (dos_t) {
         .talking = false,
         .listening = false,
@@ -87,8 +92,9 @@ dos_t *dos_init()
 
 void dos_exec(dos_t *dos)
 {
+    uint32_t msg;
     while (1) {
-        uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
+        msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
         switch (msg) {
         case DOS_MSG_START:
         case DOS_MSG_RESET:
@@ -121,6 +127,7 @@ void dos_exec(dos_t *dos)
         ESP_LOGE(DOS_TAG, "dos started");
         msg = dos_loop(dos);
 
+        dos_stop(dos);
         sd_unmount();
         spi_end();
         xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
@@ -151,16 +158,17 @@ static uint32_t dos_loop(dos_t *dos)
     uint8_t  h, l;
     bool     log_time = false, error = false;
     uint32_t msg;
+    uint16_t len, cnt;
 
     while (1) {
         error = false;
         if ((msg = dos_spi_transfer(dos, SPI_SLAVE_CHAN_RX)) != DOS_MSG_SPI)
             return msg;
 
-        //ESP_LOGE(TAG, "%x %x %u", (unsigned)s_spibuf[2], (unsigned)s_spibuf[3], s_xfer.trans_len);
-        //    ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
+        // ESP_LOGE(TAG, "%x %x %u", (unsigned)s_spibuf[2], (unsigned)s_spibuf[3], s_xfer.trans_len);
+        //     ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
 
-        uint16_t len = s_spibuf[3];
+        len = s_spibuf[3];
         if (len == 0)
             len = 256;
         switch (s_spibuf[2]) {
@@ -191,7 +199,6 @@ static uint32_t dos_loop(dos_t *dos)
             dos->pos = 0;
             switch (h) {
             case 0x60: // SECOND
-                //ESP_LOGE(DOS_TAG, "SECOND %u", (unsigned)l);
                 dos->listening = true;
                 if (dos->nchan == DOS_CHANNEL_CMD) {
                     dos->opening = true;
@@ -201,7 +208,6 @@ static uint32_t dos_loop(dos_t *dos)
                 if (dos->chan->file != NULL)
                     dos->chan->file->close(dos->chan->file);
                 dos->chan->file = NULL;
-                ESP_LOGE(DOS_TAG, "closed %u", (unsigned)l);
                 break;
             case 0xF0: // OPEN
                 dos->opening = true;
@@ -217,10 +223,6 @@ static uint32_t dos_loop(dos_t *dos)
                 gptimer_get_raw_count(s_gptimer, &dos->start_time);
                 dos_chan_open(dos);
                 dos->pos = 0;
-            } else if (dos->listening) {
-                ESP_LOGE(DOS_TAG, "unlistening");
-            } else {
-                ESP_LOGE(DOS_TAG, "unexpected UNLSN");
             }
             dos->listening = false;
             break;
@@ -236,8 +238,6 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->talking = false;
                 log_time = true;
                 gptimer_get_raw_count(s_gptimer, &dos->end_time);
-            } else {
-                ESP_LOGE(DOS_TAG, "talking");
             }
             break;
         case DOS_CMD_ACPTR:
@@ -273,7 +273,7 @@ static uint32_t dos_loop(dos_t *dos)
                 error = true;
             }
             if (dos->pos < dos->chan->len) {
-                uint16_t cnt = len;
+                cnt = len;
                 if (dos->pos + len > dos->chan->len)
                     cnt = dos->chan->len - dos->pos;
                 memcpy(s_spibuf, dos->chan->data + dos->pos, cnt);
@@ -300,12 +300,6 @@ static uint32_t dos_loop(dos_t *dos)
             s_spibuf[2] = DOS_STATUS_OK;
             error = true;
             break;
-        case DOS_CMD_XCHG:
-            /*if (send(dos->chan->fd, &s_rx_buf[3], 1, 0) < 0) {
-                ESP_LOGE(DOS_TAG, "failed to send\n");
-            }
-            recv(dos->chan->fd, s_spibuf, 1, MSG_DONTWAIT);*/
-            break;
         default:
             s_spibuf[1] = DOS_STATUS_NOT_PRESENT;
             break;
@@ -327,18 +321,22 @@ static uint32_t dos_loop(dos_t *dos)
 
 static void dos_chan_open(dos_t *dos)
 {
+    bool    overwrite;
+    uint8_t mode;
+    char   *modestr;
+    char   *namestr;
+    size_t  namestr_len;
     if (dos->pos == 0)
         return;
-    ESP_LOGE(DOS_TAG, "opening %s", dos->chan->name);
 
     if (dos->nchan == DOS_CHANNEL_CMD) {
         dos_handle_command(dos);
     } else {
-        bool    overwrite = false;
-        uint8_t mode = DOS_OPEN_READ;
-        char   *modestr;
-        char   *namestr = dos->chan->name;
-        size_t namestr_len = dos->pos;
+        overwrite = false;
+        mode = DOS_OPEN_READ;
+        namestr = dos->chan->name;
+        namestr_len = dos->pos;
+
         if (dos->chan->name[0] == '$') {
             dos_chan_readdir(dos);
             return;
@@ -358,7 +356,6 @@ static void dos_chan_open(dos_t *dos)
             if (namestr_len - (modestr - namestr) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
-                ESP_LOGE("dos", "modestr %s", modestr);
                 // Null-terminate path component of name string
                 *modestr = 0;
                 switch (modestr[3]) {
@@ -398,18 +395,23 @@ static void dos_chan_read(dos_t *dos)
 
 void dos_chan_readdir(dos_t *dos)
 {
+    dirent_t    *ent;
     dir_t       *dir = NULL;
     dos_status_t status = dos->fs->opendir(dos->fs, "", &dir);
+    uint8_t     *listing_buf;
+    char        *buf;
+    size_t       pos;
+
     if (dir == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
         dos_set_status(dos, status);
         return;
     }
 
-    uint8_t *listing_buf = realloc(dos->chan->data, 1024);
+    listing_buf = realloc(dos->chan->data, 1024);
     dos->chan->data = listing_buf;
-    char    *buf = (char *)listing_buf + 4;
-    uint32_t pos = 4;
+    buf = (char *)listing_buf + 4;
+    pos = 4;
 
     buf += 2;
     pos += 2;
@@ -417,7 +419,6 @@ void dos_chan_readdir(dos_t *dos)
     buf = (char *)&listing_buf[pos];
 
     // FIXME: i don't like this
-    dirent_t *ent;
     while ((ent = dir->next(dir))) {
         if (!strcmp(ent->name, ".") || !strcmp(ent->name, ".."))
             continue;
@@ -436,7 +437,7 @@ void dos_chan_readdir(dos_t *dos)
             sz = 2;
         } else if (sz >= 10) {
             sz = 3;
-        } else if (sz >= 0) {
+        } else {
             sz = 4;
         }
 
@@ -477,11 +478,13 @@ static void dos_stop(dos_t *dos)
 
 static uint32_t dos_spi_transfer(dos_t *dos, spi_slave_chan_t chan)
 {
-    ESP_ERROR_CHECK(spi_slave_hd_queue_trans(SPI2_HOST, chan, &s_xfer, portMAX_DELAY));
-    uint32_t msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
+    spi_slave_hd_data_t *xfer;
+    uint32_t             msg;
+
+    spi_slave_hd_queue_trans(SPI2_HOST, chan, &s_xfer, portMAX_DELAY);
+    msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
     if (msg == DOS_MSG_SPI) {
-        spi_slave_hd_data_t *xfer;
-        ESP_ERROR_CHECK(spi_slave_hd_get_trans_res(SPI2_HOST, chan, &xfer, portMAX_DELAY));
+        spi_slave_hd_get_trans_res(SPI2_HOST, chan, &xfer, portMAX_DELAY);
     }
     return msg;
 }
@@ -489,15 +492,9 @@ static uint32_t dos_spi_transfer(dos_t *dos, spi_slave_chan_t chan)
 static void dos_handle_command(dos_t *dos)
 {
     if (strncmp(dos->chan->name, "X-M:", 4) == 0) {
-        ESP_LOGE(DOS_TAG, "mount %s", dos->chan->name);
         dos_cmd_mount(dos);
     } else if (strncmp(dos->chan->name, "X-U", 3) == 0) {
-        ESP_LOGE(DOS_TAG, "unmount");
         dos_cmd_unmount(dos);
-    } else if (strncmp(dos->chan->name, "X-WC:", 5) == 0) {
-        ESP_LOGE(DOS_TAG, "wc %s", dos->chan->name);
-    } else if (strncmp(dos->chan->name, "X-WD", 4) == 0) {
-        ESP_LOGE(DOS_TAG, "wd");
     } else {
         dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
         return;
@@ -506,10 +503,9 @@ static void dos_handle_command(dos_t *dos)
 
 static void dos_set_status(dos_t *dos, dos_status_t status)
 {
-    ESP_LOGE(DOS_TAG, "set status %u", (unsigned)status.code);
     int len = snprintf((char *)dos->chans[15].data, 81, "%02u,%s,%02u,%02u\x0D",
         (unsigned)status.code,
-        dos_status_str[status.code],
+        STATUS[status.code],
         (unsigned)status.extra1,
         (unsigned)status.extra2);
     dos->chans[15].len = (uint64_t)len;

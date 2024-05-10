@@ -25,15 +25,13 @@ typedef struct {
 
 dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
 dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out);
-void         sd_fs_unmount(fs_t *fs);
 dos_status_t sd_fs_err(fs_t *fs);
-
-void sd_file_close(file_t *file);
-void sd_file_read(file_t *file, channel_t *chan);
-void sd_file_write(file_t *file, uint8_t *buf, size_t len);
-
-dirent_t *sd_dir_next(dir_t *dir);
-void      sd_dir_close(dir_t *dir);
+void         sd_fs_unmount(fs_t *fs);
+void         sd_file_close(file_t *file);
+void         sd_file_read(file_t *file, channel_t *chan);
+void         sd_file_write(file_t *file, uint8_t *buf, size_t len);
+dirent_t    *sd_dir_next(dir_t *dir);
+void         sd_dir_close(dir_t *dir);
 
 static fs_t s_sd_fs = {
     .open = sd_fs_open,
@@ -56,6 +54,7 @@ void sd_fs_unmount(fs_t *fs)
 char *sd_get_name(char *name)
 {
     size_t name_len = strlen(name);
+
     assert(name_len <= 255);
 
     memcpy(path_tmp + 4, name, name_len);
@@ -65,8 +64,10 @@ char *sd_get_name(char *name)
 
 dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out)
 {
-    int        ret;
-    sd_file_t *file = malloc(sizeof(sd_file_t));
+    int         res, flags;
+    struct stat st;
+    sd_file_t  *file = malloc(sizeof(sd_file_t));
+
     file->read = 0;
     file->file = (file_t) {
         .close = sd_file_close,
@@ -75,7 +76,7 @@ dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file
     };
     *out = NULL;
 
-    int flags = 0;
+    flags = 0;
     switch (mode) {
     case DOS_OPEN_READ:
         flags = O_RDONLY;
@@ -91,11 +92,10 @@ dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file
     }
 
     if (mode == DOS_OPEN_WRITE && !overwrite) {
-        struct stat st;
-        ret = stat(name, &st);
-        if (ret == 0) {
+        res = stat(name, &st);
+        if (res == 0) {
             return DOS_ERR(FILE_EXISTS);
-        } else if (ret != -ENOENT) {
+        } else if (res != -ENOENT) {
             // return dos_from_errno(errno);
         }
     }
@@ -107,8 +107,8 @@ dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file
     }
 
     if (mode == DOS_OPEN_WRITE) {
-        ret = ftruncate(file->fd, 0);
-        if (ret != 0) {
+        res = ftruncate(file->fd, 0);
+        if (res != 0) {
             // return dos_from_errno(errno);
         }
     }
@@ -146,7 +146,7 @@ void sd_file_read(file_t *file, channel_t *chan)
     int         res;
     sd_file_t  *sd_file = (sd_file_t *)file;
     struct stat st;
-    size_t cnt;
+    size_t      cnt;
 
     res = fstat(sd_file->fd, &st);
     if (res == -1) {

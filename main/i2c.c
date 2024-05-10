@@ -29,7 +29,7 @@
 
 static void i2c_set_pins();
 
-static DRAM_ATTR uint8_t i2c_cmd = 0xFF;
+static DRAM_ATTR uint8_t s_i2c_cmd = 0xFF;
 
 static IRAM_ATTR void i2c_isr(void *arg)
 {
@@ -48,8 +48,8 @@ static IRAM_ATTR void i2c_isr(void *arg)
         uint8_t byte = 0;
         i2c_ll_read_rxfifo(dev, &byte, 1);
 
-        if (i2c_cmd != 0xFF) {
-            switch (i2c_cmd) {
+        if (s_i2c_cmd != 0xFF) {
+            switch (s_i2c_cmd) {
 #if CONFIG_X_USB_HOST_ENABLE
             case 0x34:
                 xQueueSendFromISR(g_kb_light_queue, &byte, NULL);
@@ -75,12 +75,12 @@ static IRAM_ATTR void i2c_isr(void *arg)
                 }
                 break;
             }
-            i2c_cmd = 0xFF;
+            s_i2c_cmd = 0xFF;
         } else {
-            i2c_cmd = byte;
+            s_i2c_cmd = byte;
         }
     } else {
-        uint8_t  byte = 0;
+        uint8_t byte = 0;
         i2c_ll_read_rxfifo(dev, &byte, 1);
 
         switch (byte) {
@@ -178,30 +178,32 @@ void i2c_task(void *arg)
 
 static void i2c_set_pins()
 {
+    gpio_config_t sda_conf, scl_conf;
+
     // SDA pin configurations
-    gpio_config_t sda_conf = {
+    sda_conf = (gpio_config_t) {
         .intr_type = GPIO_INTR_DISABLE,
         .mode = GPIO_MODE_INPUT_OUTPUT_OD,
         .pull_down_en = false,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pin_bit_mask = 1ULL << CONFIG_X_GPIO_I2C_SDA,
     };
-    ESP_ERROR_CHECK(gpio_set_level(CONFIG_X_GPIO_I2C_SDA, 1));
-    ESP_ERROR_CHECK(gpio_config(&sda_conf));
+    gpio_set_level(CONFIG_X_GPIO_I2C_SDA, 1);
+    gpio_config(&sda_conf);
     gpio_func_sel(CONFIG_X_GPIO_I2C_SDA, PIN_FUNC_GPIO);
     esp_rom_gpio_connect_out_signal(CONFIG_X_GPIO_I2C_SDA, i2c_periph_signal[I2C_PORT].sda_out_sig, 0, 0);
     esp_rom_gpio_connect_in_signal(CONFIG_X_GPIO_I2C_SDA, i2c_periph_signal[I2C_PORT].sda_in_sig, 0);
 
     // SCL pin configurations
-    gpio_config_t scl_conf = {
+    scl_conf = (gpio_config_t) {
         .intr_type = GPIO_INTR_DISABLE,
         .mode = GPIO_MODE_INPUT_OUTPUT_OD,
         .pull_down_en = false,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pin_bit_mask = 1ULL << CONFIG_X_GPIO_I2C_SCL,
     };
-    ESP_ERROR_CHECK(gpio_set_level(CONFIG_X_GPIO_I2C_SCL, 1));
-    ESP_ERROR_CHECK(gpio_config(&scl_conf));
+    gpio_set_level(CONFIG_X_GPIO_I2C_SCL, 1);
+    gpio_config(&scl_conf);
     gpio_func_sel(CONFIG_X_GPIO_I2C_SCL, PIN_FUNC_GPIO);
     esp_rom_gpio_connect_out_signal(CONFIG_X_GPIO_I2C_SCL, i2c_periph_signal[I2C_PORT].scl_out_sig, 0, 0);
     esp_rom_gpio_connect_in_signal(CONFIG_X_GPIO_I2C_SCL, i2c_periph_signal[I2C_PORT].scl_in_sig, 0);

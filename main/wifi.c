@@ -40,7 +40,8 @@ static void event_handler(void *arg, esp_event_base_t event_base,
 
 void wifi_init_sta(void)
 {
-    int res;
+    int                res;
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
 
     res = esp_netif_init();
     if (res != ESP_OK)
@@ -52,7 +53,6 @@ void wifi_init_sta(void)
 
     esp_netif_create_default_wifi_sta();
 
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     res = esp_wifi_init(&cfg);
     if (res != ESP_OK)
         goto fail;

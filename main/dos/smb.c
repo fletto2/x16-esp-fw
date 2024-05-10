@@ -34,15 +34,13 @@ typedef struct {
 
 dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
 dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out);
-void         smb_fs_unmount(fs_t *fs);
 dos_status_t smb_fs_err(smb_fs_t *fs);
-
-void smb_file_close(file_t *file);
-void smb_file_read(file_t *file, channel_t *chan);
-void smb_file_write(file_t *file, uint8_t *buf, size_t len);
-
-dirent_t *smb_dir_next(dir_t *dir);
-void      smb_dir_close(dir_t *dir);
+void         smb_fs_unmount(fs_t *fs);
+void         smb_file_close(file_t *file);
+void         smb_file_read(file_t *file, channel_t *chan);
+void         smb_file_write(file_t *file, uint8_t *buf, size_t len);
+dirent_t    *smb_dir_next(dir_t *dir);
+void         smb_dir_close(dir_t *dir);
 
 static smb_fs_t smb_fs = {
     .fs = {
@@ -60,7 +58,6 @@ dos_status_t smb_fs_mount(char *uri, fs_t **fs)
     uri[2] = 'b';
 
     smb_fs.ctx = smb2_init_context();
-    ESP_LOGE(DOS_TAG, "uri %s", uri);
     smb_fs.url = smb2_parse_url(smb_fs.ctx, uri);
     if (smb_fs.url == NULL) {
         smb2_destroy_context(smb_fs.ctx);
@@ -90,14 +87,15 @@ void smb_fs_unmount(fs_t *fs)
     smb2_disconnect_share(smb_fs.ctx);
     smb2_destroy_url(smb_fs.url);
     smb2_destroy_context(smb_fs.ctx);
-    ESP_LOGE(DOS_TAG, "unmounted");
 }
 
 dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out)
 {
-    int         ret;
-    smb_fs_t   *smb_fs = (smb_fs_t *)fs;
-    smb_file_t *file = malloc(sizeof(smb_file_t));
+    int                 res, flags;
+    struct smb2_stat_64 st;
+    smb_fs_t           *smb_fs = (smb_fs_t *)fs;
+    smb_file_t         *file = malloc(sizeof(smb_file_t));
+
     file->file = (file_t) {
         .close = smb_file_close,
         .read = smb_file_read,
@@ -107,7 +105,7 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
     file->read = 0;
     *out = NULL;
 
-    int flags = 0;
+    flags = 0;
     switch (mode) {
     case DOS_OPEN_READ:
         flags = O_RDONLY;
@@ -123,25 +121,23 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
     }
 
     if (mode == DOS_OPEN_WRITE && !overwrite) {
-        struct smb2_stat_64 st;
-        ret = smb2_stat(smb_fs->ctx, name, &st);
-        if (ret == 0) {
+        res = smb2_stat(smb_fs->ctx, name, &st);
+        if (res == 0) {
             return DOS_ERR(FILE_EXISTS);
-        } else if (ret != -ENOENT) {
+        } else if (res != -ENOENT) {
             // return dos_from_errno(ret);
         }
     }
 
     file->f = smb2_open(smb_fs->ctx, name, flags);
     if (file->f == NULL) {
-        ESP_LOGE(DOS_TAG, "f == NULL");
-        ESP_LOGE(DOS_TAG, "err %s", smb2_get_error(smb_fs->ctx));
+        ESP_LOGE("smb", "err %s", smb2_get_error(smb_fs->ctx));
         // return smb_fs_err(smb_fs);
     }
 
     if (mode == DOS_OPEN_WRITE) {
-        ret = smb2_ftruncate(smb_fs->ctx, file->f, 0);
-        if (ret != 0) {
+        res = smb2_ftruncate(smb_fs->ctx, file->f, 0);
+        if (res != 0) {
             // return dos_from_errno(ret);
         }
     }
@@ -154,6 +150,7 @@ dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out)
 {
     smb_fs_t  *smb_fs = (smb_fs_t *)fs;
     smb_dir_t *dir = malloc(sizeof(smb_dir_t));
+
     dir->dir = (dir_t) {
         .next = smb_dir_next,
         .close = smb_dir_close
@@ -173,6 +170,7 @@ dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out)
 void smb_file_close(file_t *file)
 {
     smb_file_t *smb_file = (smb_file_t *)file;
+
     smb2_close(smb_file->ctx, smb_file->f);
     free(file);
 }
@@ -222,6 +220,7 @@ dirent_t *smb_dir_next(dir_t *dir)
 {
     smb_dir_t         *smb_dir = (smb_dir_t *)dir;
     struct smb2dirent *ent = smb2_readdir(smb_dir->ctx, smb_dir->smb2dir);
+
     if (ent == NULL) {
         return NULL;
     }
@@ -238,6 +237,7 @@ dirent_t *smb_dir_next(dir_t *dir)
 void smb_dir_close(dir_t *dir)
 {
     smb_dir_t *smb_dir = (smb_dir_t *)dir;
+
     smb2_closedir(smb_dir->ctx, smb_dir->smb2dir);
     free(dir);
 }

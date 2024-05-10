@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <sys/param.h>
 #include <unistd.h>
 
 #include <driver/gpio.h>
@@ -13,51 +14,71 @@
 
 #define SPI_HOST SPI3_HOST
 
-const UBaseType_t   ARRAY_INDEX = 0;
+esp_err_t firmware_post(httpd_req_t *req);
+esp_err_t firmware_get(httpd_req_t *req);
+
+const httpd_uri_t FW_POST = {
+    .uri = "/firmware",
+    .method = HTTP_POST,
+    .handler = firmware_post,
+    .user_ctx = NULL,
+};
+
+const httpd_uri_t FW_GET = {
+    .uri = "/firmware",
+    .method = HTTP_GET,
+    .handler = firmware_get,
+    .user_ctx = NULL,
+};
+
 static TaskHandle_t s_task_to_notify = NULL;
 static esp_flash_t *s_chip;
 static httpd_req_t *s_req;
 
 static void flash_begin()
 {
-    ESP_ERROR_CHECK(gpio_set_level(GPIO_RESET, 0));
-    gpio_set_level(GPIO_SD_EN, 0);
+    int                           res;
+    spi_bus_config_t              bus_config;
+    esp_flash_spi_device_config_t flash_config;
 
-    while (gpio_get_level(GPIO_CDONE) == 1) {
-        ESP_LOGE(TAG, "cdone high");
-    }
+    gpio_set_level(CONFIG_X_GPIO_RESET, 0);
+    gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
 
-    ESP_LOGE(TAG, "cdone low");
+    while (gpio_get_level(CONFIG_X_GPIO_CDONE) == 1) { }
 
-    spi_bus_config_t bus_config = {
-        .mosi_io_num = GPIO_FPGA_MOSI,
-        .miso_io_num = GPIO_FPGA_MISO,
-        .sclk_io_num = GPIO_FPGA_SCLK,
-        .data2_io_num = -1,
-        .data3_io_num = -1,
-        .data4_io_num = -1,
-        .data5_io_num = -1,
-        .data6_io_num = -1,
-        .data7_io_num = -1,
+    bus_config = (spi_bus_config_t) {
+        .mosi_io_num = CONFIG_X_GPIO_FPGA_MOSI,
+        .miso_io_num = CONFIG_X_GPIO_FPGA_MISO,
+        .sclk_io_num = CONFIG_X_GPIO_FPGA_SCLK,
         .max_transfer_sz = 0,
         .flags = 0,
         .isr_cpu_id = 1,
     };
-    ESP_ERROR_CHECK(spi_bus_initialize(SPI_HOST, &bus_config, SPI_DMA_CH_AUTO));
-    esp_flash_spi_device_config_t flash_config = {
+    res = spi_bus_initialize(SPI_HOST, &bus_config, SPI_DMA_CH_AUTO);
+    if (res != ESP_OK)
+        goto fail1;
+
+    flash_config = (esp_flash_spi_device_config_t) {
         .host_id = SPI_HOST,
-        .cs_io_num = GPIO_FPGA_CS,
+        .cs_io_num = CONFIG_X_GPIO_FPGA_CS,
         .io_mode = SPI_FLASH_FASTRD,
         .input_delay_ns = 0,
-        // #if FW_CALYPSO == 1
-        //.freq_mhz = 80,
-        // #else
         .freq_mhz = 15,
-        // #endif
     };
-    ESP_ERROR_CHECK(spi_bus_add_flash_device(&s_chip, &flash_config));
-    ESP_ERROR_CHECK(esp_flash_init(s_chip));
-    ESP_LOGE(TAG, "flash_begin done");
+    res = spi_bus_add_flash_device(&s_chip, &flash_config);
+    if (res != ESP_OK)
+        goto fail2;
+
+    res = esp_flash_init(s_chip);
+    if (res != ESP_OK)
+        goto fail3;
+
+fail3:
+    spi_bus_remove_flash_device(s_chip);
+fail2:
+    spi_bus_free(SPI_HOST);
+fail1:
+    ESP_LOGE("flash", "failed to initialize: %s", esp_err_to_name(res));
 }
 
 static void flash_end()
@@ -65,19 +86,19 @@ static void flash_end()
     spi_bus_remove_flash_device(s_chip);
     spi_bus_free(SPI_HOST);
     gpio_config_t gpio_cfg = {
-        .pin_bit_mask = ((uint64_t)1 << GPIO_FPGA_MOSI)
-            | ((uint64_t)1 << GPIO_FPGA_MISO) | ((uint64_t)1 << GPIO_FPGA_SCLK)
-            | ((uint64_t)1 << GPIO_FPGA_CS),
+        .pin_bit_mask = ((uint64_t)1 << CONFIG_X_GPIO_FPGA_MOSI)
+            | ((uint64_t)1 << CONFIG_X_GPIO_FPGA_MISO)
+            | ((uint64_t)1 << CONFIG_X_GPIO_FPGA_SCLK)
+            | ((uint64_t)1 << CONFIG_X_GPIO_FPGA_CS),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
-    ESP_LOGE(TAG, "flash_end done");
+    gpio_config(&gpio_cfg);
 }
 
-esp_err_t firmware_post_handler(httpd_req_t *req)
+esp_err_t firmware_post(httpd_req_t *req)
 {
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
@@ -88,7 +109,7 @@ esp_err_t firmware_post_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-esp_err_t firmware_get_handler(httpd_req_t *req)
+esp_err_t firmware_get(httpd_req_t *req)
 {
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
@@ -99,41 +120,14 @@ esp_err_t firmware_get_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
-esp_err_t get_handler(httpd_req_t *req)
-{
-    xTaskNotifyGiveIndexed(
-        s_task_to_notify,
-        ARRAY_INDEX);
-    return ESP_FAIL;
-}
-
-httpd_uri_t uri_get = {
-    .uri = "/quit",
-    .method = HTTP_GET,
-    .handler = get_handler,
-    .user_ctx = NULL,
-};
-
-httpd_uri_t uri_post = {
-    .uri = "/firmware",
-    .method = HTTP_POST,
-    .handler = firmware_post_handler,
-    .user_ctx = NULL,
-};
-
-httpd_uri_t uri_fw_get = {
-    .uri = "/firmware",
-    .method = HTTP_GET,
-    .handler = firmware_get_handler,
-    .user_ctx = NULL,
-};
-
 void flash_task(void *arg)
 {
     httpd_config_t config;
     httpd_handle_t server;
-
-    s_task_to_notify = xTaskGetCurrentTaskHandle();
+    char          *fw_bin = NULL;
+    size_t         left, addr, cnt;
+    int            res;
+    uint32_t       msg;
 
     config = (httpd_config_t)HTTPD_DEFAULT_CONFIG();
     config.core_id = 1;
@@ -144,10 +138,9 @@ void flash_task(void *arg)
     httpd_register_uri_handler(server, &uri_post);
     httpd_register_uri_handler(server, &uri_get);
     httpd_register_uri_handler(server, &uri_fw_get);
-    ESP_LOGE(TAG, "HTTPD started");
 
     while (1) {
-        uint32_t msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
+        msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
         xTaskNotifyIndexed(g_dos_task,
             DOS_MAILBOX,
             DOS_MSG_STOP_FLASH,
@@ -161,36 +154,44 @@ void flash_task(void *arg)
 
         switch (msg) {
         case FLASH_MSG_START_READ: {
-            char *fw_bin = calloc(131072, 1);
+            httpd_resp_set_type(s_req, "application/octet-stream");
+
             flash_begin();
-            ESP_LOGE("flash", "%u %u", (unsigned)fw_bin, s_chip->size);
-            ESP_ERROR_CHECK(esp_flash_read(s_chip, fw_bin, 0, 104156));
+            fw_bin = calloc(32768, 1);
+            addr = 0;
+            left = 104156;
+            while (left != 0) {
+                cnt = MIN(left, 32768);
+                esp_flash_read(s_chip, fw_bin, addr, cnt);
+                left -= cnt;
+                addr += cnt;
+            }
             flash_end();
 
-            ESP_LOGE(TAG, "first byte %x", (unsigned)fw_bin[0]);
-
-            httpd_resp_set_type(s_req, "application/octet-stream");
             httpd_resp_send(s_req, fw_bin, 104156);
+            free(fw_bin);
             break;
         }
         case FLASH_MSG_START_WRITE: {
             flash_begin();
-            char *fw_bin = malloc(131072);
-
-            int ret = httpd_req_recv(s_req, fw_bin, 131072);
-            if (ret <= 0) {
-                if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
-                    httpd_resp_send_408(s_req);
-                }
+            fw_bin = malloc(768);
+            addr = 0;
+            left = 104156;
+            while (left != 0) {
+                res = httpd_req_recv(s_req, fw_bin, 32768);
+                if (res <= 0)
+                    break;
+                esp_flash_erase_region(s_chip, addr, res);
+                esp_flash_write(s_chip, fw_bin, addr, res);
+                addr += res;
+                if (res > left)
+                    break;
+                left -= res;
             }
-
-            flash_begin();
-            ESP_ERROR_CHECK(esp_flash_erase_region(s_chip, 0, 131072));
-            ESP_ERROR_CHECK(esp_flash_write(s_chip, fw_bin, 0, 131072));
             flash_end();
 
-            const char resp[] = "VERA flash complete";
-            httpd_resp_send(s_req, resp, HTTPD_RESP_USE_STRLEN);
+            httpd_resp_sendstr(s_req, "VERA flash complete");
+            free(fw_bin);
             break;
         }
         default:

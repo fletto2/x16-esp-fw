@@ -57,7 +57,7 @@ void sd_mount()
     };
     ret = spi_bus_initialize(SPI3_HOST, &bus_config, SPI_DMA_CH_AUTO);
     if (ret != ESP_OK)
-        goto err1;
+        goto fail1;
 
     sdspi_device_config_t dev_config = {
         .host_id = SPI3_HOST,
@@ -68,7 +68,7 @@ void sd_mount()
     };
     ret = sdspi_host_init_device(&dev_config, &s_sdspi_handle);
     if (ret != ESP_OK)
-        goto err2;
+        goto fail2;
 
     sdmmc_host_t mmc_config = SDSPI_HOST_DEFAULT();
     mmc_config.slot = s_sdspi_handle;
@@ -78,30 +78,30 @@ void sd_mount()
         retries--;
     } while (ret != ESP_OK && retries > 0);
     if (ret != ESP_OK)
-        goto err3;
+        goto fail3;
 
     ret = esp_vfs_fat_register("/sd", "", 16, &s_fs);
     ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
     if (ret != ESP_OK)
-        goto err3;
+        goto fail3;
 
     ff_diskio_register(0, &s_sdmbr_diskio);
     ret = f_mount(s_fs, "", 1);
     ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
     if (ret != FR_OK)
-        goto err4;
+        goto fail4;
 
     s_sd_mounted = true;
     return;
 
-err4:
+fail4:
     ff_diskio_register(0, NULL);
     esp_vfs_fat_unregister_path("/sd");
-err3:
+fail3:
     sdspi_host_remove_device(s_sdspi_handle);
-err2:
+fail2:
     spi_bus_free(SPI3_HOST);
-err1:
+fail1:
     sdspi_host_deinit();
 }
 
