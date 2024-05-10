@@ -33,7 +33,12 @@ static ff_diskio_impl_t   s_sdmbr_diskio = {
 
 void sd_mount()
 {
+    int       retries = 3;
     esp_err_t ret;
+
+    if (s_sd_mounted)
+        return;
+
     sdspi_host_init();
 
     spi_bus_config_t bus_config = {
@@ -67,8 +72,11 @@ void sd_mount()
 
     sdmmc_host_t mmc_config = SDSPI_HOST_DEFAULT();
     mmc_config.slot = s_sdspi_handle;
-    ret = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
-    ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
+    do {
+        ret = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
+        ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
+        retries--;
+    } while (ret != ESP_OK && retries > 0);
     if (ret != ESP_OK)
         goto err3;
 

@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <fcntl.h>
+#include <string.h>
+#include <unistd.h>
+
 #include <freertos/FreeRTOS.h>
 
 #include <driver/gpio.h>
@@ -6,14 +10,24 @@
 
 #include "defs.h"
 #include "sd.h"
+#include "wifi.h"
 
 void do_reset();
 void reset_loop();
+void reset_cfg();
+void reset_cfg_option(char *tag, char *key, char *val);
+void reset_cfg_wifi();
 
 static bool DRAM_ATTR s_reset_done = false;
 static bool DRAM_ATTR s_cdone = false;
 
-static void IRAM_ATTR cdone_isr(void *)
+static char *s_last_wifi_ssid = NULL;
+static char *s_last_wifi_password = NULL;
+
+static char *s_new_wifi_ssid = NULL;
+static char *s_new_wifi_password = NULL;
+
+static void IRAM_ATTR cdone_isr(void *arg)
 {
     if (s_reset_done && !s_cdone) {
         gpio_set_level(CONFIG_X_GPIO_SD_EN, 1);
@@ -21,7 +35,7 @@ static void IRAM_ATTR cdone_isr(void *)
     }
 }
 
-static void IRAM_ATTR reset_isr(void *)
+static void IRAM_ATTR reset_isr(void *arg)
 {
     if (s_reset_done) {
         s_cdone = false;
@@ -37,7 +51,7 @@ static void IRAM_ATTR reset_isr(void *)
     }
 }
 
-void reset_task(void *)
+void reset_task(void *arg)
 {
     gpio_set_intr_type(CONFIG_X_GPIO_RESET, GPIO_INTR_NEGEDGE);
     gpio_isr_handler_add(CONFIG_X_GPIO_RESET, reset_isr, NULL);
@@ -88,9 +102,100 @@ void do_reset()
 #endif
 
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
-    //sd_mount();
-    ESP_LOGE("reset", "did reset");
-    //sd_unmount();
+    sd_mount();
+    reset_cfg();
+    sd_unmount();
     s_reset_done = true;
     gpio_set_level(CONFIG_X_GPIO_RESET, 1);
+}
+
+void reset_cfg()
+{
+    char  *buf, *tag = NULL, *key = NULL, *val = NULL;
+    int    fd, res;
+    size_t pos = 0;
+
+    fd = open("/sd/" CONFIG_X_NET_NAME ".ini", O_RDONLY);
+    if (fd < 0)
+        return;
+
+    buf = malloc(512);
+    if (buf == NULL) {
+        close(fd);
+        return;
+    }
+
+    res = read(fd, buf, 512);
+    if (res < 0)
+        goto done;
+
+    while (pos != res) {
+        char c = buf[pos];
+        ESP_LOGE("ini", "c: %c", c);
+        if (c == '[') {
+            tag = &buf[++pos];
+            while (pos != res && buf[pos] != '\n') {
+                if (buf[pos] == ']')
+                    buf[pos] = '\0';
+                pos++;
+            }
+        } else {
+            if (key == NULL)
+                key = &buf[pos++];
+            else
+                val = &buf[pos++];
+            while (pos != res) {
+                c = buf[pos];
+                if (c == '=' || c == '\n') {
+                    buf[pos] = '\0';
+                    break;
+                }
+                pos++;
+            }
+            if (tag != NULL && key != NULL && val != NULL) {
+                reset_cfg_option(tag, key, val);
+                key = NULL;
+                val = NULL;
+            }
+        }
+        pos++;
+    }
+
+    if (s_last_wifi_ssid == NULL || s_last_wifi_password == NULL) {
+        if (s_new_wifi_ssid != NULL && s_new_wifi_password != NULL)
+            reset_cfg_wifi();
+    } else {
+        if (strcmp(s_new_wifi_ssid, s_last_wifi_ssid) != 0
+            || strcmp(s_new_wifi_password, s_last_wifi_password) != 0)
+            reset_cfg_wifi();
+    }
+
+done:
+    close(fd);
+    free(buf);
+}
+
+void reset_cfg_option(char *tag, char *key, char *val)
+{
+    ESP_LOGE("reset", "reset_cfg_option '%s' '%s' '%s'", tag, key, val);
+    if (strncmp(tag, "wifi", 4) == 0) {
+        if (strncmp(key, "ssid", 4) == 0) {
+            while (val[0] == ' ')
+                val++;
+            s_new_wifi_ssid = val;
+        } else if (strncmp(key, "password", 4) == 0) {
+            while (val[0] == ' ')
+                val++;
+            s_new_wifi_password = val;
+        }
+    }
+}
+
+void reset_cfg_wifi()
+{
+    wifi_configure(s_new_wifi_ssid, s_new_wifi_password);
+    free(s_last_wifi_ssid);
+    free(s_last_wifi_password);
+    s_last_wifi_ssid = strdup(s_new_wifi_ssid);
+    s_last_wifi_password = strdup(s_new_wifi_password);
 }

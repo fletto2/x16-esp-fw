@@ -10,3 +10,4 @@
 extern const char *WIFI_TAG;
 
 void wifi_init_sta(void);
+void wifi_configure(char *ssid, char *password);
