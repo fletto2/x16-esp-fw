@@ -1,16 +1,11 @@
-## Building
-#### Install esp-clang
-```shell
-idf_tools.py install esp-clang
+#### Build & install with
+```
+idf.py -p/dev/whatever flash
 ```
 
-#### Create main/include/wifi\_pw.h containing  
-```c
-#define CONFIG_WIFI_SSID "XXXXXXXX"
-#define CONFIG_WIFI_PASS "XXXXXXXX"
+#### Create calypso.ini on SD card containing
 ```
-
-#### Build with
-```
-idf.py build
+[wifi]
+ssid = something
+password = the password
 ```
