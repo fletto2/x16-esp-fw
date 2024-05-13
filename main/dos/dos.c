@@ -14,9 +14,14 @@
 #include "sd.h"
 #include "spi.h"
 
+#define LISTING_REG  0
+#define LISTING_TIME 1
+#define LISTING_LONG 2
+
 typedef struct {
-    file_t file;
-    dir_t *dir;
+    file_t  file;
+    dir_t  *dir;
+    uint8_t kind;
 } listing_file_t;
 
 static uint32_t dos_loop(dos_t *);
@@ -422,6 +427,18 @@ void dos_listing_open(dos_t *dos, file_t **file)
     dir_t       *dir = NULL;
     dos_status_t status = dos->fs->opendir(dos->fs, "", &dir);
     char        *buf = calloc(1, 36);
+    uint8_t      kind = LISTING_REG;
+
+    if (dos->pos > 2) {
+        if (dos->chan->name[1] == '=') {
+            if (dos->chan->name[2] == 'T') {
+                kind = LISTING_TIME;
+            } else if (dos->chan->name[2] == 'L') {
+                kind = LISTING_LONG;
+            }
+        }
+    }
+    s_listing.kind = kind;
 
     if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
@@ -449,6 +466,7 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     char           *buf = (char *)chan->data;
     uint16_t        sz;
     int             res;
+    struct tm      *time;
 
     ent = listing->dir->next(listing->dir);
     if (ent == NULL)
@@ -479,10 +497,26 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     off += sz;
 
     name_len = strlen(ent->name);
+    time = gmtime(&ent->mtime.tv_sec);
 line:
-    res = snprintf(buf + off, left, "\"%s\"%-*s%s", ent->name,
-        (name_len >= 16) ? 1 : (17 - name_len), " ",
-        (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR");
+    switch (s_listing.kind) {
+    case LISTING_REG:
+        res = snprintf(buf + off, left, "\"%s\"%-*s%s", ent->name,
+            (name_len >= 16) ? 1 : (17 - name_len), " ",
+            (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR");
+        break;
+    case LISTING_TIME:
+        res = snprintf(buf + off, left, "\"%s\"%-*s%s  %04d-%02d-%02d %02d:%02d:%02d", ent->name,
+            (name_len >= 16) ? 1 : (17 - name_len), " ",
+            (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR",
+            1900 + time->tm_year, 1 + time->tm_mon, time->tm_mday,
+            time->tm_hour, time->tm_min, time->tm_sec);
+        break;
+    default:
+        res = 0;
+        break;
+    }
+
     if (res >= left) {
         len += (res + 1 - left);
         left += (res + 1 - left);
@@ -544,7 +578,7 @@ static void dos_handle_command(dos_t *dos)
         dos_cmd_unmount(dos);
     } else if (strncmp(dos->chan->name, "S:", 2) == 0 && dos->chan->name[2] != 0) {
         dos_parse_path(dos, dos->chan->name + 2, &rem);
-        dos_set_status(dos, dos->fs->delete(dos->fs, s_pathbuf));
+        dos_set_status(dos, dos->fs->delete (dos->fs, s_pathbuf));
     } else {
         dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
         return;

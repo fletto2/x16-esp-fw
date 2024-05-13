@@ -227,6 +227,7 @@ dirent_t *sd_dir_next(dir_t *dir)
     sd_dir->dirent.name = ent->d_name;
     sd_dir->dirent.sz = st.st_size;
     sd_dir->dirent.type = (ent->d_type == DT_DIR) ? DOS_DIRENT_DIR : DOS_DIRENT_FILE;
+    sd_dir->dirent.mtime = st.st_mtim;
 
     return &sd_dir->dirent;
 }

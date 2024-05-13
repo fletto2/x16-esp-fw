@@ -7,6 +7,7 @@
 
 #include <smb2/libsmb2.h>
 #include <smb2/smb2.h>
+#include <time.h>
 
 #include "defs.h"
 
@@ -97,6 +98,7 @@ typedef struct {
     const char *name;
     char        type;
     uint64_t    sz;
+    struct timespec mtime;
 } dirent_t;
 
 typedef struct dir_t {
