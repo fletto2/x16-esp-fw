@@ -16,6 +16,7 @@ typedef struct {
     fs_t                 fs;
     struct smb2_context *ctx;
     struct smb2_url     *url;
+    char                *name;
 } smb_fs_t;
 
 typedef struct {
@@ -36,6 +37,8 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
 dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out);
 dos_status_t smb_fs_err(smb_fs_t *fs);
 void         smb_fs_unmount(fs_t *fs);
+const char  *smb_fs_name(fs_t *fs);
+const char  *smb_fs_type(fs_t *fs);
 void         smb_file_close(file_t *file);
 void         smb_file_read(file_t *file, channel_t *chan);
 void         smb_file_write(file_t *file, uint8_t *buf, size_t len);
@@ -47,6 +50,8 @@ static smb_fs_t smb_fs = {
         .open = smb_fs_open,
         .opendir = smb_fs_opendir,
         .unmount = smb_fs_unmount,
+        .name = smb_fs_name,
+        .type = smb_fs_type,
     },
 };
 
@@ -165,6 +170,16 @@ dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out)
 
     *out = (dir_t *)dir;
     return DOS_OK;
+}
+
+const char *smb_fs_name(fs_t *fs)
+{
+    return ((smb_fs_t *)fs)->url->share;
+}
+
+const char *smb_fs_type(fs_t *fs)
+{
+    return "SMB";
 }
 
 void smb_file_close(file_t *file)

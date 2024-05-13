@@ -17,10 +17,17 @@
 #include "sd.h"
 #include "spi.h"
 
+typedef struct {
+    file_t file;
+    dir_t *dir;
+} listing_file_t;
+
 static uint32_t dos_loop(dos_t *);
 static void     dos_chan_open(dos_t *);
 static void     dos_chan_read(dos_t *);
-static void     dos_chan_readdir(dos_t *);
+static void     dos_listing_open(dos_t *, file_t **);
+void            dos_listing_close(file_t *);
+void            dos_listing_read(file_t *, channel_t *);
 static uint32_t dos_spi_transfer(dos_t *, spi_slave_chan_t);
 static void     dos_handle_command(dos_t *);
 static void     dos_set_status(dos_t *, dos_status_t);
@@ -48,6 +55,13 @@ static const char *STATUS[] = {
 // clang-format on
 
 static gptimer_handle_t s_gptimer = NULL;
+static listing_file_t   s_listing = {
+      .file = {
+          .read = dos_listing_read,
+          .close = dos_listing_close,
+          .write = NULL,
+    }
+};
 
 dos_t *dos_init()
 {
@@ -181,9 +195,6 @@ static uint32_t dos_loop(dos_t *dos)
             dos->nchan = l;
             dos->talking = true;
             dos->pos = 0;
-            if (dos->chan->name[0] == 0x24) {
-                dos_chan_readdir(dos);
-            }
             if (l == DOS_CHANNEL_CMD) {
                 ESP_LOGE(DOS_TAG, "error talking");
             }
@@ -224,8 +235,6 @@ static uint32_t dos_loop(dos_t *dos)
                 dos_chan_open(dos);
                 dos->pos = 0;
             }
-            free(dos->chan->data);
-            dos->chan->data = 0;
             dos->listening = false;
             break;
         case DOS_CMD_CIOUT:
@@ -346,7 +355,8 @@ static void dos_chan_open(dos_t *dos)
         namestr_len = dos->pos;
 
         if (dos->chan->name[0] == '$') {
-            dos_chan_readdir(dos);
+            dos_listing_open(dos, &dos->chan->file);
+            dos_set_status(dos, DOS_OK);
             return;
         }
 
@@ -401,77 +411,95 @@ static void dos_chan_read(dos_t *dos)
     dos->chan->file->read(dos->chan->file, dos->chan);
 }
 
-void dos_chan_readdir(dos_t *dos)
+void dos_listing_open(dos_t *dos, file_t **file)
 {
-    dirent_t    *ent;
     dir_t       *dir = NULL;
     dos_status_t status = dos->fs->opendir(dos->fs, "", &dir);
-    uint8_t     *listing_buf;
-    char        *buf;
-    size_t       pos;
+    char        *buf = malloc(36);
 
-    if (dir == NULL) {
+    if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
         dos_set_status(dos, status);
         return;
     }
 
-    listing_buf = malloc(1024);
-    dos->chan->data = listing_buf;
-    buf = (char *)listing_buf + 4;
-    pos = 4;
+    dos->chan->data = (uint8_t *)buf;
+    buf[0] = 0;
+    buf[1] = 0;
+    buf[2] = 0;
+    buf[3] = 0;
+    buf[4] = 0;
+    buf[5] = 0;
+    dos->chan->len = 7 + snprintf(buf + 6, 30, "\x12\"%-16s\" %s", dos->fs->name(dos->fs), dos->fs->type(dos->fs));
+    dos->pos = 0;
 
-    buf += 2;
-    pos += 2;
-    pos += snprintf(buf, 1024 - pos, "\x12\"guest share      \" SMB") + 3;
-    buf = (char *)&listing_buf[pos];
+    s_listing.dir = dir;
+    *file = (file_t *)&s_listing;
+}
 
-    // FIXME: i don't like this
-    while ((ent = dir->next(dir))) {
-        if (!strcmp(ent->name, ".") || !strcmp(ent->name, ".."))
-            continue;
+void dos_listing_read(file_t *file, channel_t *chan)
+{
+    size_t          off = 0, left = 32, len = 32, name_len;
+    listing_file_t *listing = (listing_file_t *)file;
+    dirent_t       *ent;
+    char           *buf = (char *)chan->data;
+    uint16_t        sz;
+    int             res;
 
-        uint16_t sz = ent->sz / 256;
-        buf[0] = sz;
-        buf[1] = sz >> 8;
-        buf += 2;
-        pos += 2;
+    ent = listing->dir->next(listing->dir);
+    if (ent == NULL)
+        return;
+    sz = ent->sz / 256 + ((ent->sz % 256 == 0) ? 0 : 1);
 
-        if (sz >= 10000) {
-            sz = 0;
-        } else if (sz >= 1000) {
-            sz = 1;
-        } else if (sz >= 100) {
-            sz = 2;
-        } else if (sz >= 10) {
-            sz = 3;
-        } else {
-            sz = 4;
-        }
+    buf[0] = 0;
+    buf[1] = 0;
+    buf[2] = sz;
+    buf[3] = sz >> 8;
+    off += 4;
+    left -= 4;
 
-        for (int i = 0; i < sz; i++) {
-            buf[i] = ' ';
-        }
-        pos += sz;
-        buf += sz;
-
-        uint32_t namelen = snprintf(buf, 1024 - pos, "\"%s\"", ent->name);
-        for (int i = namelen; i < 17; i += 1) {
-            buf[i] = ' ';
-        }
-        pos += 17;
-        buf = (char *)&listing_buf[pos];
-        if (ent->type == DOS_DIRENT_FILE) {
-            pos += snprintf(buf, 1024 - pos, " PRG") + 3;
-            buf = (char *)&listing_buf[pos];
-        } else {
-            pos += snprintf(buf, 1024 - pos, " DIR") + 3;
-            buf = (char *)&listing_buf[pos];
-        }
+    if (sz >= 1000) {
+        sz = 0;
+    } else if (sz >= 100) {
+        sz = 1;
+    } else if (sz >= 10) {
+        sz = 2;
+    } else {
+        sz = 3;
     }
-    dir->close(dir);
-    dos->chan->len = pos;
-    dos_set_status(dos, DOS_OK);
+
+    for (int i = 0; i < sz; i++) {
+        buf[off + i] = ' ';
+    }
+    left -= sz;
+    off += sz;
+
+    name_len = strlen(ent->name);
+line:
+    res = snprintf(buf + off, left, "\"%s\"%-*s%s", ent->name,
+        (name_len >= 16) ? 1 : (17 - name_len), " ",
+        (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR");
+    if (res >= left) {
+        len += (res + 1 - left);
+        left += (res + 1 - left);
+        buf = realloc(buf, len);
+        if (buf == 0) {
+            chan->len = 0;
+            return;
+        }
+        goto line;
+    }
+    left -= res + 1;
+
+    chan->len = len - left;
+    chan->data = (uint8_t *)buf;
+}
+
+void dos_listing_close(file_t *file)
+{
+    listing_file_t *listing = (listing_file_t *)file;
+
+    listing->dir->close(listing->dir);
 }
 
 static void dos_stop(dos_t *dos)

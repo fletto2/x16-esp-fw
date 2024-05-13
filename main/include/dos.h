@@ -107,6 +107,8 @@ typedef struct fs_t {
     dos_status_t (*open)(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
     dos_status_t (*opendir)(fs_t *fs, char *name, dir_t **out);
     void (*unmount)(fs_t *fs);
+    const char *(*name)(fs_t *fs);
+    const char *(*type)(fs_t *fs);
 } fs_t;
 
 typedef struct {

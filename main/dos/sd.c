@@ -27,16 +27,22 @@ dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file
 dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out);
 dos_status_t sd_fs_err(fs_t *fs);
 void         sd_fs_unmount(fs_t *fs);
+const char  *sd_fs_name(fs_t *fs);
+const char  *sd_fs_type(fs_t *fs);
 void         sd_file_close(file_t *file);
 void         sd_file_read(file_t *file, channel_t *chan);
 void         sd_file_write(file_t *file, uint8_t *buf, size_t len);
 dirent_t    *sd_dir_next(dir_t *dir);
 void         sd_dir_close(dir_t *dir);
 
+extern char fat_volume_label[12];
+
 static fs_t s_sd_fs = {
     .open = sd_fs_open,
     .opendir = sd_fs_opendir,
-    .unmount = sd_fs_unmount
+    .unmount = sd_fs_unmount,
+    .name = sd_fs_name,
+    .type = sd_fs_type,
 };
 
 static char path_tmp[260] = "/sd/";
@@ -132,6 +138,16 @@ dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out)
 
     *out = (dir_t *)dir;
     return DOS_OK;
+}
+
+const char *sd_fs_name(fs_t *fs)
+{
+    return fat_volume_label;
+}
+
+const char *sd_fs_type(fs_t *fs)
+{
+    return "FAT32";
 }
 
 void sd_file_close(file_t *file)

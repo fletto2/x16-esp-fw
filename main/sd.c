@@ -8,6 +8,7 @@
 #include <diskio_impl.h>
 #include <esp_vfs_fat.h>
 #include <ff.h>
+#include <string.h>
 
 #include "defs.h"
 
@@ -30,11 +31,12 @@ static ff_diskio_impl_t   s_sdmbr_diskio = {
       .write = ff_sdmbr_write,
       .ioctl = ff_sdmbr_ioctl
 };
+char                      fat_volume_label[12] = "";
 
 void sd_mount()
 {
     int       retries = 3;
-    esp_err_t ret;
+    esp_err_t res;
 
     if (s_sd_mounted)
         return;
@@ -55,8 +57,8 @@ void sd_mount()
         .flags = 0,
         .isr_cpu_id = 1,
     };
-    ret = spi_bus_initialize(SPI3_HOST, &bus_config, SPI_DMA_CH_AUTO);
-    if (ret != ESP_OK)
+    res = spi_bus_initialize(SPI3_HOST, &bus_config, SPI_DMA_CH_AUTO);
+    if (res != ESP_OK)
         goto fail1;
 
     sdspi_device_config_t dev_config = {
@@ -66,29 +68,29 @@ void sd_mount()
         .gpio_wp = SDSPI_SLOT_NO_WP,
         .gpio_int = SDSPI_SLOT_NO_INT,
     };
-    ret = sdspi_host_init_device(&dev_config, &s_sdspi_handle);
-    if (ret != ESP_OK)
+    res = sdspi_host_init_device(&dev_config, &s_sdspi_handle);
+    if (res != ESP_OK)
         goto fail2;
 
     sdmmc_host_t mmc_config = SDSPI_HOST_DEFAULT();
     mmc_config.slot = s_sdspi_handle;
     do {
-        ret = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
-        ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
+        res = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
+        ESP_ERROR_CHECK_WITHOUT_ABORT(res);
         retries--;
-    } while (ret != ESP_OK && retries > 0);
-    if (ret != ESP_OK)
+    } while (res != ESP_OK && retries > 0);
+    if (res != ESP_OK)
         goto fail3;
 
-    ret = esp_vfs_fat_register("/sd", "", 16, &s_fs);
-    ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
-    if (ret != ESP_OK)
+    res = esp_vfs_fat_register("/sd", "", 16, &s_fs);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(res);
+    if (res != ESP_OK)
         goto fail3;
 
     ff_diskio_register(0, &s_sdmbr_diskio);
-    ret = f_mount(s_fs, "", 1);
-    ESP_ERROR_CHECK_WITHOUT_ABORT(ret);
-    if (ret != FR_OK)
+    res = f_mount(s_fs, "", 1);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(res);
+    if (res != FR_OK)
         goto fail4;
 
     s_sd_mounted = true;
@@ -130,14 +132,21 @@ void sd_unmount()
 
 DSTATUS ff_sdmbr_init(uint8_t pdrv)
 {
-    uint8_t   sect0[512];
-    esp_err_t ret = sdmmc_read_sectors(&s_sdmmc_card, sect0, 0, 1);
+    uint8_t   sect[512];
+    esp_err_t ret = sdmmc_read_sectors(&s_sdmmc_card, sect, 0, 1);
     if (ret != ESP_OK)
         return STA_NOINIT;
 
-    s_part_offset = *((uint32_t *)(sect0 + 0x1be + 0x8));
-    s_part_len = *((uint32_t *)(sect0 + 0x1be + 0xc));
+    s_part_offset = *((uint32_t *)(sect + 0x1be + 0x8));
+    s_part_len = *((uint32_t *)(sect + 0x1be + 0xc));
     ESP_LOGE("sdmbr", "offset %u, len %u", (unsigned)s_part_offset, (unsigned)s_part_len);
+
+    ret = sdmmc_read_sectors(&s_sdmmc_card, sect, s_part_offset, 1);
+    if (ret != ESP_OK)
+        return STA_NOINIT;
+
+    memcpy(fat_volume_label, sect + 0x47, 11);
+    fat_volume_label[11] = 0;
 
     return 0;
 }
