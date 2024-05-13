@@ -25,9 +25,10 @@ typedef struct {
 static uint32_t dos_loop(dos_t *);
 static void     dos_chan_open(dos_t *);
 static void     dos_chan_read(dos_t *);
+static void     dos_chan_free(dos_t *);
 static void     dos_listing_open(dos_t *, file_t **);
-void            dos_listing_close(file_t *);
-void            dos_listing_read(file_t *, channel_t *);
+dos_status_t    dos_listing_close(file_t *);
+dos_status_t    dos_listing_read(file_t *, channel_t *);
 static uint32_t dos_spi_transfer(dos_t *, spi_slave_chan_t);
 static void     dos_handle_command(dos_t *);
 static void     dos_set_status(dos_t *, dos_status_t);
@@ -51,6 +52,8 @@ static const char *STATUS[] = {
     NULL,                                                        // 61
     "FILE NOT FOUND",                                            // 62
     "FILE EXISTS",                                               // 63
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 64-73
+    "DRIVE NOT READY",                                           // 74
 };
 // clang-format on
 
@@ -62,6 +65,7 @@ static listing_file_t   s_listing = {
           .write = NULL,
     }
 };
+static char s_pathbuf[256];
 
 dos_t *dos_init()
 {
@@ -99,6 +103,9 @@ dos_t *dos_init()
 
         .start_time = 0,
         .end_time = 0,
+
+        .cwd = NULL,
+        .cwd_len = 0
     };
 
     return dos;
@@ -179,9 +186,6 @@ static uint32_t dos_loop(dos_t *dos)
         if ((msg = dos_spi_transfer(dos, SPI_SLAVE_CHAN_RX)) != DOS_MSG_SPI)
             return msg;
 
-        // ESP_LOGE(TAG, "%x %x %u", (unsigned)s_spibuf[2], (unsigned)s_spibuf[3], s_xfer.trans_len);
-        //     ESP_LOGI(TAG, "%x", (unsigned)s_rx_buf[0]);
-
         len = s_spibuf[3];
         if (len == 0)
             len = 256;
@@ -195,9 +199,6 @@ static uint32_t dos_loop(dos_t *dos)
             dos->nchan = l;
             dos->talking = true;
             dos->pos = 0;
-            if (l == DOS_CHANNEL_CMD) {
-                ESP_LOGE(DOS_TAG, "error talking");
-            }
             break;
         case DOS_CMD_LISTN:
             dos->addr = s_spibuf[3];
@@ -219,8 +220,10 @@ static uint32_t dos_loop(dos_t *dos)
                 if (dos->chan->file != NULL)
                     dos->chan->file->close(dos->chan->file);
                 dos->chan->file = NULL;
+                dos_chan_free(dos);
                 break;
             case 0xF0: // OPEN
+                dos_chan_free(dos);
                 dos->opening = true;
                 break;
             }
@@ -239,9 +242,10 @@ static uint32_t dos_loop(dos_t *dos)
             break;
         case DOS_CMD_CIOUT:
             if (dos->opening) {
-                dos->chan->name[dos->pos++] = s_spibuf[3];
+                if (dos->pos < 255)
+                    dos->chan->name[dos->pos++] = s_spibuf[3];
             } else if (dos->listening && dos->chan->file != NULL) {
-                dos->chan->file->write(dos->chan->file, s_spibuf + 3, 1);
+                dos_set_status(dos, dos->chan->file->write(dos->chan->file, s_spibuf + 3, 1));
             }
             break;
         case DOS_CMD_UNTLK:
@@ -249,8 +253,6 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->talking = false;
                 log_time = true;
                 gptimer_get_raw_count(s_gptimer, &dos->end_time);
-                free(dos->chan->data);
-                dos->chan->data = 0;
             }
             break;
         case DOS_CMD_ACPTR:
@@ -259,7 +261,7 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->pos = 0;
             }
             if (!dos->talking) {
-                s_spibuf[1] = 0x42;
+                s_spibuf[1] = DOS_STATUS_EOF;
                 error = true;
                 break;
             }
@@ -270,9 +272,8 @@ static uint32_t dos_loop(dos_t *dos)
                     dos->chan->len = 0;
                 }
             } else {
-                free(dos->chan->data);
-                dos->chan->data = 0;
-                s_spibuf[1] = 0x42; // DOS_STATUS_EOF;
+                dos_chan_free(dos);
+                s_spibuf[1] = DOS_STATUS_EOF;
                 error = true;
             }
             break;
@@ -301,8 +302,7 @@ static uint32_t dos_loop(dos_t *dos)
                 s_spibuf[len + 2] = DOS_STATUS_OK;
                 error = true;
             } else {
-                free(dos->chan->data);
-                dos->chan->data = 0;
+                dos_chan_free(dos);
                 s_spibuf[len] = 0;
                 s_spibuf[len + 1] = 0;
                 s_spibuf[len + 2] = DOS_STATUS_EOF;
@@ -311,7 +311,7 @@ static uint32_t dos_loop(dos_t *dos)
             break;
         case DOS_CMD_MCIOUT:
             if (dos->chan->file != NULL)
-                dos->chan->file->write(dos->chan->file, s_spibuf + 4, len);
+                dos_set_status(dos, dos->chan->file->write(dos->chan->file, s_spibuf + 4, len));
             s_spibuf[0] = (uint8_t)len;
             s_spibuf[1] = (uint8_t)(len >> 8);
             s_spibuf[2] = DOS_STATUS_OK;
@@ -338,40 +338,56 @@ static uint32_t dos_loop(dos_t *dos)
 
 static void dos_chan_open(dos_t *dos)
 {
-    bool    overwrite;
-    uint8_t mode;
+    bool    overwrite = false, relative = false;
+    uint8_t mode = DOS_OPEN_READ;
     char   *modestr;
-    char   *namestr;
-    size_t  namestr_len;
+    char   *name;
+    size_t  name_len;
+    char   *prefix = NULL;
+    size_t  prefix_len;
     if (dos->pos == 0)
         return;
 
     if (dos->nchan == DOS_CHANNEL_CMD) {
         dos_handle_command(dos);
     } else {
-        overwrite = false;
-        mode = DOS_OPEN_READ;
-        namestr = dos->chan->name;
-        namestr_len = dos->pos;
+        name = dos->chan->name;
+        name_len = dos->pos;
 
-        if (dos->chan->name[0] == '$') {
+        if (name_len > 0 && dos->chan->name[0] == '$') {
             dos_listing_open(dos, &dos->chan->file);
             dos_set_status(dos, DOS_OK);
             return;
         }
 
-        if (memcmp(dos->chan->name, "@:", 2) == 0) {
+        if (name_len > 1 && memcmp(dos->chan->name, "@:", 2) == 0) {
             overwrite = true;
-            namestr += 2;
-            namestr_len -= 2;
+            name += 2;
+            name_len -= 2;
+        }
+
+        if (name_len > 0 && name[0] == '/') {
+            if (name_len > 1 && name[1] == '/') {
+                relative = false;
+                name++;
+            }
+            prefix = name;
+            name = strchr(name, ':');
+            prefix_len = name - prefix;
+            if (name == NULL || (name - prefix == name_len - 1)) {
+                dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                return;
+            }
+            *name = 0;
+            name++;
         }
 
         if (dos->nchan == DOS_CHANNEL_SAVE) {
             mode = DOS_OPEN_WRITE;
         }
 
-        if ((modestr = strchr(namestr, ',')) != NULL) {
-            if (namestr_len - (modestr - namestr) != 4 || modestr[2] != ',') {
+        if ((modestr = strchr(name, ',')) != NULL) {
+            if (name_len - (modestr - name) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
                 // Null-terminate path component of name string
@@ -395,9 +411,28 @@ static void dos_chan_open(dos_t *dos)
         if (dos->fs == NULL) {
             dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
         } else {
-            dos_set_status(
-                dos,
-                dos->fs->open(dos->fs, namestr, mode, overwrite, &dos->chan->file));
+            if (prefix == NULL) {
+                dos_set_status(
+                    dos,
+                    dos->fs->open(dos->fs, name, mode, overwrite, &dos->chan->file));
+            } else {
+                if (dos->cwd_len + prefix_len + name_len > 255) {
+                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+                    return;
+                }
+                if (relative) {
+                    memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
+                    memcpy(s_pathbuf + dos->cwd_len, prefix, prefix_len);
+                    memcpy(s_pathbuf + dos->cwd_len + prefix_len, name, name_len + 1);
+                } else {
+                    memcpy(s_pathbuf, prefix, prefix_len);
+                    memcpy(s_pathbuf + prefix_len, name, name_len + 1);
+                }
+                ESP_LOGE("dos", "path: %s", s_pathbuf);
+                dos_set_status(
+                    dos,
+                    dos->fs->open(dos->fs, s_pathbuf, mode, overwrite, &dos->chan->file));
+            }
         }
     }
 }
@@ -408,14 +443,24 @@ static void dos_chan_read(dos_t *dos)
     if (dos->chan->file == NULL)
         return;
     dos->pos = 0;
-    dos->chan->file->read(dos->chan->file, dos->chan);
+    dos_set_status(dos, dos->chan->file->read(dos->chan->file, dos->chan));
+}
+
+static void dos_chan_free(dos_t *dos)
+{
+    if (dos->nchan == 15)
+        return;
+
+    free(dos->chan->data);
+    dos->chan->data = 0;
+    dos->chan->len = 0;
 }
 
 void dos_listing_open(dos_t *dos, file_t **file)
 {
     dir_t       *dir = NULL;
     dos_status_t status = dos->fs->opendir(dos->fs, "", &dir);
-    char        *buf = malloc(36);
+    char        *buf = calloc(1, 36);
 
     if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
@@ -423,21 +468,19 @@ void dos_listing_open(dos_t *dos, file_t **file)
         return;
     }
 
-    dos->chan->data = (uint8_t *)buf;
-    buf[0] = 0;
-    buf[1] = 0;
-    buf[2] = 0;
-    buf[3] = 0;
-    buf[4] = 0;
-    buf[5] = 0;
+    // 2 byte load address
+    // 2 byte link pointer
+    // 2 byte line number
+    // 1 byte null terminator
     dos->chan->len = 7 + snprintf(buf + 6, 30, "\x12\"%-16s\" %s", dos->fs->name(dos->fs), dos->fs->type(dos->fs));
+    dos->chan->data = (uint8_t *)buf;
     dos->pos = 0;
 
     s_listing.dir = dir;
     *file = (file_t *)&s_listing;
 }
 
-void dos_listing_read(file_t *file, channel_t *chan)
+dos_status_t dos_listing_read(file_t *file, channel_t *chan)
 {
     size_t          off = 0, left = 32, len = 32, name_len;
     listing_file_t *listing = (listing_file_t *)file;
@@ -448,7 +491,7 @@ void dos_listing_read(file_t *file, channel_t *chan)
 
     ent = listing->dir->next(listing->dir);
     if (ent == NULL)
-        return;
+        return DOS_OK;
     sz = ent->sz / 256 + ((ent->sz % 256 == 0) ? 0 : 1);
 
     buf[0] = 0;
@@ -485,7 +528,7 @@ line:
         buf = realloc(buf, len);
         if (buf == 0) {
             chan->len = 0;
-            return;
+            return DOS_OK;
         }
         goto line;
     }
@@ -493,13 +536,15 @@ line:
 
     chan->len = len - left;
     chan->data = (uint8_t *)buf;
+    return DOS_OK;
 }
 
-void dos_listing_close(file_t *file)
+dos_status_t dos_listing_close(file_t *file)
 {
     listing_file_t *listing = (listing_file_t *)file;
 
     listing->dir->close(listing->dir);
+    return DOS_OK;
 }
 
 static void dos_stop(dos_t *dos)
@@ -556,11 +601,6 @@ static void dos_cmd_mount(dos_t *dos)
     if (strncasecmp(dos->chan->name + 4, "SMB://", 6) == 0) {
         status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
     }
-#if CONFIG_X_SD_ENABLE
-    if (strncasecmp(dos->chan->name + 4, "SD://", 5) == 0) {
-        status = DOS_OK;
-    }
-#endif
     dos_set_status(dos, status);
 }
 
@@ -572,4 +612,17 @@ static void dos_cmd_unmount(dos_t *dos)
     }
     dos->fs->unmount(dos->fs);
     dos_set_status(dos, DOS_OK);
+}
+
+dos_status_t dos_from_errno(int errn)
+{
+    switch (errn) {
+    case ENOENT:
+    case ENOTDIR:
+        return DOS_ERR(FILE_NOT_FOUND);
+    case ENAMETOOLONG:
+        return DOS_ERR(SYNTAX_ERR);
+    default:
+        return DOS_ERR(NOT_READY);
+    }
 }

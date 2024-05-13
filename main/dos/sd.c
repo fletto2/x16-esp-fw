@@ -29,9 +29,9 @@ dos_status_t sd_fs_err(fs_t *fs);
 void         sd_fs_unmount(fs_t *fs);
 const char  *sd_fs_name(fs_t *fs);
 const char  *sd_fs_type(fs_t *fs);
-void         sd_file_close(file_t *file);
-void         sd_file_read(file_t *file, channel_t *chan);
-void         sd_file_write(file_t *file, uint8_t *buf, size_t len);
+dos_status_t sd_file_close(file_t *file);
+dos_status_t sd_file_read(file_t *file, channel_t *chan);
+dos_status_t sd_file_write(file_t *file, uint8_t *buf, size_t len);
 dirent_t    *sd_dir_next(dir_t *dir);
 void         sd_dir_close(dir_t *dir);
 
@@ -62,6 +62,11 @@ char *sd_get_name(char *name)
     size_t name_len = strlen(name);
 
     assert(name_len <= 255);
+
+    if (name[0] == '/') {
+        name_len--;
+        name++;
+    }
 
     memcpy(path_tmp + 4, name, name_len);
     path_tmp[4 + name_len] = 0;
@@ -101,22 +106,19 @@ dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file
         res = stat(name, &st);
         if (res == 0) {
             return DOS_ERR(FILE_EXISTS);
-        } else if (res != -ENOENT) {
-            // return dos_from_errno(errno);
+        } else if (errno != ENOENT) {
+            return dos_from_errno(errno);
         }
     }
 
     file->fd = open(sd_get_name(name), flags);
-    if (file->fd == -1) {
-        ESP_LOGE(DOS_TAG, "fd == -1, errno %d, name %s", errno, sd_get_name(name));
-        // return dos_from_errno(errno);
-    }
+    if (file->fd == -1)
+        return dos_from_errno(errno);
 
     if (mode == DOS_OPEN_WRITE) {
         res = ftruncate(file->fd, 0);
-        if (res != 0) {
-            // return dos_from_errno(errno);
-        }
+        if (res != 0)
+            return dos_from_errno(errno);
     }
 
     *out = (file_t *)file;
@@ -132,9 +134,8 @@ dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out)
     };
     dir->d = opendir(sd_get_name(name));
 
-    if (dir->d == NULL) {
-        // return dos_from_errno(errno);
-    }
+    if (dir->d == NULL)
+        return dos_from_errno(errno);
 
     *out = (dir_t *)dir;
     return DOS_OK;
@@ -150,14 +151,15 @@ const char *sd_fs_type(fs_t *fs)
     return "FAT32";
 }
 
-void sd_file_close(file_t *file)
+dos_status_t sd_file_close(file_t *file)
 {
     sd_file_t *sd_file = (sd_file_t *)file;
     close(sd_file->fd);
     free(file);
+    return DOS_OK;
 }
 
-void sd_file_read(file_t *file, channel_t *chan)
+dos_status_t sd_file_read(file_t *file, channel_t *chan)
 {
     int         res;
     sd_file_t  *sd_file = (sd_file_t *)file;
@@ -166,41 +168,35 @@ void sd_file_read(file_t *file, channel_t *chan)
 
     res = fstat(sd_file->fd, &st);
     if (res == -1) {
-        ESP_LOGE(DOS_TAG, "fail fstat");
-        // dos_from_errno(errno);
+        return dos_from_errno(errno);
     }
 
     cnt = MIN(st.st_size - sd_file->read, 32768);
     if (cnt == 0)
-        return;
+        return DOS_OK;
 
     chan->data = realloc(chan->data, cnt);
-    if (chan->data == NULL) {
-        ESP_LOGE(DOS_TAG, "fail alloc %zu", cnt);
-        return;
-    }
+    if (chan->data == NULL)
+        return DOS_ERR(NOT_READY);
 
     res = read(sd_file->fd, chan->data, cnt);
-    if (res < 0) {
-        ESP_LOGE(DOS_TAG, "fail read");
-        return;
-    }
+    if (res < 0)
+        return DOS_ERR(NOT_READY);
     sd_file->read += res;
     chan->len = res;
-    ESP_LOGE(DOS_TAG, "sd_file_read: %d, %llu", res, chan->len);
+    return DOS_OK;
 }
 
-void sd_file_write(file_t *file, uint8_t *buf, size_t len)
+dos_status_t sd_file_write(file_t *file, uint8_t *buf, size_t len)
 {
     int        res;
     sd_file_t *sd_file = (sd_file_t *)file;
 
     // FIXME: Can this ever return <len?
     res = write(sd_file->fd, buf, len);
-    if (res < 0) {
-        ESP_LOGE(DOS_TAG, "fail write");
-        return;
-    }
+    if (res < 0)
+        return dos_from_errno(errno);
+    return DOS_OK;
 }
 
 dirent_t *sd_dir_next(dir_t *dir)
@@ -210,16 +206,12 @@ dirent_t *sd_dir_next(dir_t *dir)
     struct dirent *ent = readdir(sd_dir->d);
     struct stat    st;
 
-    if (ent == NULL) {
-        ESP_LOGE(DOS_TAG, "fail readdir, %d", errno);
+    if (ent == NULL)
         return NULL;
-    }
 
     res = stat(sd_get_name(ent->d_name), &st);
-    if (res < 0) {
-        ESP_LOGE(DOS_TAG, "fail stat, %d", errno);
+    if (res < 0)
         return NULL;
-    }
 
     sd_dir->dirent.name = ent->d_name;
     sd_dir->dirent.sz = st.st_size;

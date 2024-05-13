@@ -48,6 +48,7 @@
 #define D_SYNTAX_ERR     30
 #define D_FILE_NOT_FOUND 62
 #define D_FILE_EXISTS    63
+#define D_NOT_READY      74
 
 #define F_TCP      1
 #define F_UDP      2
@@ -84,9 +85,9 @@ typedef struct {
 } dos_status_t;
 
 typedef struct file_t {
-    void (*close)(file_t *file);
-    void (*read)(file_t *file, channel_t *chan);
-    void (*write)(file_t *file, uint8_t *buf, size_t len);
+    dos_status_t (*close)(file_t *file);
+    dos_status_t (*read)(file_t *file, channel_t *chan);
+    dos_status_t (*write)(file_t *file, uint8_t *buf, size_t len);
 } file_t;
 
 #define DOS_DIRENT_FILE 0
@@ -128,11 +129,14 @@ typedef struct {
 
     fs_t *fs;
     fs_t *sd_fs;
+
+    char  *cwd;
+    size_t cwd_len;
 } dos_t;
 
 dos_t       *dos_init();
 void         dos_exec(dos_t *dos);
-dos_status_t dos_from_errno(int err);
+dos_status_t dos_from_errno(int errn);
 
 dos_status_t smb_fs_mount(char *uri, fs_t **fs);
 dos_status_t sd_fs_mount(fs_t **fs);

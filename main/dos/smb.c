@@ -39,9 +39,9 @@ dos_status_t smb_fs_err(smb_fs_t *fs);
 void         smb_fs_unmount(fs_t *fs);
 const char  *smb_fs_name(fs_t *fs);
 const char  *smb_fs_type(fs_t *fs);
-void         smb_file_close(file_t *file);
-void         smb_file_read(file_t *file, channel_t *chan);
-void         smb_file_write(file_t *file, uint8_t *buf, size_t len);
+dos_status_t smb_file_close(file_t *file);
+dos_status_t smb_file_read(file_t *file, channel_t *chan);
+dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len);
 dirent_t    *smb_dir_next(dir_t *dir);
 void         smb_dir_close(dir_t *dir);
 
@@ -182,53 +182,53 @@ const char *smb_fs_type(fs_t *fs)
     return "SMB";
 }
 
-void smb_file_close(file_t *file)
+dos_status_t smb_file_close(file_t *file)
 {
     smb_file_t *smb_file = (smb_file_t *)file;
 
     smb2_close(smb_file->ctx, smb_file->f);
     free(file);
+    // FIXME;
+    return DOS_OK;
 }
 
-void smb_file_read(file_t *file, channel_t *chan)
+dos_status_t smb_file_read(file_t *file, channel_t *chan)
 {
     int                 res;
     smb_file_t         *smb_file = (smb_file_t *)file;
     struct smb2_stat_64 st;
 
     // FIXME
-    if (smb_file->read != 0) {
-        return;
-    }
+    if (smb_file->read != 0)
+        return DOS_OK;
 
     res = smb2_fstat(smb_file->ctx, smb_file->f, &st);
-    if (res != 0) {
-        ESP_LOGE(DOS_TAG, "fail fstat");
-        return;
-    }
+    // FIXME
+    if (res != 0)
+        return DOS_OK;
 
     chan->data = realloc(chan->data, st.smb2_size);
 
     res = smb2_read(smb_file->ctx, smb_file->f, chan->data, st.smb2_size - smb_file->read);
-    if (res < 0) {
-        ESP_LOGE(DOS_TAG, "fail read");
-        return;
-    }
+    // FIXME
+    if (res < 0)
+        return DOS_OK;
     smb_file->read += res;
     chan->len = res;
+    return DOS_OK;
 }
 
-void smb_file_write(file_t *file, uint8_t *buf, size_t len)
+dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len)
 {
     int         res;
     smb_file_t *smb_file = (smb_file_t *)file;
 
     res = smb2_write(smb_file->ctx, smb_file->f, buf, len);
 
-    if (res < 0) {
-        ESP_LOGE(DOS_TAG, "fail write, %d", res);
-        return;
-    }
+    // FIXME
+    if (res < 0)
+        return DOS_OK;
+    return DOS_OK;
 }
 
 dirent_t *smb_dir_next(dir_t *dir)
