@@ -82,4 +82,8 @@ menu "Firmware Options"
     config X_DOS_ENABLE
         depends on X_SPI_DEV_ENABLE
         bool "DOS"
+
+    config X_SMB_ENABLE
+        depends on X_DOS_ENABLE
+        bool "SMB client"
 endmenu

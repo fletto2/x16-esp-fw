@@ -13,11 +13,13 @@ if (CONFIG_X_SPI_DEV_ENABLE)
 endif()
 
 if (CONFIG_X_DOS_ENABLE)
-    list(APPEND srcs dos/dos.c dos/smb.c)
-endif()
-
-if (CONFIG_X_DOS_ENABLE AND CONFIG_X_SD_ENABLE)
-    list(APPEND srcs dos/sd.c)
+    list(APPEND srcs dos/dos.c)
+    if (CONFIG_X_SD_ENABLE)
+        list(APPEND srcs dos/sd.c)
+    endif()
+    if (CONFIG_X_SMB_ENABLE)
+        list(APPEND srcs dos/smb.c)
+    endif()
 endif()
 
 if (CONFIG_X_VERA_FLASH_ENABLE)

@@ -9,9 +9,6 @@
 #include <driver/gptimer.h>
 #include <esp_log.h>
 
-#include <smb2/libsmb2.h>
-#include <smb2/smb2.h>
-
 #include "defs.h"
 #include "dos.h"
 #include "sd.h"
@@ -567,9 +564,11 @@ static void dos_set_status(dos_t *dos, dos_status_t status)
 static void dos_cmd_mount(dos_t *dos)
 {
     dos_status_t status = DOS_ERR(SYNTAX_ERR);
+#if CONFIG_X_SMB_ENABLE
     if (strncasecmp(dos->chan->name + 4, "SMB://", 6) == 0) {
         status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
     }
+#endif
     dos_set_status(dos, status);
 }
 
