@@ -110,6 +110,7 @@ typedef struct fs_t {
     void (*unmount)(fs_t *fs);
     const char *(*name)(fs_t *fs);
     const char *(*type)(fs_t *fs);
+    dos_status_t (*delete)(fs_t *fs, char *name);
 } fs_t;
 
 typedef struct {

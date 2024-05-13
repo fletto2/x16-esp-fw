@@ -39,6 +39,7 @@ dos_status_t smb_fs_err(smb_fs_t *fs);
 void         smb_fs_unmount(fs_t *fs);
 const char  *smb_fs_name(fs_t *fs);
 const char  *smb_fs_type(fs_t *fs);
+dos_status_t smb_fs_delete(fs_t *fs, char *name);
 dos_status_t smb_file_close(file_t *file);
 dos_status_t smb_file_read(file_t *file, channel_t *chan);
 dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len);
@@ -52,6 +53,7 @@ static smb_fs_t smb_fs = {
         .unmount = smb_fs_unmount,
         .name = smb_fs_name,
         .type = smb_fs_type,
+        .delete = smb_fs_delete
     },
 };
 
@@ -180,6 +182,12 @@ const char *smb_fs_name(fs_t *fs)
 const char *smb_fs_type(fs_t *fs)
 {
     return "SMB";
+}
+
+dos_status_t smb_fs_delete(fs_t *fs, char *name)
+{
+    // FIXME
+    return DOS_OK;
 }
 
 dos_status_t smb_file_close(file_t *file)

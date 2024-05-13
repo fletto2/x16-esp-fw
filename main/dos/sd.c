@@ -29,6 +29,7 @@ dos_status_t sd_fs_err(fs_t *fs);
 void         sd_fs_unmount(fs_t *fs);
 const char  *sd_fs_name(fs_t *fs);
 const char  *sd_fs_type(fs_t *fs);
+dos_status_t sd_fs_delete(fs_t *fs, char *name);
 dos_status_t sd_file_close(file_t *file);
 dos_status_t sd_file_read(file_t *file, channel_t *chan);
 dos_status_t sd_file_write(file_t *file, uint8_t *buf, size_t len);
@@ -43,6 +44,7 @@ static fs_t s_sd_fs = {
     .unmount = sd_fs_unmount,
     .name = sd_fs_name,
     .type = sd_fs_type,
+    .delete = sd_fs_delete
 };
 
 static char path_tmp[260] = "/sd/";
@@ -149,6 +151,15 @@ const char *sd_fs_name(fs_t *fs)
 const char *sd_fs_type(fs_t *fs)
 {
     return "FAT32";
+}
+
+dos_status_t sd_fs_delete(fs_t *fs, char *name)
+{
+    int res = remove(sd_get_name(name));
+    ESP_LOGE("sd", "delete %s", name);
+    if (res == -1)
+        return dos_from_errno(errno);
+    return DOS_OK;
 }
 
 dos_status_t sd_file_close(file_t *file)

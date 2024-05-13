@@ -31,6 +31,7 @@ dos_status_t    dos_listing_close(file_t *);
 dos_status_t    dos_listing_read(file_t *, channel_t *);
 static uint32_t dos_spi_transfer(dos_t *, spi_slave_chan_t);
 static void     dos_handle_command(dos_t *);
+static void     dos_parse_path(dos_t *dos, char *path_in, char **rem);
 static void     dos_set_status(dos_t *, dos_status_t);
 static void     dos_cmd_mount(dos_t *);
 static void     dos_cmd_unmount(dos_t *);
@@ -338,13 +339,11 @@ static uint32_t dos_loop(dos_t *dos)
 
 static void dos_chan_open(dos_t *dos)
 {
-    bool    overwrite = false, relative = false;
+    bool    overwrite = false;
     uint8_t mode = DOS_OPEN_READ;
     char   *modestr;
     char   *name;
     size_t  name_len;
-    char   *prefix = NULL;
-    size_t  prefix_len;
     if (dos->pos == 0)
         return;
 
@@ -366,32 +365,16 @@ static void dos_chan_open(dos_t *dos)
             name_len -= 2;
         }
 
-        if (name_len > 0 && name[0] == '/') {
-            if (name_len > 1 && name[1] == '/') {
-                relative = false;
-                name++;
-            }
-            prefix = name;
-            name = strchr(name, ':');
-            prefix_len = name - prefix;
-            if (name == NULL || (name - prefix == name_len - 1)) {
-                dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
-                return;
-            }
-            *name = 0;
-            name++;
-        }
+        dos_parse_path(dos, name, &modestr);
 
         if (dos->nchan == DOS_CHANNEL_SAVE) {
             mode = DOS_OPEN_WRITE;
         }
 
-        if ((modestr = strchr(name, ',')) != NULL) {
-            if (name_len - (modestr - name) != 4 || modestr[2] != ',') {
+        if (modestr != NULL) {
+            if (strlen(modestr) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
-                // Null-terminate path component of name string
-                *modestr = 0;
                 switch (modestr[3]) {
                 case 'R':
                     // File defaults to reading
@@ -411,28 +394,9 @@ static void dos_chan_open(dos_t *dos)
         if (dos->fs == NULL) {
             dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
         } else {
-            if (prefix == NULL) {
-                dos_set_status(
-                    dos,
-                    dos->fs->open(dos->fs, name, mode, overwrite, &dos->chan->file));
-            } else {
-                if (dos->cwd_len + prefix_len + name_len > 255) {
-                    dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
-                    return;
-                }
-                if (relative) {
-                    memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
-                    memcpy(s_pathbuf + dos->cwd_len, prefix, prefix_len);
-                    memcpy(s_pathbuf + dos->cwd_len + prefix_len, name, name_len + 1);
-                } else {
-                    memcpy(s_pathbuf, prefix, prefix_len);
-                    memcpy(s_pathbuf + prefix_len, name, name_len + 1);
-                }
-                ESP_LOGE("dos", "path: %s", s_pathbuf);
-                dos_set_status(
-                    dos,
-                    dos->fs->open(dos->fs, s_pathbuf, mode, overwrite, &dos->chan->file));
-            }
+            dos_set_status(
+                dos,
+                dos->fs->open(dos->fs, s_pathbuf, mode, overwrite, &dos->chan->file));
         }
     }
 }
@@ -575,10 +539,15 @@ static uint32_t dos_spi_transfer(dos_t *dos, spi_slave_chan_t chan)
 
 static void dos_handle_command(dos_t *dos)
 {
+    char *rem;
+
     if (strncmp(dos->chan->name, "X-M:", 4) == 0) {
         dos_cmd_mount(dos);
     } else if (strncmp(dos->chan->name, "X-U", 3) == 0) {
         dos_cmd_unmount(dos);
+    } else if (strncmp(dos->chan->name, "S:", 2) == 0 && dos->chan->name[2] != 0) {
+        dos_parse_path(dos, dos->chan->name + 2, &rem);
+        dos_set_status(dos, dos->fs->delete(dos->fs, s_pathbuf));
     } else {
         dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
         return;
@@ -625,4 +594,50 @@ dos_status_t dos_from_errno(int errn)
     default:
         return DOS_ERR(NOT_READY);
     }
+}
+
+static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
+{
+    bool   relative = true, has_path = false;
+    size_t path_len = strlen(path_in), prefix_len = path_len;
+    char  *file, *prefix;
+
+    ESP_LOGE("dos", "path_in: \"%s\"", path_in);
+    if ((*rem = strchr(path_in, '=')) || (*rem = strchr(path_in, ','))) {
+        path_len -= (*rem - path_in - 1);
+    }
+
+    if (path_len > 0 && path_in[0] == '/') {
+        has_path = true;
+        if (path_len > 1 && path_in[1] == '/') {
+            relative = false;
+            path_in++;
+            path_len--;
+        }
+        prefix = path_in;
+        file = strchr(path_in, ':');
+        prefix_len = file - prefix;
+        path_len -= prefix_len + 1;
+        if (file == NULL || *file == 0 || (prefix_len == path_len)) {
+            dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+            return;
+        }
+        *file = 0;
+        file++;
+    }
+
+    if (!has_path) {
+        memcpy(s_pathbuf, path_in, path_len + 1);
+    } else if (relative) {
+        memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
+        memcpy(s_pathbuf + dos->cwd_len, prefix, prefix_len);
+        memcpy(s_pathbuf + dos->cwd_len + prefix_len, file, path_len + 1);
+        s_pathbuf[dos->cwd_len + prefix_len + path_len] = 0;
+    } else {
+        ESP_LOGE("dos", "prefix_len %u, path_len %u", prefix_len, path_len);
+        memcpy(s_pathbuf, prefix, prefix_len);
+        memcpy(s_pathbuf + prefix_len, file, path_len);
+        s_pathbuf[prefix_len + path_len] = 0;
+    }
+    ESP_LOGE("dos", "path_out: %s", s_pathbuf);
 }
