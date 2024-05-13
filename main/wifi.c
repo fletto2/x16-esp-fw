@@ -11,7 +11,6 @@
 #include <string.h>
 
 #include "wifi.h"
-#include "wifi_pw.h"
 
 static bool s_wifi_started = false;
 static int  s_retry_num = 0;
