@@ -20,12 +20,23 @@ void reset_cfg_wifi();
 
 static bool DRAM_ATTR s_reset_done = false;
 static bool DRAM_ATTR s_cdone = false;
+static bool DRAM_ATTR s_not_started = false;
 
 static char *s_last_wifi_ssid = NULL;
 static char *s_last_wifi_password = NULL;
 
 static char *s_new_wifi_ssid = NULL;
 static char *s_new_wifi_password = NULL;
+
+static TimerHandle_t s_startup_timer;
+
+static void startup_timer_callback(TimerHandle_t timer)
+{
+    if (!s_cdone) {
+        s_reset_done = false;
+        s_not_started = true;
+    }
+}
 
 static void IRAM_ATTR cdone_isr(void *arg)
 {
@@ -37,9 +48,22 @@ static void IRAM_ATTR cdone_isr(void *arg)
 
 static void IRAM_ATTR reset_isr(void *arg)
 {
-    if (s_reset_done) {
+    if (gpio_get_level(CONFIG_X_GPIO_RESET) == 0 && s_reset_done) {
         s_cdone = false;
         s_reset_done = false;
+        s_not_started = false;
+        BaseType_t higher_priority_task_woken = pdFALSE;
+        xTaskNotifyIndexedFromISR(
+            g_reset_task,
+            RESET_MAILBOX,
+            RESET_MSG_RESET,
+            eSetValueWithoutOverwrite,
+            &higher_priority_task_woken);
+        portYIELD_FROM_ISR(higher_priority_task_woken);
+    } else if (gpio_get_level(CONFIG_X_GPIO_RESET) == 1 && s_not_started) {
+        s_cdone = false;
+        s_reset_done = false;
+        s_not_started = false;
         BaseType_t higher_priority_task_woken = pdFALSE;
         xTaskNotifyIndexedFromISR(
             g_reset_task,
@@ -53,7 +77,8 @@ static void IRAM_ATTR reset_isr(void *arg)
 
 void reset_task(void *arg)
 {
-    gpio_set_intr_type(CONFIG_X_GPIO_RESET, GPIO_INTR_NEGEDGE);
+    s_startup_timer = xTimerCreate("", 50, pdFALSE, NULL, startup_timer_callback);
+    gpio_set_intr_type(CONFIG_X_GPIO_RESET, GPIO_INTR_ANYEDGE);
     gpio_isr_handler_add(CONFIG_X_GPIO_RESET, reset_isr, NULL);
 
     gpio_set_intr_type(CONFIG_X_GPIO_CDONE, GPIO_INTR_POSEDGE);
@@ -107,6 +132,7 @@ void do_reset()
     sd_unmount();
     s_reset_done = true;
     gpio_set_level(CONFIG_X_GPIO_RESET, 1);
+    xTimerStart(s_startup_timer, portMAX_DELAY);
 }
 
 void reset_cfg()
