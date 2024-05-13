@@ -224,6 +224,8 @@ static uint32_t dos_loop(dos_t *dos)
                 dos_chan_open(dos);
                 dos->pos = 0;
             }
+            free(dos->chan->data);
+            dos->chan->data = 0;
             dos->listening = false;
             break;
         case DOS_CMD_CIOUT:
@@ -238,6 +240,8 @@ static uint32_t dos_loop(dos_t *dos)
                 dos->talking = false;
                 log_time = true;
                 gptimer_get_raw_count(s_gptimer, &dos->end_time);
+                free(dos->chan->data);
+                dos->chan->data = 0;
             }
             break;
         case DOS_CMD_ACPTR:
@@ -257,6 +261,8 @@ static uint32_t dos_loop(dos_t *dos)
                     dos->chan->len = 0;
                 }
             } else {
+                free(dos->chan->data);
+                dos->chan->data = 0;
                 s_spibuf[1] = 0x42; // DOS_STATUS_EOF;
                 error = true;
             }
@@ -286,6 +292,8 @@ static uint32_t dos_loop(dos_t *dos)
                 s_spibuf[len + 2] = DOS_STATUS_OK;
                 error = true;
             } else {
+                free(dos->chan->data);
+                dos->chan->data = 0;
                 s_spibuf[len] = 0;
                 s_spibuf[len + 1] = 0;
                 s_spibuf[len + 2] = DOS_STATUS_EOF;
@@ -408,7 +416,7 @@ void dos_chan_readdir(dos_t *dos)
         return;
     }
 
-    listing_buf = realloc(dos->chan->data, 1024);
+    listing_buf = malloc(1024);
     dos->chan->data = listing_buf;
     buf = (char *)listing_buf + 4;
     pos = 4;
@@ -468,10 +476,13 @@ void dos_chan_readdir(dos_t *dos)
 
 static void dos_stop(dos_t *dos)
 {
-    for (int i = 0; i < 15; i++) {
+    for (int i = 0; i < 16; i++) {
         file_t *file = dos->chans[i].file;
         if (file != NULL)
             file->close(file);
+        if (i != 15) {
+            free(dos->chans[i].data);
+        }
     }
     dos_cmd_unmount(dos);
 }

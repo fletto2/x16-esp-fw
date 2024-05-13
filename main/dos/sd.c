@@ -216,4 +216,5 @@ void sd_dir_close(dir_t *dir)
 {
     sd_dir_t *sd_dir = (sd_dir_t *)dir;
     closedir(sd_dir->d);
+    free(dir);
 }
