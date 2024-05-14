@@ -464,37 +464,64 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     listing_file_t *listing = (listing_file_t *)file;
     dirent_t       *ent;
     char           *buf = (char *)chan->data;
+    char           *unit = "";
     uint16_t        sz;
-    int             res;
+    int             res, ws = 0;
     struct tm      *time;
 
     ent = listing->dir->next(listing->dir);
     if (ent == NULL)
         return DOS_OK;
-    sz = ent->sz / 256 + ((ent->sz % 256 == 0) ? 0 : 1);
 
     buf[0] = 0;
     buf[1] = 0;
-    buf[2] = sz;
-    buf[3] = sz >> 8;
+
+    if (s_listing.kind == LISTING_LONG) {
+        if (ent->sz >= 1024 * 1024) {
+            unit = "MB";
+            sz = ent->sz / (1024 * 1024);
+        } else if (ent->sz >= 1024) {
+            unit = "KB";
+            sz = ent->sz / 1024;
+        } else {
+            unit = "B";
+            sz = ent->sz;
+            ws = 1;
+        }
+
+        if (sz >= 10 && sz < 100) {
+            ws += 1;
+        } else if (sz < 10) {
+            ws += 2;
+        }
+
+        buf[2] = sz;
+        buf[3] = sz >> 8;
+    } else {
+        sz = ent->sz / 256 + ((ent->sz % 256 == 0) ? 0 : 1);
+        buf[2] = sz;
+        buf[3] = sz >> 8;
+
+        if (sz >= 1000) {
+            ws = 0;
+        } else if (sz >= 100) {
+            ws = 1;
+        } else if (sz >= 10) {
+            ws = 2;
+        } else {
+            ws = 3;
+        }
+
+        for (int i = 0; i < ws; i++) {
+            buf[off + i] = ' ';
+        }
+
+        off += ws;
+        left -= ws;
+    }
+
     off += 4;
     left -= 4;
-
-    if (sz >= 1000) {
-        sz = 0;
-    } else if (sz >= 100) {
-        sz = 1;
-    } else if (sz >= 10) {
-        sz = 2;
-    } else {
-        sz = 3;
-    }
-
-    for (int i = 0; i < sz; i++) {
-        buf[off + i] = ' ';
-    }
-    left -= sz;
-    off += sz;
 
     name_len = strlen(ent->name);
     time = gmtime(&ent->mtime.tv_sec);
@@ -511,6 +538,16 @@ line:
             (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR",
             1900 + time->tm_year, 1 + time->tm_mon, time->tm_mday,
             time->tm_hour, time->tm_min, time->tm_sec);
+        break;
+    case LISTING_LONG:
+        res = snprintf(buf + off, left, "%-*s \"%s\"%-*s%s  %04d-%02d-%02d %02d:%02d:%02d %02X %08llX",
+            ws + strlen(unit), unit,
+            ent->name, (name_len >= 16) ? 1 : (17 - name_len), " ",
+            (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR",
+            1900 + time->tm_year, 1 + time->tm_mon, time->tm_mday,
+            time->tm_hour, time->tm_min, time->tm_sec,
+            (ent->type == DOS_DIRENT_FILE) ? 0 : 0x10,
+            ent->sz);
         break;
     default:
         res = 0;

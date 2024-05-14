@@ -18,7 +18,7 @@ Of the core feature set, these are the supported functions:
 | Dir with name and type filtering   | `$:*=P`/`$:*=D`/`$:*=A` | yes    |         |
 | Dir with timestamps       | `$=T`                         | yes       | with ISO-8601 times |
 | Dir with time filtering   | `$=T<`/`$=T>`                 | not yet   |         |
-| Dir long listing          | `$=L`                         | not yet   | shows human readable file size instead of blocks, time in ISO-8601 syntax, attribute byte, and exact file size in hexadecimal |
+| Dir long listing          | `$=L`                         | yes       | shows human readable file size instead of blocks, time in ISO-8601 syntax, attribute byte, and exact file size in hexadecimal |
 | Partition listing         | `$=P`                         | not yet   |         |
 | Partition filtering       | `$:NAME*=P`                   | not yet   |         |
 | Current Working Directory | `$=C`                         | not yet   |         |
