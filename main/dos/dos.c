@@ -8,6 +8,7 @@
 #include <driver/gpio_filter.h>
 #include <driver/gptimer.h>
 #include <esp_log.h>
+#include <ff.h>
 
 #include "defs.h"
 #include "dos.h"
@@ -466,21 +467,31 @@ void dos_listing_open(dos_t *dos, file_t **file)
 
 dos_status_t dos_listing_read(file_t *file, channel_t *chan)
 {
-    size_t          off = 0, left = 32, len = 32, name_len;
     listing_file_t *listing = (listing_file_t *)file;
+    struct tm      *time;
     dirent_t       *ent;
+    uint32_t        nclst;
+    uint16_t        sz;
+    size_t          off = 0, left = 32, len = 32, name_len;
+    FATFS          *fatfs;
     char           *buf = (char *)chan->data;
     char           *unit = "";
-    uint16_t        sz;
     int             res, ws = 0;
-    struct tm      *time;
 
     ent = listing->dir->next(listing->dir);
     if (ent == NULL) {
         if (!listing->done) {
-            buf[0] = 0;
-            buf[1] = 0;
-            chan->len = 2;
+            f_getfree("", &nclst, &fatfs);
+            sz = (uint16_t)(((uint64_t)nclst * (uint64_t)fatfs->csize * (uint64_t)fatfs->ssize)
+                / (1024 * 1024 * 1024));
+            buf[0] = 1;
+            buf[1] = 1;
+            buf[2] = sz;
+            buf[3] = sz >> 8;
+            memcpy(buf + 4, "GB FREE", 10);
+            buf[12] = 0;
+            buf[13] = 0;
+            chan->len = 14;
             listing->done = true;
         }
         return DOS_OK;
