@@ -18,6 +18,7 @@
 #define LISTING_REG  0
 #define LISTING_TIME 1
 #define LISTING_LONG 2
+#define LISTING_CWD  3
 
 typedef struct {
     file_t  file;
@@ -26,6 +27,14 @@ typedef struct {
     bool    done;
 } listing_file_t;
 
+// imaginary directory containing one directory
+// named whatever the current path is
+typedef struct {
+    dir_t    dir;
+    dirent_t dirent;
+    bool     done;
+} cwd_dir_t;
+
 static uint32_t dos_loop(dos_t *);
 static void     dos_chan_open(dos_t *);
 static void     dos_chan_read(dos_t *);
@@ -33,9 +42,12 @@ static void     dos_chan_free(dos_t *);
 static void     dos_listing_open(dos_t *, file_t **);
 dos_status_t    dos_listing_close(file_t *);
 dos_status_t    dos_listing_read(file_t *, channel_t *);
+dirent_t       *dos_cwd_dir_next(dir_t *);
+void            dos_cwd_dir_close(dir_t *);
 static uint32_t dos_spi_transfer(dos_t *, spi_slave_chan_t);
 static void     dos_handle_command(dos_t *);
 static void     dos_parse_path(dos_t *dos, char *path_in, char **rem);
+static void     dos_complete_path(dos_t *dos);
 static void     dos_set_status(dos_t *, dos_status_t);
 static void     dos_cmd_mount(dos_t *);
 static void     dos_cmd_unmount(dos_t *);
@@ -69,6 +81,12 @@ static listing_file_t   s_listing = {
           .close = dos_listing_close,
           .write = NULL,
     }
+};
+static cwd_dir_t s_cwd_dir = {
+    .dir = {
+        .next = dos_cwd_dir_next,
+        .close = dos_cwd_dir_close },
+    .done = false
 };
 static char s_pathbuf[256];
 
@@ -108,9 +126,12 @@ dos_t *dos_init()
 
         .start_time = 0,
         .end_time = 0,
+    };
 
-        .cwd = NULL,
-        .cwd_len = 0
+    s_cwd_dir.dirent = (dirent_t) {
+        .name = dos->cwd,
+        .type = DOS_DIRENT_DIR,
+        .sz = 0,
     };
 
     return dos;
@@ -149,6 +170,9 @@ void dos_exec(dos_t *dos)
         spi_start();
         sd_mount();
         sd_fs_mount(&dos->fs);
+
+        strcpy(dos->cwd, "/");
+        dos->cwd_len = 1;
 
         ESP_LOGE(DOS_TAG, "dos started");
         msg = dos_loop(dos);
@@ -261,12 +285,17 @@ static uint32_t dos_loop(dos_t *dos)
             }
             break;
         case DOS_CMD_ACPTR:
+            if (dos->chan->file == NULL) {
+                s_spibuf[0] = 0x42;
+                error = true;
+                break;
+            }
             if (dos->chan->len == 0) {
                 dos_chan_read(dos);
                 dos->pos = 0;
             }
             if (!dos->talking) {
-                s_spibuf[1] = DOS_STATUS_EOF;
+                s_spibuf[1] = 0x42;
                 error = true;
                 break;
             }
@@ -283,14 +312,21 @@ static uint32_t dos_loop(dos_t *dos)
             }
             break;
         case DOS_CMD_MACPTR:
+            if (dos->chan->file == NULL) {
+                s_spibuf[len] = 0;
+                s_spibuf[len + 1] = 0;
+                s_spibuf[len + 2] = 0x42;
+                error = true;
+                break;
+            }
             if (dos->chan->len == 0) {
                 dos_chan_read(dos);
                 dos->pos = 0;
             }
             if (!dos->talking) {
-                s_spibuf[0] = 0;
-                s_spibuf[1] = 0;
-                s_spibuf[2] = DOS_STATUS_NOT_PRESENT;
+                s_spibuf[len] = 0;
+                s_spibuf[len + 1] = 0;
+                s_spibuf[len + 2] = 0x42;
                 error = true;
             }
             if (dos->pos < dos->chan->len) {
@@ -398,6 +434,7 @@ static void dos_chan_open(dos_t *dos)
         if (dos->fs == NULL) {
             dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
         } else {
+            dos_complete_path(dos);
             dos_set_status(
                 dos,
                 dos->fs->open(dos->fs, s_pathbuf, mode, overwrite, &dos->chan->file));
@@ -427,22 +464,36 @@ static void dos_chan_free(dos_t *dos)
 void dos_listing_open(dos_t *dos, file_t **file)
 {
     dir_t       *dir = NULL;
-    dos_status_t status = dos->fs->opendir(dos->fs, "", &dir);
+    dos_status_t status;
     char        *buf = calloc(1, 36);
     uint8_t      kind = LISTING_REG;
 
     if (dos->pos > 2) {
         if (dos->chan->name[1] == '=') {
-            if (dos->chan->name[2] == 'T') {
+            switch (dos->chan->name[2]) {
+            case 'T':
                 kind = LISTING_TIME;
-            } else if (dos->chan->name[2] == 'L') {
+                break;
+            case 'L':
                 kind = LISTING_LONG;
+                break;
+            case 'C':
+                kind = LISTING_CWD;
+                break;
+            default:
+                break;
             }
         }
     }
     s_listing.kind = kind;
     s_listing.done = false;
 
+    if (kind == LISTING_CWD) {
+        status = DOS_OK;
+        dir = (dir_t *)&s_cwd_dir;
+    } else {
+        status = dos->fs->opendir(dos->fs, dos->cwd, &dir);
+    }
     if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
         dos_set_status(dos, status);
@@ -478,6 +529,7 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     char           *unit = "";
     int             res, ws = 0;
 
+    errno = 0;
     ent = listing->dir->next(listing->dir);
     if (ent == NULL) {
         if (!listing->done) {
@@ -552,6 +604,7 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
 line:
     switch (s_listing.kind) {
     case LISTING_REG:
+    case LISTING_CWD:
         res = snprintf(buf + off, left, "\"%s\"%-*s%s", ent->name,
             (name_len >= 16) ? 1 : (17 - name_len), " ",
             (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR");
@@ -599,8 +652,26 @@ dos_status_t dos_listing_close(file_t *file)
 {
     listing_file_t *listing = (listing_file_t *)file;
 
-    listing->dir->close(listing->dir);
+    if (listing->dir != NULL)
+        listing->dir->close(listing->dir);
     return DOS_OK;
+}
+
+dirent_t *dos_cwd_dir_next(dir_t *dir)
+{
+    cwd_dir_t *cwd_dir = (cwd_dir_t *)dir;
+    if (cwd_dir->done) {
+        return NULL;
+    } else {
+        cwd_dir->done = true;
+        return &cwd_dir->dirent;
+    }
+}
+
+void dos_cwd_dir_close(dir_t *dir)
+{
+    cwd_dir_t *cwd_dir = (cwd_dir_t *)dir;
+    cwd_dir->done = false;
 }
 
 static void dos_stop(dos_t *dos)
@@ -631,7 +702,8 @@ static uint32_t dos_spi_transfer(dos_t *dos, spi_slave_chan_t chan)
 
 static void dos_handle_command(dos_t *dos)
 {
-    char *rem;
+    size_t len;
+    char  *rem = NULL;
 
     if (strncmp(dos->chan->name, "X-M:", 4) == 0) {
         dos_cmd_mount(dos);
@@ -640,7 +712,22 @@ static void dos_handle_command(dos_t *dos)
     } else if (strncmp(dos->chan->name, "S:", 2) == 0 && dos->chan->name[2] != 0) {
         dos_parse_path(dos, dos->chan->name + 2, &rem);
         dos_set_status(dos, dos->fs->delete (dos->fs, s_pathbuf));
+    } else if (strncmp(dos->chan->name, "CD", 2) == 0 && dos->chan->name[2] != 0) {
+        dos_parse_path(dos, dos->chan->name + 2, &rem);
+        if (rem != NULL) {
+            dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+            return;
+        }
+        len = strlen(s_pathbuf);
+        if (s_pathbuf[len - 1] != '/') {
+            s_pathbuf[len] = '/';
+            s_pathbuf[len + 1] = 0;
+        }
+        strcpy(dos->cwd, s_pathbuf);
+        dos->cwd_len = strlen(dos->cwd);
+        dos_set_status(dos, DOS_OK);
     } else {
+        ESP_LOGE("dos", "unknown command: \"%s\"", dos->chan->name);
         dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
         return;
     }
@@ -696,7 +783,6 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
     size_t path_len = strlen(path_in), prefix_len = path_len;
     char  *file, *prefix;
 
-    ESP_LOGE("dos", "path_in: \"%s\"", path_in);
     if ((*rem = strchr(path_in, '=')) || (*rem = strchr(path_in, ','))) {
         path_len -= (*rem - path_in - 1);
     }
@@ -718,6 +804,9 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
         }
         *file = 0;
         file++;
+    } else if (path_len > 0 && path_in[0] == ':') {
+        path_len--;
+        path_in++;
     }
 
     if (!has_path) {
@@ -728,10 +817,17 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
         memcpy(s_pathbuf + dos->cwd_len + prefix_len, file, path_len + 1);
         s_pathbuf[dos->cwd_len + prefix_len + path_len] = 0;
     } else {
-        ESP_LOGE("dos", "prefix_len %u, path_len %u", prefix_len, path_len);
         memcpy(s_pathbuf, prefix, prefix_len);
         memcpy(s_pathbuf + prefix_len, file, path_len);
         s_pathbuf[prefix_len + path_len] = 0;
     }
-    ESP_LOGE("dos", "path_out: %s", s_pathbuf);
+}
+
+static void dos_complete_path(dos_t *dos)
+{
+    size_t pathbuf_len = strlen(s_pathbuf);
+    assert(pathbuf_len + dos->cwd_len + 1 < 255);
+    memmove(s_pathbuf + dos->cwd_len, s_pathbuf, pathbuf_len);
+    memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
+    s_pathbuf[dos->cwd_len + pathbuf_len] = 0;
 }

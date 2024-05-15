@@ -21,6 +21,7 @@ typedef struct {
     dir_t    dir;
     dirent_t dirent;
     DIR     *d;
+    char    *cwd;
 } sd_dir_t;
 
 dos_status_t sd_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
@@ -70,8 +71,29 @@ char *sd_get_name(char *name)
         name++;
     }
 
-    memcpy(path_tmp + 4, name, name_len);
-    path_tmp[4 + name_len] = 0;
+    memcpy(path_tmp + 4, name, name_len + 1);
+    return path_tmp;
+}
+
+char *sd_get_name2(char *prefix, char *name)
+{
+    size_t name_len = strlen(name);
+    size_t prefix_len = strlen(prefix);
+
+    assert(prefix_len + name_len <= 255);
+
+    if (name[0] == '/') {
+        name_len--;
+        name++;
+    }
+
+    if (prefix[prefix_len - 1] != '/') {
+        prefix[prefix_len] = '/';
+        prefix_len++;
+    }
+
+    memcpy(path_tmp + 4, prefix, prefix_len);
+    memcpy(path_tmp + 4 + prefix_len, name, name_len + 1);
     return path_tmp;
 }
 
@@ -135,6 +157,7 @@ dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out)
         .close = sd_dir_close
     };
     dir->d = opendir(sd_get_name(name));
+    dir->cwd = name;
 
     if (dir->d == NULL)
         return dos_from_errno(errno);
@@ -212,17 +235,17 @@ dos_status_t sd_file_write(file_t *file, uint8_t *buf, size_t len)
 
 dirent_t *sd_dir_next(dir_t *dir)
 {
-    int            res;
     sd_dir_t      *sd_dir = (sd_dir_t *)dir;
     struct dirent *ent = readdir(sd_dir->d);
-    struct stat    st;
+    struct stat    st = {
+           .st_size = 0,
+           .st_mtime = 0
+    };
 
     if (ent == NULL)
         return NULL;
 
-    res = stat(sd_get_name(ent->d_name), &st);
-    if (res < 0)
-        return NULL;
+    stat(sd_get_name2(sd_dir->cwd, ent->d_name), &st);
 
     sd_dir->dirent.name = ent->d_name;
     sd_dir->dirent.sz = st.st_size;

@@ -133,7 +133,7 @@ typedef struct {
     fs_t *fs;
     fs_t *sd_fs;
 
-    char  *cwd;
+    char  cwd[255];
     size_t cwd_len;
 } dos_t;
 
