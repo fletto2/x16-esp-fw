@@ -22,6 +22,7 @@ typedef struct {
     file_t  file;
     dir_t  *dir;
     uint8_t kind;
+    bool    done;
 } listing_file_t;
 
 static uint32_t dos_loop(dos_t *);
@@ -439,6 +440,7 @@ void dos_listing_open(dos_t *dos, file_t **file)
         }
     }
     s_listing.kind = kind;
+    s_listing.done = false;
 
     if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
@@ -450,6 +452,10 @@ void dos_listing_open(dos_t *dos, file_t **file)
     // 2 byte link pointer
     // 2 byte line number
     // 1 byte null terminator
+    buf[0] = 0x01;
+    buf[1] = 0x08;
+    buf[2] = 0x01;
+    buf[3] = 0x01;
     dos->chan->len = 7 + snprintf(buf + 6, 30, "\x12\"%-16s\" %s", dos->fs->name(dos->fs), dos->fs->type(dos->fs));
     dos->chan->data = (uint8_t *)buf;
     dos->pos = 0;
@@ -470,11 +476,21 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     struct tm      *time;
 
     ent = listing->dir->next(listing->dir);
-    if (ent == NULL)
+    if (ent == NULL) {
+        if (!listing->done) {
+            buf[0] = 0;
+            buf[1] = 0;
+            chan->len = 2;
+            listing->done = true;
+        }
         return DOS_OK;
+    }
 
-    buf[0] = 0;
-    buf[1] = 0;
+    buf[0] = 1;
+    buf[1] = 1;
+
+    off += 4;
+    left -= 4;
 
     if (s_listing.kind == LISTING_LONG) {
         if (ent->sz >= 1024 * 1024) {
@@ -519,9 +535,6 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
         off += ws;
         left -= ws;
     }
-
-    off += 4;
-    left -= 4;
 
     name_len = strlen(ent->name);
     time = gmtime(&ent->mtime.tv_sec);
