@@ -20,10 +20,15 @@
 #define LISTING_LONG 2
 #define LISTING_CWD  3
 
+#define FILTER_ANY 0
+#define FILTER_PRG 1
+#define FILTER_DIR 2
+
 typedef struct {
     file_t  file;
     dir_t  *dir;
     uint8_t kind;
+    uint8_t filter;
     bool    done;
 } listing_file_t;
 
@@ -394,6 +399,7 @@ static void dos_chan_open(dos_t *dos)
         name_len = dos->pos;
 
         if (name_len > 0 && dos->chan->name[0] == '$') {
+            ESP_LOGE("dos", "listing %s", dos->chan->name);
             dos_listing_open(dos, &dos->chan->file);
             dos_set_status(dos, DOS_OK);
             return;
@@ -465,10 +471,11 @@ void dos_listing_open(dos_t *dos, file_t **file)
 {
     dir_t       *dir = NULL;
     dos_status_t status;
-    char        *buf = calloc(1, 36);
+    char        *buf = calloc(1, 36), *fil;
     uint8_t      kind = LISTING_REG;
+    uint8_t      filter = FILTER_ANY;
 
-    if (dos->pos > 2) {
+    if (dos->pos > 3) {
         if (dos->chan->name[1] == '=') {
             switch (dos->chan->name[2]) {
             case 'T':
@@ -485,6 +492,15 @@ void dos_listing_open(dos_t *dos, file_t **file)
             }
         }
     }
+    if ((fil = strchr(dos->chan->name, ':')) != NULL) {
+        fil++;
+        if (strncmp(fil, "*=P", 3) == 0) {
+            filter = FILTER_PRG;
+        } else if (strncmp(fil, "*=D", 3) == 0) {
+            filter = FILTER_DIR;
+        }
+    }
+    s_listing.filter = filter;
     s_listing.kind = kind;
     s_listing.done = false;
 
@@ -529,24 +545,32 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     char           *unit = "";
     int             res, ws = 0;
 
-    errno = 0;
-    ent = listing->dir->next(listing->dir);
-    if (ent == NULL) {
-        if (!listing->done) {
-            f_getfree("", &nclst, &fatfs);
-            sz = (uint16_t)(((uint64_t)nclst * (uint64_t)fatfs->csize * (uint64_t)fatfs->ssize)
-                / (1024 * 1024 * 1024));
-            buf[0] = 1;
-            buf[1] = 1;
-            buf[2] = sz;
-            buf[3] = sz >> 8;
-            memcpy(buf + 4, "GB FREE", 10);
-            buf[12] = 0;
-            buf[13] = 0;
-            chan->len = 14;
-            listing->done = true;
+    while (true) {
+        ent = listing->dir->next(listing->dir);
+        if (ent == NULL) {
+            if (!listing->done) {
+                f_getfree("", &nclst, &fatfs);
+                sz = (uint16_t)(((uint64_t)nclst * (uint64_t)fatfs->csize * (uint64_t)fatfs->ssize)
+                    / (1024 * 1024 * 1024));
+                buf[0] = 1;
+                buf[1] = 1;
+                buf[2] = sz;
+                buf[3] = sz >> 8;
+                memcpy(buf + 4, "GB FREE", 10);
+                buf[12] = 0;
+                buf[13] = 0;
+                chan->len = 14;
+                listing->done = true;
+            }
+            return DOS_OK;
         }
-        return DOS_OK;
+
+        if ((listing->filter == FILTER_PRG && ent->type != DOS_DIRENT_FILE)
+            || (listing->filter == FILTER_DIR && ent->type != DOS_DIRENT_DIR)) {
+            continue;
+        } else {
+            break;
+        }
     }
 
     buf[0] = 1;

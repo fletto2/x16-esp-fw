@@ -21,7 +21,7 @@ Of the core feature set, these are the supported functions:
 | Dir long listing          | `$=L`                         | yes       | shows human readable file size instead of blocks, time in ISO-8601 syntax, attribute byte, and exact file size in hexadecimal |
 | Partition listing         | `$=P`                         | not yet   |         |
 | Partition filtering       | `$:NAME*=P`                   | not yet   |         |
-| Current Working Directory | `$=C`                         | not yet   |         |
+| Current Working Directory | `$=C`                         | yes       |         |
 
 And this table shows which of the standard commands are supported:
 
@@ -34,7 +34,7 @@ And this table shows which of the standard commands are supported:
 | BLOCK-STATUS     | `B-S` _channel_ _medium_ _track_ _sector_             | Check if block is allocated     | never |
 | BLOCK-WRITE      | `B-W` _channel_ _medium_ _track_ _sector_             | Write block                     | never |
 | BUFFER-POINTER   | `B-P` _channel_ _index_                               | Set r/w pointer within buffer   | never |
-| CHANGE DIRECTORY | `CD`[_path_]`:`_name_                                 | Change the current sub-directory| not yet |
+| CHANGE DIRECTORY | `CD`[_path_]`:`_name_                                 | Change the current sub-directory| yes   |
 | CHANGE DIRECTORY | `CD`[_medium_]`:←`                                    | Change sub-directory up         | not yet |
 | CHANGE PARTITION | `CP` _num_                                            | Make a partition the default    | not yet |
 | COPY             | `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...] | Copy/concatenate files | not yet |
