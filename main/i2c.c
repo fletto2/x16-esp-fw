@@ -123,6 +123,20 @@ static IRAM_ATTR void i2c_isr(void *arg)
             evt->y = 0;
             evt->w = 0;
         } break;
+#else
+        case 0x33:
+            byte = 0;
+            i2c_ll_write_txfifo(dev, &byte, 1);
+            break;
+        case 0x35: {
+            byte = 0;
+            i2c_ll_write_txfifo(dev, &byte, 1);
+            i2c_ll_write_txfifo(dev, &byte, 1);
+            i2c_ll_write_txfifo(dev, &byte, 1);
+            i2c_ll_write_txfifo(dev, &byte, 1);
+            i2c_ll_write_txfifo(dev, &byte, 1);
+            i2c_ll_write_txfifo(dev, &byte, 1);
+        } break;
 #endif
         }
 
