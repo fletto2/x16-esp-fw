@@ -556,7 +556,7 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
                 buf[1] = 1;
                 buf[2] = sz;
                 buf[3] = sz >> 8;
-                memcpy(buf + 4, "GB FREE", 10);
+                memcpy(buf + 4, "GB FREE", 8);
                 buf[12] = 0;
                 buf[13] = 0;
                 chan->len = 14;
