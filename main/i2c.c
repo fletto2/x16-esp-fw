@@ -9,7 +9,6 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
-#include "../esp_driver_i2c/i2c_private.h"
 #include <driver/gpio.h>
 #include <driver/i2c_slave.h>
 #include <esp_log.h>
@@ -19,13 +18,184 @@
 #include <hal/gpio_hal.h>
 #include <hal/i2c_hal.h>
 
-#include <esp_private/gpio.h>
-#include <esp_private/periph_ctrl.h>
 #include <esp_rom_gpio.h>
 
 #include "defs.h"
+#include "esp_pm.h"
 
 #define I2C_PORT 0
+
+uint8_t periph_rcc_acquire_enter(periph_module_t periph);
+void periph_rcc_acquire_exit(periph_module_t periph, uint8_t ref_count);
+uint8_t periph_rcc_release_enter(periph_module_t periph);
+void periph_rcc_release_exit(periph_module_t periph, uint8_t ref_count);
+void periph_rcc_enter(void);
+void periph_rcc_exit(void);
+
+esp_err_t gpio_func_sel(gpio_num_t gpio_num, uint32_t func);
+
+#define PERIPH_RCC_ACQUIRE_ATOMIC(periph, rc_name)                \
+    for (uint8_t rc_name, i = 1, __DECLARE_RCC_RC_ATOMIC_ENV;     \
+         i ? (rc_name = periph_rcc_acquire_enter(periph), 1) : 0; \
+         periph_rcc_acquire_exit(periph, rc_name), i--)
+
+/**
+ * @brief Release the RCC lock for a peripheral module
+ *
+ * @note User code protected by this macro should be as short as possible, because it's a critical section
+ * @note This macro will decrease the reference lock of that peripheral.
+ *       You can get the value after the decrease from the `rc_name` local variable
+ */
+#define PERIPH_RCC_RELEASE_ATOMIC(periph, rc_name)                \
+    for (uint8_t rc_name, i = 1, __DECLARE_RCC_RC_ATOMIC_ENV;     \
+         i ? (rc_name = periph_rcc_release_enter(periph), 1) : 0; \
+         periph_rcc_release_exit(periph, rc_name), i--)
+
+/**
+ * @brief A simplified version of `PERIPH_RCC_ACQUIRE/RELEASE_ATOMIC`, without a reference count
+ *
+ * @note User code protected by this macro should be as short as possible, because it's a critical section
+ */
+#define PERIPH_RCC_ATOMIC()                   \
+    for (int i = 1, __DECLARE_RCC_ATOMIC_ENV; \
+         i ? (periph_rcc_enter(), 1) : 0;     \
+         periph_rcc_exit(), i--)
+
+#if SOC_PERIPH_CLK_CTRL_SHARED
+#define I2C_CLOCK_SRC_ATOMIC() PERIPH_RCC_ATOMIC()
+#else
+#define I2C_CLOCK_SRC_ATOMIC()
+#endif
+
+#if !SOC_RCC_IS_INDEPENDENT
+#define I2C_RCC_ATOMIC() PERIPH_RCC_ATOMIC()
+#else
+#define I2C_RCC_ATOMIC()
+#endif
+
+#if SOC_LP_I2C_SUPPORTED
+#define LP_I2C_SRC_CLK_ATOMIC() PERIPH_RCC_ATOMIC()
+#define LP_I2C_BUS_CLK_ATOMIC() PERIPH_RCC_ATOMIC()
+#endif
+
+#if CONFIG_I2C_ISR_IRAM_SAFE
+#define I2C_MEM_ALLOC_CAPS (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
+#else
+#define I2C_MEM_ALLOC_CAPS (MALLOC_CAP_DEFAULT)
+#endif
+
+// I2C driver object is per-mode, the interrupt source is shared between modes
+#if CONFIG_I2C_ISR_IRAM_SAFE
+#define I2C_INTR_ALLOC_FLAG (ESP_INTR_FLAG_SHARED | ESP_INTR_FLAG_IRAM | ESP_INTR_FLAG_LOWMED)
+#else
+#define I2C_INTR_ALLOC_FLAG (ESP_INTR_FLAG_SHARED | ESP_INTR_FLAG_LOWMED)
+#endif
+
+#define I2C_ALLOW_INTR_PRIORITY_MASK ESP_INTR_FLAG_LOWMED
+
+#define I2C_PM_LOCK_NAME_LEN_MAX       16
+#define I2C_STATIC_OPERATION_ARRAY_MAX 6
+
+#define ACK_VAL  0
+#define NACK_VAL 1
+
+#define I2C_TRANS_READ_COMMAND(ack_value)                  \
+    {                                                      \
+        .ack_val = (ack_value), .op_code = I2C_LL_CMD_READ \
+    }
+#define I2C_TRANS_WRITE_COMMAND(ack_check)                 \
+    {                                                      \
+        .ack_en = (ack_check), .op_code = I2C_LL_CMD_WRITE \
+    }
+#define I2C_TRANS_STOP_COMMAND     \
+    {                              \
+        .op_code = I2C_LL_CMD_STOP \
+    }
+#define I2C_TRANS_START_COMMAND       \
+    {                                 \
+        .op_code = I2C_LL_CMD_RESTART \
+    }
+
+typedef struct i2c_bus_t        i2c_bus_t;
+typedef struct i2c_master_bus_t i2c_master_bus_t;
+typedef struct i2c_bus_t       *i2c_bus_handle_t;
+typedef struct i2c_master_dev_t i2c_master_dev_t;
+typedef struct i2c_slave_dev_t  i2c_slave_dev_t;
+
+typedef enum {
+    I2C_BUS_MODE_MASTER = 0,
+    I2C_BUS_MODE_SLAVE = 1,
+} i2c_bus_mode_t;
+
+typedef enum {
+    I2C_SLAVE_FIFO = 0,
+    I2C_SLAVE_NONFIFO = 1,
+} i2c_slave_fifo_mode_t;
+
+enum {
+    I2C_TRANS_QUEUE_READY,
+    I2C_TRANS_QUEUE_PROGRESS,
+    I2C_TRANS_QUEUE_COMPLETE,
+    I2C_TRANS_QUEUE_MAX,
+};
+
+typedef struct {
+    i2c_ll_hw_cmd_t hw_cmd; // I2C command, defined by hardware
+    uint8_t        *data; // Pointer to data
+    uint16_t        bytes_used; // I2C data has been used
+    size_t          total_bytes; // Total bytes to be transferred
+} i2c_operation_t;
+
+typedef struct {
+    uint32_t         device_address; // Address of I2C device
+    i2c_operation_t *ops; // Pointer to I2C operation structure
+    size_t           cmd_count; // Record how many I2C hardware commands in one transaction
+} i2c_transaction_t;
+
+/**
+ * @brief Acquire I2C bus handle
+ *
+ * @param port_num I2C port number.
+ * @return
+ *      - ESP_OK: Acquire bus handle successfully.
+ *      - ESP_ERR_INVALID_ARG: Argument error.
+ *      - ESP_ERR_INVALID_STATE: Acquire bus invalid state because bus has already acquired.
+ */
+esp_err_t i2c_acquire_bus_handle(i2c_port_num_t port_num, i2c_bus_handle_t *i2c_new_bus, i2c_bus_mode_t mode);
+
+/**
+ * @brief Release I2C bus handle
+ *
+ * @param i2c_bus I2C bus handle, returned from `i2c_acquire_bus_handle`
+ * @return ESP_OK: If release successfully
+ *         ESP_ERR_INVALID_STATE: Release bus failed because same bus has been required several times.
+ *         Otherwise: Other reasons.
+ */
+esp_err_t i2c_release_bus_handle(i2c_bus_handle_t i2c_bus);
+
+/**
+ * @brief Set clock source for I2C peripheral
+ *
+ * @param handle I2C bus handle
+ * @param clk_src Clock source
+ * @return
+ *      - ESP_OK: Set clock source successfully
+ *      - ESP_ERR_NOT_SUPPORTED: Set clock source failed because the clk_src is not supported
+ *      - ESP_ERR_INVALID_STATE: Set clock source failed because the clk_src is different from other I2C controller
+ *      - ESP_FAIL: Set clock source failed because of other error
+ */
+esp_err_t i2c_select_periph_clock(i2c_bus_handle_t handle, soc_module_clk_t clk_src);
+
+/**
+ * @brief Set I2C SCL/SDA pins
+ *
+ * @param handle I2C bus handle
+ * @return
+ *      - ESP_OK: I2C set SCL/SDA pins successfully.
+ *      - ESP_ERR_INVALID_ARG: Argument error.
+ *      - Otherwise: Set SCL/SDA IOs error.
+ */
+esp_err_t i2c_common_set_pins(i2c_bus_handle_t handle);
 
 static void i2c_set_pins();
 
