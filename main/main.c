@@ -120,7 +120,7 @@ void app_main(void)
 #endif
 
 #if CONFIG_X_VERA_FLASH_ENABLE
-    xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &s_flash_task, 1);
+    xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &g_flash_task, 1);
 #endif
 
 #if CONFIG_X_USB_HOST_ENABLE

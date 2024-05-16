@@ -31,7 +31,6 @@ const httpd_uri_t FW_GET = {
     .user_ctx = NULL,
 };
 
-static TaskHandle_t s_task_to_notify = NULL;
 static esp_flash_t *s_chip;
 static httpd_req_t *s_req;
 
@@ -135,9 +134,8 @@ void flash_task(void *arg)
     config.ctrl_port = 8081;
 
     ESP_ERROR_CHECK(httpd_start(&server, &config));
-    httpd_register_uri_handler(server, &uri_post);
-    httpd_register_uri_handler(server, &uri_get);
-    httpd_register_uri_handler(server, &uri_fw_get);
+    httpd_register_uri_handler(server, &FW_POST);
+    httpd_register_uri_handler(server, &FW_GET);
 
     while (1) {
         msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);

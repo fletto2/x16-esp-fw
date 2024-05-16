@@ -290,8 +290,8 @@ static uint32_t dos_loop(dos_t *dos)
             }
             break;
         case DOS_CMD_ACPTR:
-            if (dos->chan->file == NULL) {
-                s_spibuf[0] = 0x42;
+            if (dos->chan->file == NULL && dos->nchan != 15) {
+                s_spibuf[1] = 0x42;
                 error = true;
                 break;
             }
