@@ -807,8 +807,9 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
     size_t path_len = strlen(path_in), prefix_len = path_len;
     char  *file, *prefix;
 
+    *rem = NULL;
     if ((*rem = strchr(path_in, '=')) || (*rem = strchr(path_in, ','))) {
-        path_len -= (*rem - path_in - 1);
+        path_len = (*rem - path_in);
     }
 
     if (path_len > 0 && path_in[0] == '/') {
@@ -820,21 +821,23 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
         }
         prefix = path_in;
         file = strchr(path_in, ':');
-        prefix_len = file - prefix;
-        path_len -= prefix_len + 1;
-        if (file == NULL || *file == 0 || (prefix_len == path_len)) {
-            dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
-            return;
+        if (file == NULL) {
+            prefix_len = 0;
+            file = prefix;
+        } else {
+            prefix_len = file - prefix;
+            path_len -= prefix_len + 1;
+            *file = 0;
+            file++;
         }
-        *file = 0;
-        file++;
     } else if (path_len > 0 && path_in[0] == ':') {
         path_len--;
         path_in++;
     }
 
     if (!has_path) {
-        memcpy(s_pathbuf, path_in, path_len + 1);
+        memcpy(s_pathbuf, path_in, path_len);
+        s_pathbuf[path_len] = 0;
     } else if (relative) {
         memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
         memcpy(s_pathbuf + dos->cwd_len, prefix, prefix_len);
