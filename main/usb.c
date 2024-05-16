@@ -166,6 +166,19 @@ static void hid_iface_cb(
     case HID_HOST_INTERFACE_EVENT_DISCONNECTED:
         ESP_ERROR_CHECK(hid_host_device_close(hid_device_handle));
         s_kb_handle = NULL;
+        xTimerStop(s_key_timer, portMAX_DELAY);
+        for (int i = 0; i < 6; i++) {
+            if (s_keys[i] != 0) {
+                key_release(s_keys[i]);
+            }
+        }
+        for (int i = 0; i < 8; i++) {
+            if ((s_last_mods & (1 << i)) != 0) {
+                key_release(0xe0 + i);
+            }
+        }
+        g_mouse_evt[0].bt = 0;
+        g_mouse_evt[1].bt = 0;
         break;
     case HID_HOST_INTERFACE_EVENT_TRANSFER_ERROR:
         break;
