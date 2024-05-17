@@ -21,7 +21,6 @@
 #define DOS_CMD_ACPTR  7
 #define DOS_CMD_MCIOUT 8
 #define DOS_CMD_MACPTR 9
-#define DOS_CMD_XCHG   10
 
 #define DOS_STATUS_OK            0
 #define DOS_STATUS_TIMEOUT_READ  (1 << 0)
@@ -95,9 +94,9 @@ typedef struct file_t {
 #define DOS_DIRENT_DIR  1
 
 typedef struct {
-    const char *name;
-    char        type;
-    uint64_t    sz;
+    const char     *name;
+    char            type;
+    uint64_t        sz;
     struct timespec mtime;
 } dirent_t;
 
@@ -133,7 +132,7 @@ typedef struct {
     fs_t *fs;
     fs_t *sd_fs;
 
-    char  cwd[255];
+    char   cwd[255];
     size_t cwd_len;
 } dos_t;
 

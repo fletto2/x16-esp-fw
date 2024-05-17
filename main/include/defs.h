@@ -5,13 +5,10 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
-#include <freertos/task.h>
 #include <freertos/queue.h>
+#include <freertos/task.h>
 
 #include <usb/hid_host.h>
-
-void hw_calypso_init(void);
-void hw_diy_init(void);
 
 #define TAG     "spitest"
 #define DOS_TAG "dos"
@@ -35,6 +32,32 @@ void hw_diy_init(void);
 #define RESET_MSG_STOP_FLASH 3
 #define RESET_MSG_START      4
 
+#if CONFIG_X_LOG_ENABLE
+
+#define LOG_IF(a, ...)                                        \
+    if (g_log_options.a) {                                    \
+        ESP_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__); \
+    }
+
+#define DRAM_LOG_IF(a, ...)                                        \
+    if (g_log_options.a) {                                         \
+        ESP_DRAM_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__); \
+    }
+
+#define LOG(a, ...) ESP_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__);
+
+#else
+
+#define LOG_IF(a, ...)
+#define DRAM_LOG_IF(a, ...)
+#define LOG(a, ...)
+
+#endif
+
+void i2c_task(void *);
+void reset_task(void *);
+void usb_task(void *);
+
 extern TaskHandle_t g_reset_task;
 
 #if CONFIG_X_VERA_FLASH_ENABLE
@@ -52,22 +75,32 @@ extern TaskHandle_t g_i2c_task;
 #if CONFIG_X_USB_HOST_ENABLE
 struct hid_cb_event {
     hid_host_device_handle_t handle;
-    hid_host_driver_event_t event;
-    void *arg;
+    hid_host_driver_event_t  event;
+    void                    *arg;
 };
 
 struct mouse_event {
     uint8_t bt;
     int16_t x, y;
-    int8_t w;
+    int8_t  w;
 } __attribute__((packed));
 
-extern QueueHandle_t g_key_queue;
-extern QueueHandle_t g_kb_light_queue;
-extern uint8_t g_cur_mouse_evt;
+extern QueueHandle_t      g_key_queue;
+extern QueueHandle_t      g_kb_light_queue;
+extern uint8_t            g_cur_mouse_evt;
 extern struct mouse_event g_mouse_evt[2];
 #endif
 
-void i2c_task(void *);
-void reset_task(void *);
-void usb_task(void *);
+extern struct log_options {
+    bool dos0, dos1;
+    bool webdav;
+    bool flash;
+    bool i2c;
+    bool usb;
+    bool sd;
+    bool reset;
+
+    // Keep wifi at the end so the memset(..., sizeof(struct log_options) - 1)
+    // in reset_cfg_log works as intended
+    bool wifi;
+} g_log_options;

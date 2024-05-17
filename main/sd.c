@@ -76,23 +76,21 @@ void sd_mount()
     mmc_config.slot = s_sdspi_handle;
     do {
         res = sdmmc_card_init(&mmc_config, &s_sdmmc_card);
-        ESP_ERROR_CHECK_WITHOUT_ABORT(res);
         retries--;
     } while (res != ESP_OK && retries > 0);
     if (res != ESP_OK)
         goto fail3;
 
     res = esp_vfs_fat_register("/sd", "", 16, &s_fs);
-    ESP_ERROR_CHECK_WITHOUT_ABORT(res);
     if (res != ESP_OK)
         goto fail3;
 
     ff_diskio_register(0, &s_sdmbr_diskio);
     res = f_mount(s_fs, "", 1);
-    ESP_ERROR_CHECK_WITHOUT_ABORT(res);
     if (res != FR_OK)
         goto fail4;
 
+    LOG_IF(sd, "mounted");
     s_sd_mounted = true;
     return;
 
@@ -105,6 +103,7 @@ fail2:
     spi_bus_free(SPI3_HOST);
 fail1:
     sdspi_host_deinit();
+    LOG(sd, "failed to mount: %s", esp_err_to_name(res));
 }
 
 void sd_unmount()
@@ -128,6 +127,8 @@ void sd_unmount()
         .intr_type = GPIO_INTR_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
+
+    LOG_IF(sd, "unmounted");
 }
 
 DSTATUS ff_sdmbr_init(uint8_t pdrv)
@@ -139,7 +140,6 @@ DSTATUS ff_sdmbr_init(uint8_t pdrv)
 
     s_part_offset = *((uint32_t *)(sect + 0x1be + 0x8));
     s_part_len = *((uint32_t *)(sect + 0x1be + 0xc));
-    ESP_LOGE("sdmbr", "offset %u, len %u", (unsigned)s_part_offset, (unsigned)s_part_len);
 
     ret = sdmmc_read_sectors(&s_sdmmc_card, sect, s_part_offset, 1);
     if (ret != ESP_OK)

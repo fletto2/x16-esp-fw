@@ -79,6 +79,13 @@ static const char *STATUS[] = {
 };
 // clang-format on
 
+#if CONFIG_X_LOG_ENABLE
+static const char *DOS_CMD_NAMES[] = {
+    "TALK", "TKSA", "UNTLK", "LISTN", "SECND", "UNLSN", "CIOUT", "ACPTR",
+    "MCIOUT", "MACPTR"
+};
+#endif
+
 static gptimer_handle_t s_gptimer = NULL;
 static listing_file_t   s_listing = {
       .file = {
@@ -179,12 +186,14 @@ void dos_exec(dos_t *dos)
         strcpy(dos->cwd, "/");
         dos->cwd_len = 1;
 
-        ESP_LOGE(DOS_TAG, "dos started");
+        LOG_IF(dos1, "started");
         msg = dos_loop(dos);
 
         dos_stop(dos);
         sd_unmount();
         spi_end();
+        LOG_IF(dos1, "stopped");
+
         xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
         switch (msg) {
 #if CONFIG_X_VERA_FLASH_ENABLE
@@ -204,7 +213,6 @@ void dos_exec(dos_t *dos)
                 eSetValueWithOverwrite);
             break;
         }
-        ESP_LOGE(DOS_TAG, "dos stopped");
     }
 }
 
@@ -223,6 +231,11 @@ static uint32_t dos_loop(dos_t *dos)
         len = s_spibuf[3];
         if (len == 0)
             len = 256;
+
+        LOG_IF(dos0, "%s $%02x",
+            (s_spibuf[2] > 9) ? "UNKNOWN" : DOS_CMD_NAMES[s_spibuf[2]],
+            s_spibuf[3]);
+
         switch (s_spibuf[2]) {
         case DOS_CMD_TALK:
             break;
@@ -370,6 +383,8 @@ static uint32_t dos_loop(dos_t *dos)
 
         if (!error) {
             s_spibuf[1] = DOS_STATUS_OK;
+        } else {
+            LOG_IF(dos0, "-> $%02x", s_spibuf[1]);
         }
 
         if ((msg = dos_spi_transfer(dos, SPI_SLAVE_CHAN_TX)) != DOS_MSG_SPI)
@@ -389,6 +404,8 @@ static void dos_chan_open(dos_t *dos)
     char   *modestr;
     char   *name;
     size_t  name_len;
+
+    LOG_IF(dos1, "open \"%s\", %u", dos->chan->name, (unsigned)dos->nchan);
     if (dos->pos == 0)
         return;
 
@@ -399,7 +416,6 @@ static void dos_chan_open(dos_t *dos)
         name_len = dos->pos;
 
         if (name_len > 0 && dos->chan->name[0] == '$') {
-            ESP_LOGE("dos", "listing %s", dos->chan->name);
             dos_listing_open(dos, &dos->chan->file);
             dos_set_status(dos, DOS_OK);
             return;
@@ -459,6 +475,7 @@ static void dos_chan_read(dos_t *dos)
 
 static void dos_chan_free(dos_t *dos)
 {
+    LOG_IF(dos0, "free channel %u", (unsigned)dos->nchan);
     if (dos->nchan == 15)
         return;
 
@@ -734,9 +751,13 @@ static void dos_handle_command(dos_t *dos)
     } else if (strncmp(dos->chan->name, "X-U", 3) == 0) {
         dos_cmd_unmount(dos);
     } else if (strncmp(dos->chan->name, "S:", 2) == 0 && dos->chan->name[2] != 0) {
+        LOG_IF(dos1, "delete \"%s\"", dos->chan->name + 2);
+
         dos_parse_path(dos, dos->chan->name + 2, &rem);
         dos_set_status(dos, dos->fs->delete (dos->fs, s_pathbuf));
     } else if (strncmp(dos->chan->name, "CD", 2) == 0 && dos->chan->name[2] != 0) {
+        LOG_IF(dos1, "cd \"%s\"", dos->chan->name + 2);
+
         dos_parse_path(dos, dos->chan->name + 2, &rem);
         if (rem != NULL) {
             dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
@@ -751,7 +772,7 @@ static void dos_handle_command(dos_t *dos)
         dos->cwd_len = strlen(dos->cwd);
         dos_set_status(dos, DOS_OK);
     } else {
-        ESP_LOGE("dos", "unknown command: \"%s\"", dos->chan->name);
+        LOG(dos, "unknown command: \"%s\"", dos->chan->name);
         dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
         return;
     }
@@ -765,6 +786,7 @@ static void dos_set_status(dos_t *dos, dos_status_t status)
         (unsigned)status.extra1,
         (unsigned)status.extra2);
     dos->chans[15].len = (uint64_t)len;
+    LOG_IF(dos1, "set status %u", (unsigned)status.code);
 }
 
 static void dos_cmd_mount(dos_t *dos)
@@ -775,6 +797,7 @@ static void dos_cmd_mount(dos_t *dos)
         status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
     }
 #endif
+    LOG_IF(dos1, "mount \"%s\"", dos->chan->name + 4);
     dos_set_status(dos, status);
 }
 
@@ -784,6 +807,7 @@ static void dos_cmd_unmount(dos_t *dos)
         dos_set_status(dos, DOS_OK);
         return;
     }
+    LOG_IF(dos1, "unmount");
     dos->fs->unmount(dos->fs);
     dos_set_status(dos, DOS_OK);
 }
@@ -848,12 +872,30 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
         memcpy(s_pathbuf + prefix_len, file, path_len);
         s_pathbuf[prefix_len + path_len] = 0;
     }
+
+    if (has_path && *rem != NULL) {
+        if (*rem != NULL) {
+            LOG_IF(dos1, "parsed path \"%s\", \"%s\" -> \"%s\" (\"%s\"/\"%s\"), %s",
+                dos->cwd, path_in, s_pathbuf, prefix, file, *rem);
+        } else {
+            LOG_IF(dos1, "parsed path \"%s\", \"%s\" -> \"%s\" (\"%s\"/\"%s\")",
+                dos->cwd, path_in, s_pathbuf, prefix, file);
+        }
+    } else {
+        if (*rem != NULL) {
+            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\", \"%s\"", path_in, s_pathbuf, *rem);
+        } else {
+            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\"", path_in, s_pathbuf);
+        }
+    }
 }
 
 static void dos_complete_path(dos_t *dos)
 {
     size_t pathbuf_len = strlen(s_pathbuf);
     assert(pathbuf_len + dos->cwd_len + 1 < 255);
+    LOG_IF(dos1, "completed path \"%s\" -> \"%s%s\"", s_pathbuf, dos->cwd, s_pathbuf);
+
     memmove(s_pathbuf + dos->cwd_len, s_pathbuf, pathbuf_len);
     memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
     s_pathbuf[dos->cwd_len + pathbuf_len] = 0;

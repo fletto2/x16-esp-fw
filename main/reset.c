@@ -14,9 +14,11 @@
 
 void do_reset();
 void reset_loop();
-void reset_cfg();
+void default_cfg();
+void reload_cfg();
 void reset_cfg_option(char *tag, char *key, char *val);
 void reset_cfg_wifi();
+void reset_cfg_log(char *val);
 
 static bool DRAM_ATTR s_reset_done = false;
 static bool DRAM_ATTR s_cdone = false;
@@ -118,6 +120,8 @@ void reset_loop()
 void do_reset()
 {
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
+
+    LOG_IF(reset, "resetting");
     s_cdone = false;
 #if CONFIG_X_DOS_ENABLE
     if (g_dos_task != NULL) {
@@ -127,15 +131,28 @@ void do_reset()
 #endif
 
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
+    LOG_IF(reset, "disabled FPGA SD card access");
+
     sd_mount();
-    reset_cfg();
+
+    default_cfg();
+    reload_cfg();
+
     sd_unmount();
+
     s_reset_done = true;
     gpio_set_level(CONFIG_X_GPIO_RESET, 1);
     xTimerStart(s_startup_timer, portMAX_DELAY);
 }
 
-void reset_cfg()
+void default_cfg()
+{
+    s_new_wifi_password = "";
+    s_new_wifi_ssid = "";
+    memset(&g_log_options, 0, sizeof(struct log_options));
+}
+
+void reload_cfg()
 {
     char  *buf, *tag = NULL, *key = NULL, *val = NULL;
     int    fd, res;
@@ -202,15 +219,19 @@ done:
 
 void reset_cfg_option(char *tag, char *key, char *val)
 {
-    if (strncmp(tag, "wifi", 4) == 0) {
-        if (strncmp(key, "ssid", 4) == 0) {
+    if (strcmp(tag, "wifi") == 0) {
+        if (strcmp(key, "ssid") == 0) {
             while (val[0] == ' ')
                 val++;
             s_new_wifi_ssid = val;
-        } else if (strncmp(key, "password", 4) == 0) {
+        } else if (strcmp(key, "password") == 0) {
             while (val[0] == ' ')
                 val++;
             s_new_wifi_password = val;
+        }
+    } else if (strcmp(tag, "debug") == 0) {
+        if (strcmp(tag, "log") == 0) {
+            reset_cfg_log(val);
         }
     }
 }
@@ -222,4 +243,40 @@ void reset_cfg_wifi()
     free(s_last_wifi_password);
     s_last_wifi_ssid = strdup(s_new_wifi_ssid);
     s_last_wifi_password = strdup(s_new_wifi_password);
+}
+
+void reset_cfg_log(char *val)
+{
+    char *next;
+    do {
+        next = strchr(val, ',');
+        if (next != NULL)
+            *next = '\0';
+
+        if (strcmp(next, "all")) {
+            // Does not enable WiFi logging, which will dump your SSID and password
+            // to the log
+            memset(&g_log_options, true, sizeof(struct log_options) - 1);
+        } else if (strcmp(next, "dos0")) {
+            g_log_options.dos0 = true;
+        } else if (strcmp(next, "dos1")) {
+            g_log_options.dos1 = true;
+        } else if (strcmp(next, "webdav")) {
+            g_log_options.webdav = true;
+        } else if (strcmp(next, "flash")) {
+            g_log_options.flash = true;
+        } else if (strcmp(next, "i2c")) {
+            g_log_options.i2c = true;
+        } else if (strcmp(next, "usb")) {
+            g_log_options.usb = true;
+        } else if (strcmp(next, "wifi")) {
+            g_log_options.wifi = true;
+        } else if (strcmp(next, "sd")) {
+            g_log_options.sd = true;
+        } else if (strcmp(next, "reset")) {
+            g_log_options.reset = true;
+        }
+
+        val = next + 1;
+    } while (val != NULL);
 }

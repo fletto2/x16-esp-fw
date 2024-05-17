@@ -10,6 +10,7 @@
 #include <freertos/event_groups.h>
 #include <string.h>
 
+#include "defs.h"
 #include "wifi.h"
 
 static bool s_wifi_started = false;
@@ -19,7 +20,7 @@ static void event_handler(void *arg, esp_event_base_t event_base,
     int32_t event_id, void *event_data)
 {
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
-        ESP_LOGE("wifi", "wifi starting");
+        LOG_IF(wifi, "wifi starting");
         esp_wifi_connect();
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
         if (!s_wifi_started) {
@@ -28,11 +29,12 @@ static void event_handler(void *arg, esp_event_base_t event_base,
             esp_wifi_connect();
             s_retry_num++;
         } else {
-            ESP_LOGE("wifi", "failed to connect");
+            LOG(wifi, "failed to connect");
         }
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-        ESP_LOGE("wifi", "wifi connected, got ip:" IPSTR, IP2STR(&event->ip_info.ip));
+        (void)event;
+        LOG_IF(wifi, "connected, got ip:" IPSTR, IP2STR(&event->ip_info.ip));
         s_retry_num = 0;
     }
 }
@@ -74,7 +76,7 @@ void wifi_init_sta(void)
 
     return;
 fail:
-    ESP_LOGE("wifi", "failed to initialize: %s", esp_err_to_name(res));
+    LOG(wifi, "failed to initialize: %s", esp_err_to_name(res));
 }
 
 void wifi_configure(char *ssid, char *password)
@@ -89,7 +91,7 @@ void wifi_configure(char *ssid, char *password)
 
     len = strlen(ssid);
     if (len > 31) {
-        ESP_LOGE("wifi", "SSID exceeds maximum length (31)");
+        LOG(wifi, "SSID exceeds maximum length (31)");
         return;
     }
     memcpy(wifi_config.sta.ssid, ssid, len);
@@ -97,7 +99,7 @@ void wifi_configure(char *ssid, char *password)
 
     len = strlen(password);
     if (len > 63) {
-        ESP_LOGE("wifi", "password exceeds maximum length (63)");
+        LOG(wifi, "password exceeds maximum length (63)");
         return;
     }
     memcpy(wifi_config.sta.password, password, len);
@@ -108,6 +110,7 @@ void wifi_configure(char *ssid, char *password)
         esp_wifi_stop();
     }
 
+    LOG_IF(wifi, "configuring with SSID: \"%s\", password: \"%s\"", ssid, password);
     res = esp_wifi_set_config(WIFI_IF_STA, &wifi_config);
     if (res != ESP_OK)
         goto fail;

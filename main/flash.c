@@ -72,12 +72,14 @@ static void flash_begin()
     if (res != ESP_OK)
         goto fail3;
 
+    LOG_IF(flash, "initialized");
+
 fail3:
     spi_bus_remove_flash_device(s_chip);
 fail2:
     spi_bus_free(SPI_HOST);
 fail1:
-    ESP_LOGE("flash", "failed to initialize: %s", esp_err_to_name(res));
+    LOG(flash, "failed to initialize: %s", esp_err_to_name(res));
 }
 
 static void flash_end()
@@ -95,10 +97,13 @@ static void flash_end()
         .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&gpio_cfg);
+
+    LOG_IF(flash, "uninitialized");
 }
 
 esp_err_t firmware_post(httpd_req_t *req)
 {
+    LOG_IF(flash, "POST fw.bin");
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
         g_flash_task,
@@ -110,6 +115,7 @@ esp_err_t firmware_post(httpd_req_t *req)
 
 esp_err_t firmware_get(httpd_req_t *req)
 {
+    LOG_IF(flash, "GET fw.bin");
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
         g_flash_task,

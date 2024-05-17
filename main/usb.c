@@ -141,30 +141,39 @@ static void hid_iface_cb(
     uint8_t               buf[8] __aligned(4);
     size_t                len;
     hid_host_dev_params_t dev_params;
-    ESP_ERROR_CHECK(hid_host_device_get_params(hid_device_handle, &dev_params));
+    hid_host_device_get_params(hid_device_handle, &dev_params);
 
     switch (event) {
     case HID_HOST_INTERFACE_EVENT_INPUT_REPORT:
         if (dev_params.sub_class == HID_SUBCLASS_BOOT_INTERFACE) {
             if (dev_params.proto == HID_PROTOCOL_KEYBOARD) {
-                ESP_ERROR_CHECK(hid_host_device_get_raw_input_report_data(
-                    hid_device_handle,
-                    buf,
-                    8,
-                    &len));
+                if (hid_host_device_get_raw_input_report_data(
+                        hid_device_handle,
+                        buf,
+                        8,
+                        &len)
+                    != ESP_OK)
+                    return;
                 hid_handle_kb_report(buf, len);
+                return;
             } else if (dev_params.proto == HID_PROTOCOL_MOUSE) {
-                ESP_ERROR_CHECK(hid_host_device_get_raw_input_report_data(
-                    hid_device_handle,
-                    buf,
-                    4,
-                    &len));
+                if (hid_host_device_get_raw_input_report_data(
+                        hid_device_handle,
+                        buf,
+                        4,
+                        &len)
+                    != ESP_OK)
+                    return;
                 hid_handle_mouse_report(buf, len);
+                return;
             }
         }
+        LOG_IF(usb, "unhandled input report, sub class %u, proto %u",
+            (unsigned)dev_params.sub_class, (unsigned)dev_params.proto);
         break;
     case HID_HOST_INTERFACE_EVENT_DISCONNECTED:
-        ESP_ERROR_CHECK(hid_host_device_close(hid_device_handle));
+        hid_host_device_close(hid_device_handle);
+        LOG_IF(usb, "device disconnected");
         s_kb_handle = NULL;
         xTimerStop(s_key_timer, portMAX_DELAY);
         for (int i = 0; i < 6; i++) {
@@ -207,13 +216,13 @@ static void hid_handle_cb(
 {
     switch (event) {
     case HID_HOST_DRIVER_EVENT_CONNECTED: {
-        ESP_LOGE("usb", "HID_HOST_DRIVER_EVENT_CONNECTED");
+        LOG_IF(usb, "device connected");
         hid_host_device_config_t dev_config = {
             .callback = hid_iface_cb,
         };
-        ESP_ERROR_CHECK(hid_host_device_open(hid_device_handle, &dev_config));
+        hid_host_device_open(hid_device_handle, &dev_config);
         hid_class_request_set_protocol(hid_device_handle, HID_REPORT_PROTOCOL_BOOT);
-        ESP_ERROR_CHECK(hid_host_device_start(hid_device_handle));
+        hid_host_device_start(hid_device_handle);
         s_kb_handle = hid_device_handle;
         break;
     }
@@ -233,7 +242,8 @@ void usb_task2(void *arg)
 
         if (s_kb_handle != NULL
             && xQueueReceive(g_kb_light_queue, &kb_lights, 0) == pdTRUE) {
-            ESP_ERROR_CHECK(hid_class_request_set_report(s_kb_handle, 2, 0, (uint8_t *)(KB_LIGHTS_MAP + kb_lights), 1));
+            LOG_IF(usb, "set lights %x", kb_lights);
+            hid_class_request_set_report(s_kb_handle, 2, 0, (uint8_t *)(KB_LIGHTS_MAP + kb_lights), 1);
         }
         vTaskDelay(10);
     }
@@ -241,11 +251,14 @@ void usb_task2(void *arg)
 
 void usb_task(void *arg)
 {
+    int res = ESP_FAIL;
     // FIXME: check for NULL ptrs
     g_key_queue = xQueueCreate(128, 1);
     g_kb_light_queue = xQueueCreate(2, 1);
     s_cb_queue = xQueueCreate(8, sizeof(struct hid_cb_event));
     s_key_timer = xTimerCreate("", 1, pdFALSE, NULL, key_timer_callback);
+    if (g_key_queue == 0 || g_kb_light_queue == 0 || s_cb_queue == 0 || s_key_timer == NULL)
+        goto fail1;
 
     xTaskCreatePinnedToCore(usb_task2, "USB2", 16384, NULL, 2, NULL, 0);
 
@@ -254,7 +267,9 @@ void usb_task(void *arg)
         .intr_flags = ESP_INTR_FLAG_LEVEL1,
         .enum_filter_cb = NULL
     };
-    ESP_ERROR_CHECK(usb_host_install(&usb_host_config));
+    res = usb_host_install(&usb_host_config);
+    if (res != ESP_OK)
+        goto fail1;
 
     hid_host_driver_config_t hid_host_config = {
         .create_background_task = true,
@@ -263,10 +278,18 @@ void usb_task(void *arg)
         .core_id = 0,
         .callback = hid_driver_cb
     };
-    ESP_ERROR_CHECK(hid_host_install(&hid_host_config));
+    res = hid_host_install(&hid_host_config);
+    if (res != ESP_OK)
+        goto fail2;
 
     while (true) {
         uint32_t event;
         usb_host_lib_handle_events(portMAX_DELAY, &event);
     }
+
+fail2:
+    usb_host_uninstall();
+fail1:
+    LOG(usb, "failed to initialize: %s", esp_err_to_name(res));
+    vTaskDelete(NULL);
 }

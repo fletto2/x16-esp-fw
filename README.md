@@ -10,6 +10,13 @@ ssid = something
 password = the password
 ```
 
+You can also specify debug options, which may impact performance
+```
+[debug]
+log = all,dos0,dos1,webdav,flash,i2c,usb,wifi,sd,reset
+      no spaces between options  ^^^^^^^^^^^^^^^^^^^^^
+```
+
 #### Update X16 ROM
 [WIP ROM with DOS & HID support](https://codeberg.org/smrobtzz/x16-rom/releases/download/1/rom.bin)
 

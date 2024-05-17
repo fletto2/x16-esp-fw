@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "defs.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <string.h>
@@ -92,20 +93,27 @@ void webdav_init()
            .uri = "*",
            .user_ctx = NULL
     };
+    int res;
 
-    ESP_ERROR_CHECK(httpd_start(&server, &config));
+    res = httpd_start(&server, &config);
+    if (res != ESP_OK)
+        goto fail;
 
     for (int i = 0; i < sizeof(HANDLERS) / sizeof(struct http_hdlr); i++) {
         hdlr.method = HANDLERS[i].method;
         hdlr.handler = HANDLERS[i].handler;
         hdlr.user_ctx = (void *)HANDLERS[i].method;
-        ESP_ERROR_CHECK(httpd_register_uri_handler(server, &hdlr));
+        httpd_register_uri_handler(server, &hdlr);
     }
+
+    return;
+fail:
+    LOG(webdav, "failed to start server: %s", esp_err_to_name(res));
 }
 
 esp_err_t webdav_unimp(httpd_req_t *req)
 {
-    ESP_LOGE("webdav", "unimp %u", (unsigned)req->user_ctx);
+    LOG(webdav, "unimplemented method %u", (unsigned)req->user_ctx);
     return httpd_resp_send_500(req);
 }
 
@@ -118,6 +126,8 @@ esp_err_t webdav_get(httpd_req_t *req)
     char       *path = webdav_path((char *)req->uri);
     uint8_t    *buf;
 
+    LOG_IF(webdav, "GET \"%s\"", req->uri);
+
     if (stat(webdav_path((char *)req->uri), &st) < 0)
         return httpd_resp_send_404(req);
     if (S_ISDIR(st.st_mode))
@@ -128,17 +138,12 @@ esp_err_t webdav_get(httpd_req_t *req)
         return httpd_resp_send_500(req);
 
     if (httpd_req_get_hdr_value_str(req, "Range", str, 255) == ESP_OK) {
-        ESP_LOGE("webdav", "Range: %s", str);
         if (webdav_range(str, &start, &end))
             return httpd_resp_send_500(req);
-        ESP_LOGE("webdav", "range %u to %u", start, end);
+        LOG_IF(webdav, "range: \"%s\", %u-%u", str, start, end);
 
         httpd_resp_set_status(req, "206 Partial Content");
-        res = snprintf(str, 255, "bytes %u-%u/%ld", start, end, st.st_size);
-
-        if (res < 0)
-            return httpd_resp_send_500(req);
-
+        snprintf(str, 255, "bytes %u-%u/%ld", start, end, st.st_size);
         httpd_resp_set_hdr(req, "Content-Range", str);
     } else {
         start = 0;
@@ -146,9 +151,7 @@ esp_err_t webdav_get(httpd_req_t *req)
     }
 
     left = end - start + 1;
-    res = snprintf(str, 255, "%u", left);
-    if (res < 0)
-        return httpd_resp_send_500(req);
+    snprintf(str, 255, "%u", left);
     httpd_resp_set_hdr(req, "Content-Length", str);
 
     lseek(fd, start, SEEK_SET);
@@ -169,6 +172,7 @@ esp_err_t webdav_get(httpd_req_t *req)
 
 esp_err_t webdav_options(httpd_req_t *req)
 {
+    LOG_IF(webdav, "OPTIONS");
     httpd_resp_set_hdr(req, "Allow",
         "DELETE,GET,HEAD,POST,PUT,CONNECT,"
         "OPTIONS,COPY,LOCK,MKCOL,MOVE,PROPFIND,"
@@ -185,7 +189,7 @@ esp_err_t webdav_propfind(httpd_req_t *req)
     struct stat st;
     bool        is_dir, recurse = true;
 
-    ESP_LOGE("webdav", "propfind %s", webdav_path((char *)req->uri));
+    LOG_IF(webdav, "PROPFIND \"%s\"", req->uri);
 
     if (stat(webdav_path((char *)req->uri), &st) < 0)
         return httpd_resp_send_404(req);
@@ -292,6 +296,7 @@ void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
 
 esp_err_t webdav_delete(httpd_req_t *req)
 {
+    LOG_IF(webdav, "DELETE \"%s\"", req->uri);
     if (remove(webdav_path((char *)req->uri)) == -1) {
         if (errno == ENOENT)
             httpd_resp_send_404(req);
@@ -308,6 +313,8 @@ esp_err_t webdav_patch(httpd_req_t *req)
     uint8_t *buf = NULL;
     char    *path = webdav_path((char *)req->uri);
     int      fd, res;
+
+    LOG_IF(webdav, "PATCH \"%s\"", req->uri);
 
     if (access(path, F_OK) != 0)
         httpd_resp_set_status(req, "201 Created");
@@ -354,7 +361,7 @@ esp_err_t webdav_put(httpd_req_t *req)
     size_t   left = req->content_len;
     char    *path = webdav_path((char *)req->uri);
     int      fd, res;
-    ESP_LOGE("webdav", "PUT %s", path);
+    LOG_IF(webdav, "PUT \"%s\"", path);
 
     if (access(path, F_OK) != 0)
         httpd_resp_set_status(req, "201 Created");
@@ -394,6 +401,8 @@ done:
 esp_err_t webdav_mkcol(httpd_req_t *req)
 {
     char *path = webdav_path((char *)req->uri);
+
+    LOG_IF(webdav, "MKCOL \"%s\"", req->uri);
 
     if (mkdir(path, S_IRWXU) == -1) {
         switch (errno) {

@@ -20,6 +20,9 @@ menu "Firmware Options"
             int "Enable"
     endmenu
 
+    config X_LOG_ENABLE
+        bool "Logging"
+
     config X_WEBDAV_ENABLE
         bool "WebDAV access"
         depends on X_SD_ENABLE
