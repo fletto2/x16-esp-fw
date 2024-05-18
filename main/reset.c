@@ -181,7 +181,7 @@ void reload_cfg()
                     buf[pos] = '\0';
                 pos++;
             }
-        } else {
+        } else if (c != '\n') {
             if (key == NULL)
                 key = &buf[pos++];
             else
@@ -219,18 +219,18 @@ done:
 
 void reset_cfg_option(char *tag, char *key, char *val)
 {
-    if (strcmp(tag, "wifi") == 0) {
-        if (strcmp(key, "ssid") == 0) {
+    if (strncmp(tag, "wifi", 4) == 0) {
+        if (strncmp(key, "ssid", 4) == 0) {
             while (val[0] == ' ')
                 val++;
             s_new_wifi_ssid = val;
-        } else if (strcmp(key, "password") == 0) {
+        } else if (strncmp(key, "password", 8) == 0) {
             while (val[0] == ' ')
                 val++;
             s_new_wifi_password = val;
         }
     } else if (strcmp(tag, "debug") == 0) {
-        if (strcmp(tag, "log") == 0) {
+        if (strncmp(key, "log", 3) == 0) {
             reset_cfg_log(val);
         }
     }
@@ -248,35 +248,37 @@ void reset_cfg_wifi()
 void reset_cfg_log(char *val)
 {
     char *next;
+    while (val[0] == ' ')
+        val++;
     do {
         next = strchr(val, ',');
         if (next != NULL)
             *next = '\0';
 
-        if (strcmp(next, "all")) {
+        if (strcmp(val, "all") == 0) {
             // Does not enable WiFi logging, which will dump your SSID and password
             // to the log
             memset(&g_log_options, true, sizeof(struct log_options) - 1);
-        } else if (strcmp(next, "dos0")) {
+        } else if (strcmp(val, "dos0") == 0) {
             g_log_options.dos0 = true;
-        } else if (strcmp(next, "dos1")) {
+        } else if (strcmp(val, "dos1") == 0) {
             g_log_options.dos1 = true;
-        } else if (strcmp(next, "webdav")) {
+        } else if (strcmp(val, "webdav") == 0) {
             g_log_options.webdav = true;
-        } else if (strcmp(next, "flash")) {
+        } else if (strcmp(val, "flash") == 0) {
             g_log_options.flash = true;
-        } else if (strcmp(next, "i2c")) {
+        } else if (strcmp(val, "i2c") == 0) {
             g_log_options.i2c = true;
-        } else if (strcmp(next, "usb")) {
+        } else if (strcmp(val, "usb") == 0) {
             g_log_options.usb = true;
-        } else if (strcmp(next, "wifi")) {
+        } else if (strcmp(val, "wifi") == 0) {
             g_log_options.wifi = true;
-        } else if (strcmp(next, "sd")) {
+        } else if (strcmp(val, "sd") == 0) {
             g_log_options.sd = true;
-        } else if (strcmp(next, "reset")) {
+        } else if (strcmp(val, "reset") == 0) {
             g_log_options.reset = true;
         }
 
         val = next + 1;
-    } while (val != NULL);
+    } while (next != NULL);
 }
