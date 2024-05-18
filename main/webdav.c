@@ -135,11 +135,11 @@ esp_err_t webdav_get(httpd_req_t *req)
 
     fd = open(path, O_RDONLY);
     if (fd < 0)
-        return httpd_resp_send_500(req);
+        goto fail;
 
     if (httpd_req_get_hdr_value_str(req, "Range", str, 255) == ESP_OK) {
         if (webdav_range(str, &start, &end))
-            return httpd_resp_send_500(req);
+            goto fail;
         LOG_IF(webdav, "range: \"%s\", %u-%u", str, start, end);
 
         httpd_resp_set_status(req, "206 Partial Content");
@@ -156,6 +156,11 @@ esp_err_t webdav_get(httpd_req_t *req)
 
     lseek(fd, start, SEEK_SET);
     buf = malloc(MIN(left, 32768));
+    if (buf == 0) {
+        LOG(webdav, "failed allocating buffer for GET");
+        goto fail;
+    }
+
     while (left != 0) {
         res = read(fd, buf, MIN(left, 32768));
         left -= res;
@@ -168,6 +173,10 @@ esp_err_t webdav_get(httpd_req_t *req)
     close(fd);
     httpd_resp_send_chunk(req, NULL, 0);
     return ESP_OK;
+
+fail:
+    close(fd);
+    return httpd_resp_send_500(req);
 }
 
 esp_err_t webdav_options(httpd_req_t *req)
@@ -177,7 +186,7 @@ esp_err_t webdav_options(httpd_req_t *req)
         "DELETE,GET,HEAD,POST,PUT,CONNECT,"
         "OPTIONS,COPY,LOCK,MKCOL,MOVE,PROPFIND,"
         "PROPPATCH,UNLOCK");
-    httpd_resp_set_hdr(req, "Dav", "1,sabredav-partialupdate");
+    httpd_resp_set_hdr(req, "Dav", "1,2,sabredav-partialupdate");
     httpd_resp_send(req, NULL, 0);
 
     return ESP_OK;
