@@ -14,27 +14,35 @@
 
 #define SPI_HOST SPI3_HOST
 
-esp_err_t firmware_post(httpd_req_t *req);
-esp_err_t firmware_get(httpd_req_t *req);
+esp_err_t vera_post(httpd_req_t *req);
+esp_err_t vera_get(httpd_req_t *req);
+esp_err_t esp32_post(httpd_req_t *req);
 
-const httpd_uri_t FW_POST = {
-    .uri = "/firmware",
+const httpd_uri_t VERA_POST = {
+    .uri = "/vera.bin",
     .method = HTTP_POST,
-    .handler = firmware_post,
+    .handler = vera_post,
     .user_ctx = NULL,
 };
 
-const httpd_uri_t FW_GET = {
-    .uri = "/firmware",
+const httpd_uri_t VERA_GET = {
+    .uri = "/vera.bin",
     .method = HTTP_GET,
-    .handler = firmware_get,
+    .handler = vera_get,
     .user_ctx = NULL,
+};
+
+const httpd_uri_t ESP32_POST = {
+    .uri = "/esp32.bin",
+    .method = HTTP_POST,
+    .handler = esp32_post,
+    .user_ctx = NULL
 };
 
 static esp_flash_t *s_chip;
 static httpd_req_t *s_req;
 
-static void flash_begin()
+static void flash_vera_begin()
 {
     int                           res;
     spi_bus_config_t              bus_config;
@@ -82,7 +90,7 @@ fail1:
     LOG(flash, "failed to initialize: %s", esp_err_to_name(res));
 }
 
-static void flash_end()
+static void flash_vera_end()
 {
     spi_bus_remove_flash_device(s_chip);
     spi_bus_free(SPI_HOST);
@@ -101,9 +109,9 @@ static void flash_end()
     LOG_IF(flash, "uninitialized");
 }
 
-esp_err_t firmware_post(httpd_req_t *req)
+esp_err_t vera_post(httpd_req_t *req)
 {
-    LOG_IF(flash, "POST fw.bin");
+    LOG_IF(flash, "POST vera.bin");
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
         g_flash_task,
@@ -113,9 +121,9 @@ esp_err_t firmware_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-esp_err_t firmware_get(httpd_req_t *req)
+esp_err_t vera_get(httpd_req_t *req)
 {
-    LOG_IF(flash, "GET fw.bin");
+    LOG_IF(flash, "GET vera.bin");
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
         g_flash_task,
@@ -140,8 +148,8 @@ void flash_task(void *arg)
     config.ctrl_port = 8081;
 
     ESP_ERROR_CHECK(httpd_start(&server, &config));
-    httpd_register_uri_handler(server, &FW_POST);
-    httpd_register_uri_handler(server, &FW_GET);
+    httpd_register_uri_handler(server, &VERA_POST);
+    httpd_register_uri_handler(server, &VERA_GET);
 
     while (1) {
         msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
@@ -160,7 +168,7 @@ void flash_task(void *arg)
         case FLASH_MSG_START_READ: {
             httpd_resp_set_type(s_req, "application/octet-stream");
 
-            flash_begin();
+            flash_vera_begin();
             fw_bin = calloc(32768, 1);
             addr = 0;
             left = 104156;
@@ -170,14 +178,14 @@ void flash_task(void *arg)
                 left -= cnt;
                 addr += cnt;
             }
-            flash_end();
+            flash_vera_end();
 
             httpd_resp_send(s_req, fw_bin, 104156);
             free(fw_bin);
             break;
         }
         case FLASH_MSG_START_WRITE: {
-            flash_begin();
+            flash_vera_begin();
             fw_bin = malloc(768);
             addr = 0;
             left = 104156;
@@ -192,7 +200,7 @@ void flash_task(void *arg)
                     break;
                 left -= res;
             }
-            flash_end();
+            flash_vera_end();
 
             httpd_resp_sendstr(s_req, "VERA flash complete");
             free(fw_bin);
