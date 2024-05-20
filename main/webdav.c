@@ -16,6 +16,8 @@ struct http_hdlr {
     esp_err_t (*handler)(httpd_req_t *r);
 };
 
+void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse);
+
 esp_err_t webdav_unimp(httpd_req_t *req);
 esp_err_t webdav_get(httpd_req_t *req);
 esp_err_t webdav_options(httpd_req_t *req);
@@ -24,30 +26,32 @@ esp_err_t webdav_delete(httpd_req_t *req);
 esp_err_t webdav_patch(httpd_req_t *req);
 esp_err_t webdav_put(httpd_req_t *req);
 esp_err_t webdav_mkcol(httpd_req_t *req);
-void      webdav_prop_resp(httpd_req_t *req, char *path, bool recurse);
+esp_err_t webdav_lock(httpd_req_t *req);
+esp_err_t webdav_unlock(httpd_req_t *req);
 
 const struct http_hdlr HANDLERS[] = {
-    { HTTP_DELETE, webdav_delete },
     { HTTP_GET, webdav_get },
+    { HTTP_OPTIONS, webdav_options },
+    { HTTP_PROPFIND, webdav_propfind },
+    { HTTP_DELETE, webdav_delete },
+    { HTTP_PATCH, webdav_patch },
+    { HTTP_PUT, webdav_put },
+    { HTTP_MKCOL, webdav_mkcol },
+    { HTTP_LOCK, webdav_lock },
+    { HTTP_UNLOCK, webdav_unlock },
+
     { HTTP_HEAD, webdav_unimp },
     { HTTP_POST, webdav_unimp },
-    { HTTP_PUT, webdav_put },
     { HTTP_CONNECT, webdav_unimp },
-    { HTTP_OPTIONS, webdav_options },
     { HTTP_COPY, webdav_unimp },
-    { HTTP_LOCK, webdav_unimp },
-    { HTTP_MKCOL, webdav_mkcol },
     { HTTP_MOVE, webdav_unimp },
-    { HTTP_PROPFIND, webdav_propfind },
     { HTTP_PROPPATCH, webdav_unimp },
-    { HTTP_UNLOCK, webdav_unimp },
-    { HTTP_PATCH, webdav_patch }
 };
 
 const char *MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 const char *DAYS[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 
-const char *ALLOW_FILE = "PROPFIND,OPTIONS,DELETE,COPY,MOVE,HEAD,POST,PUT";
+const char *ALLOW_FILE = "PROPFIND,OPTIONS,DELETE,COPY,MOVE,HEAD,POST,PUT,LOCK,UNLOCK";
 const char *ALLOW_DIR = "PROPFIND,OPTIONS,DELETE,COPY,MOVE";
 
 static char s_pathbuf[PATH_MAX + 1] = "/sd";
@@ -428,6 +432,33 @@ esp_err_t webdav_mkcol(httpd_req_t *req)
     } else {
         httpd_resp_set_status(req, "201 Created");
     }
+
+    return httpd_resp_send(req, NULL, 0);
+}
+
+// macOS requires LOCK support for writing. Locking a file is impossible, so just pretend to
+esp_err_t webdav_lock(httpd_req_t *req)
+{
+    LOG_IF(webdav, "LOCK \"%s\"", req->uri);
+
+    httpd_resp_set_type(req, "application/xml;charset=utf-8");
+
+    httpd_resp_set_hdr(req, "Allow", ALLOW_FILE);
+    httpd_resp_set_hdr(req, "Lock-Token", "<some:token_idk>");
+
+    httpd_resp_sendstr_chunk(req, "<?xml version=\"1.0\" encoding=\"utf-8\"?><D:prop xmlns:D=\"DAV:\"><D:lockdiscovery><D:activelock><D:locktype><write/></D:locktype><D:lockscope><exclusive/></D:lockscope><D:lockroot><D:href>");
+    httpd_resp_sendstr_chunk(req, req->uri);
+    httpd_resp_sendstr_chunk(req, "</D:href></D:lockroot><D:depth>Infinity</D:depth><D:timeout>Second-3600</D:timeout><d:locktoken><d:href>some:token_idk</d:href></d:locktoken></D:activelock></D:lockdiscovery></D:prop>");
+
+    return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+esp_err_t webdav_unlock(httpd_req_t *req)
+{
+    LOG_IF(webdav, "UNLOCK \"%s\"", req->uri);
+
+    httpd_resp_set_hdr(req, "Allow", ALLOW_FILE);
+    httpd_resp_set_hdr(req, "Lock-Token", "<some:token_idk>");
 
     return httpd_resp_send(req, NULL, 0);
 }
