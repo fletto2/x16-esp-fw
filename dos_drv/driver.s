@@ -2,10 +2,15 @@
 ; SPDX-License-Identifier: GPL-3.0-only
 
 *       = $C000
+	.dsection hdr
         .dsection code
 *       = $FFD2
         .dsection jmptab
 
+	.section hdr
+	.text "DOSXT"
+	.text "CALYPSO  "
+	.endsection
 
         DOS_BANK = 2
         VERA_SPI_DATA = $9F3E
@@ -46,8 +51,11 @@
 
         .section code
 spi_init:
-        brk
-	rts
+	ldx #$11
+	ldy #$7F
+	lda #$00
+	jsr i2c_write_byte
+	jmp ext_ret
 
 spi_secnd:
 	lda #4
@@ -552,6 +560,6 @@ ext_jmptab:
 ext_ret:
 	lda #DOS_BANK
 	sta rom_bank
-	.fill 6
+	.fill 6, 0
 
         .endsection
