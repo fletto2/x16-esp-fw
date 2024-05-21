@@ -30,3 +30,5 @@ This feature is a WIP, and has bugs and missing features.
 
 To use Calypso as a DOS device, open the X16 control panel, navigate to DEVICES, and change one of them to CALYPSO.
 This will automatically do the first I2CPOKE above on power on. 
+
+If your X16 doesn't power on or gets stuck at the banner after enabling this feature, remove the battery and power cycle it.
