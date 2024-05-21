@@ -23,6 +23,7 @@ log = all,dos0,dos1,webdav,flash,i2c,usb,wifi,sd,reset
 USB mice and keyboards can be connected to Calypso and will work the same as PS/2 peripherals. USB hubs are not supported.
 
 `I2CPOKE $11, $7F, 0` - Hand over control of the SD card & SPI bus to Calypso, enabling WebDAV @ http://calypso.local
+
 `I2CPOKE $11, $7F, 1` - Return control of SD card to X16
 
 #### Calypso as DOS device
