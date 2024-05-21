@@ -18,15 +18,15 @@ log = all,dos0,dos1,webdav,flash,i2c,usb,wifi,sd,reset
 ```
 
 #### Update X16 ROM
-[WIP ROM with DOS & HID support](https://codeberg.org/smrobtzz/x16-rom/releases/download/3/rom.bin)
+[WIP ROM with DOS & HID support (2024-05-21 v2)](https://codeberg.org/smrobtzz/x16-rom/releases/download/3/rom.bin)
 
 USB mice and keyboards can be connected to Calypso and will work the same as PS/2 peripherals. USB hubs are not supported.
 
 `I2CPOKE $11, $7F, 0` - Hand over control of the SD card & SPI bus to Calypso, enabling WebDAV @ http://calypso.local
 
-`I2CPOKE $11, $7F, 1` - Return control of SD card to X16
+`I2CPOKE $11, $7F, 1` - Return control of the SD card & SPI bus to X16
 
-#### Calypso as DOS device
+#### Calypso as a DOS device
 This feature is a WIP, and has bugs and missing features. 
 
 To use Calypso as a DOS device, open the X16 control panel, navigate to DEVICES, and change one of them to CALYPSO.
