@@ -104,3 +104,15 @@ extern struct log_options {
     // in reset_cfg_log works as intended
     bool wifi;
 } g_log_options;
+
+#if CONFIG_X_SCREEN_ENABLE
+#define SCR_WIFI_SSID 0
+#define SCR_IP        1
+
+struct screen_data {
+    uint8_t type;
+    void   *data;
+};
+
+extern QueueHandle_t g_scr_dat_queue;
+#endif

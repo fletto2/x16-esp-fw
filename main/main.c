@@ -2,8 +2,8 @@
 #include <driver/gpio.h>
 #include <esp_log.h>
 #include <esp_wifi.h>
-#include <nvs_flash.h>
 #include <mdns.h>
+#include <nvs_flash.h>
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
@@ -22,6 +22,9 @@
 
 extern void webdav_init();
 extern void snake_task(void *);
+extern void screen_task(void *);
+
+QueueHandle_t g_scr_dat_queue;
 
 // X16 -> ESP32
 // 0 - cmd
@@ -107,6 +110,10 @@ void app_main(void)
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_hostname_set(CONFIG_X_NET_NAME));
 
+#if CONFIG_X_SCREEN_ENABLE
+    g_scr_dat_queue = xQueueCreate(8, sizeof(struct screen_data));
+#endif
+
 #if CONFIG_X_WEBDAV_ENABLE
     webdav_init();
 #endif
@@ -125,6 +132,10 @@ void app_main(void)
 
 #if CONFIG_X_USB_HOST_ENABLE
     xTaskCreatePinnedToCore(usb_task, "USB", 16384, NULL, 2, NULL, 1);
+#endif
+
+#if CONFIG_X_SCREEN_ENABLE
+    xTaskCreate(screen_task, "Screen", 16384, NULL, 5, NULL);
 #endif
 
     // xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);

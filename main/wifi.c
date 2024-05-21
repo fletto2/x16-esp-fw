@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-
 #include <stddef.h>
 
 #include <esp_event.h>
@@ -32,10 +31,22 @@ static void event_handler(void *arg, esp_event_base_t event_base,
             LOG(wifi, "failed to connect");
         }
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        char              *buf;
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
-        (void)event;
         LOG_IF(wifi, "connected, got ip:" IPSTR, IP2STR(&event->ip_info.ip));
         s_retry_num = 0;
+
+#if CONFIG_X_SCREEN_ENABLE
+        buf = malloc(16);
+        if (buf != NULL) {
+            struct screen_data d = {
+                .type = SCR_IP,
+                .data = buf
+            };
+            snprintf(buf, 16, IPSTR, IP2STR(&event->ip_info.ip));
+            xQueueSend(g_scr_dat_queue, &d, 0);
+        }
+#endif
     }
 }
 
@@ -121,6 +132,14 @@ void wifi_configure(char *ssid, char *password)
         goto fail;
 
     s_wifi_started = true;
+
+#if CONFIG_X_SCREEN_ENABLE
+    struct screen_data d = {
+        .type = SCR_WIFI_SSID,
+        .data = strdup(ssid)
+    };
+    xQueueSend(g_scr_dat_queue, &d, 0);
+#endif
     return;
 
 fail:

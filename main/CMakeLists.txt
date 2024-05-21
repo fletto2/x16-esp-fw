@@ -34,6 +34,10 @@ if (CONFIG_X_WEBDAV_ENABLE)
     list(APPEND srcs webdav.c)
 endif()
 
+if (CONFIG_X_SCREEN_ENABLE)
+    list(APPEND srcs screen.c)
+endif()
+
 idf_component_register(
     SRCS "${srcs}"
     INCLUDE_DIRS include

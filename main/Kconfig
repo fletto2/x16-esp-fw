@@ -89,4 +89,14 @@ menu "Firmware Options"
     config X_SMB_ENABLE
         depends on X_DOS_ENABLE
         bool "SMB client"
+
+    config X_SCREEN_ENABLE
+        bool "I2C OLED"
+    menu "I2C OLED GPIO"
+        visible if X_SCREEN_ENABLE
+        config X_GPIO_SCR_SDA
+            int "SDA"
+        config X_GPIO_SCR_SCL
+            int "SCL"
+    endmenu
 endmenu
