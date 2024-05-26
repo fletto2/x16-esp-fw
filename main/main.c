@@ -26,31 +26,6 @@ extern void screen_task(void *);
 
 QueueHandle_t g_scr_dat_queue;
 
-// X16 -> ESP32
-// 0 - cmd
-//   0 - talk
-//   1 - tksa
-//   2 - untlk
-//   3 - listn
-//   4 - secnd
-//   5 - unlsn
-//   6 - ciout
-//   7 - acptr
-//   8 - mciout
-//   9 - macptr
-// 1..n - data
-
-// ESP32 -> X16
-// 0..n - data
-// n - status byte
-
-static void dos_task(void *arg)
-{
-    dos_t *dos;
-    dos = dos_init();
-    dos_exec(dos);
-}
-
 static void pinit()
 {
     gpio_config_t g = {
@@ -119,7 +94,7 @@ void app_main(void)
 #endif
 
 #if CONFIG_X_DOS_ENABLE
-    xTaskCreatePinnedToCore(dos_task, "DOS task", 16384, NULL, 1, &g_dos_task, 0);
+    xTaskCreatePinnedToCore(device_task, "Device task", 16384, NULL, 1, &g_dos_task, 0);
 #endif
 
 #if CONFIG_X_I2C_ENABLE

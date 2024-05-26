@@ -90,6 +90,9 @@ menu "Firmware Options"
         depends on X_DOS_ENABLE
         bool "SMB client"
 
+    config X_NET_ENABLE
+        bool "Network API"
+
     config X_SCREEN_ENABLE
         bool "I2C OLED"
     menu "I2C OLED GPIO"

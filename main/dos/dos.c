@@ -11,52 +11,30 @@
 #include <ff.h>
 
 #include "defs.h"
+#include "device.h"
 #include "dos.h"
 #include "sd.h"
 #include "spi.h"
 
-#define LISTING_REG  0
-#define LISTING_TIME 1
-#define LISTING_LONG 2
-#define LISTING_CWD  3
+static void  dos_chan_open(dos_t *);
+static void  dos_chan_read(dos_t *);
+static void  dos_chan_free(dos_t *);
+static void  dos_listing_open(dos_t *, file_t **);
+dos_status_t dos_listing_close(file_t *);
+dos_status_t dos_listing_read(file_t *, channel_t *);
+dirent_t    *dos_cwd_dir_next(dir_t *);
+void         dos_cwd_dir_close(dir_t *);
+static void  dos_handle_command(dos_t *);
+static void  dos_parse_path(dos_t *dos, char *path_in, char **rem);
+static void  dos_complete_path(dos_t *dos);
+static void  dos_set_status(dos_t *, dos_status_t);
+static void  dos_cmd_mount(dos_t *);
+static void  dos_cmd_unmount(dos_t *);
+static void  dos_stop(dos_t *);
 
-#define FILTER_ANY 0
-#define FILTER_PRG 1
-#define FILTER_DIR 2
-
-typedef struct {
-    file_t  file;
-    dir_t  *dir;
-    uint8_t kind;
-    uint8_t filter;
-    bool    done;
-} listing_file_t;
-
-// imaginary directory containing one directory
-// named whatever the current path is
-typedef struct {
-    dir_t    dir;
-    dirent_t dirent;
-    bool     done;
-} cwd_dir_t;
-
-static uint32_t dos_loop(dos_t *);
-static void     dos_chan_open(dos_t *);
-static void     dos_chan_read(dos_t *);
-static void     dos_chan_free(dos_t *);
-static void     dos_listing_open(dos_t *, file_t **);
-dos_status_t    dos_listing_close(file_t *);
-dos_status_t    dos_listing_read(file_t *, channel_t *);
-dirent_t       *dos_cwd_dir_next(dir_t *);
-void            dos_cwd_dir_close(dir_t *);
-static uint32_t dos_spi_transfer(dos_t *, spi_slave_chan_t);
-static void     dos_handle_command(dos_t *);
-static void     dos_parse_path(dos_t *dos, char *path_in, char **rem);
-static void     dos_complete_path(dos_t *dos);
-static void     dos_set_status(dos_t *, dos_status_t);
-static void     dos_cmd_mount(dos_t *);
-static void     dos_cmd_unmount(dos_t *);
-static void     dos_stop(dos_t *);
+void dos_iface_start(struct device_iface *i);
+void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
+void dos_iface_stop(struct device_iface *i);
 
 // clang-format off
 static const char *STATUS[] = {
@@ -86,36 +64,11 @@ static const char *DOS_CMD_NAMES[] = {
 };
 #endif
 
-static gptimer_handle_t s_gptimer = NULL;
-static listing_file_t   s_listing = {
-      .file = {
-          .read = dos_listing_read,
-          .close = dos_listing_close,
-          .write = NULL,
-    }
-};
-static cwd_dir_t s_cwd_dir = {
-    .dir = {
-        .next = dos_cwd_dir_next,
-        .close = dos_cwd_dir_close },
-    .done = false
-};
-static char s_pathbuf[256];
-
-dos_t *dos_init()
+struct device_iface *dos_init()
 {
     dos_t           *dos;
     channel_t       *chans;
     gptimer_config_t timer_config;
-
-    timer_config = (gptimer_config_t) {
-        .clk_src = GPTIMER_CLK_SRC_DEFAULT,
-        .direction = GPTIMER_COUNT_UP,
-        .resolution_hz = 1 * 1000 * 1000
-    };
-    gptimer_new_timer(&timer_config, &s_gptimer);
-    gptimer_enable(s_gptimer);
-    gptimer_start(s_gptimer);
 
     chans = calloc(16, sizeof(channel_t));
     for (int i = 0; i < 16; i++) {
@@ -124,7 +77,15 @@ dos_t *dos_init()
     chans[15].data = malloc(81);
 
     dos = malloc(sizeof(dos_t));
+    // clang-format off
     *dos = (dos_t) {
+        .i = {
+            .start = dos_iface_start,
+            .cmd = dos_iface_cmd,
+            .stop = dos_iface_stop,
+            .cmd_start = DOS_CMD_START,
+            .cmd_end = DOS_CMD_END
+        },
         .talking = false,
         .listening = false,
         .opening = false,
@@ -138,262 +99,234 @@ dos_t *dos_init()
 
         .start_time = 0,
         .end_time = 0,
-    };
 
-    s_cwd_dir.dirent = (dirent_t) {
-        .name = dos->cwd,
-        .type = DOS_DIRENT_DIR,
-        .sz = 0,
+        .listing = {
+            .file = {
+                .read = dos_listing_read,
+                .close = dos_listing_close,
+                .write = NULL,
+            }
+        },
+        .cwd_dir = {
+            .dir = {
+                .next = dos_cwd_dir_next,
+                .close = dos_cwd_dir_close
+            },
+            .done = false,
+            .dirent = {
+                .name = dos->cwd,
+                .type = DOS_DIRENT_DIR,
+                .sz = 0,
+            }
+        }
     };
+    // clang-format on
 
-    return dos;
+    timer_config = (gptimer_config_t) {
+        .clk_src = GPTIMER_CLK_SRC_DEFAULT,
+        .direction = GPTIMER_COUNT_UP,
+        .resolution_hz = 1 * 1000 * 1000
+    };
+    gptimer_new_timer(&timer_config, &dos->timer);
+    gptimer_enable(dos->timer);
+    gptimer_start(dos->timer);
+
+    return (struct device_iface *)dos;
 }
 
-void dos_exec(dos_t *dos)
+void dos_iface_start(struct device_iface *i)
 {
-    uint32_t msg;
-    while (1) {
-        msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
-        switch (msg) {
-        case DOS_MSG_START:
-        case DOS_MSG_RESET:
-            break;
-#if CONFIG_X_VERA_FLASH_ENABLE
-        case DOS_MSG_STOP_FLASH:
-            xTaskNotifyIndexed(
-                g_flash_task,
-                FLASH_MAILBOX,
-                FLASH_MSG_ACK,
-                eSetValueWithOverwrite);
-            continue;
-#endif
-        case DOS_MSG_STOP_RESET:
-            xTaskNotifyIndexed(
-                g_reset_task,
-                RESET_MAILBOX,
-                RESET_MSG_ACK,
-                eSetValueWithOverwrite);
-            continue;
-        default:
-            continue;
-        }
+    dos_t *dos = (dos_t *)i;
+    gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
+    spi_start();
+    sd_mount();
+    sd_fs_mount(&dos->fs);
 
-        gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
-        spi_start();
-        sd_mount();
-        sd_fs_mount(&dos->fs);
+    strcpy(dos->cwd, "/");
+    dos->cwd_len = 1;
 
-        strcpy(dos->cwd, "/");
-        dos->cwd_len = 1;
-
-        LOG_IF(dos1, "started");
-        msg = dos_loop(dos);
-
-        dos_stop(dos);
-        sd_unmount();
-        spi_end();
-        LOG_IF(dos1, "stopped");
-
-        xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
-        switch (msg) {
-#if CONFIG_X_VERA_FLASH_ENABLE
-        case DOS_MSG_STOP_FLASH:
-            xTaskNotifyIndexed(
-                g_flash_task,
-                FLASH_MAILBOX,
-                FLASH_MSG_ACK,
-                eSetValueWithOverwrite);
-            break;
-#endif
-        case DOS_MSG_STOP_RESET:
-            xTaskNotifyIndexed(
-                g_reset_task,
-                RESET_MAILBOX,
-                RESET_MSG_ACK,
-                eSetValueWithOverwrite);
-            break;
-        }
-    }
+    LOG_IF(dos1, "started");
 }
 
-static uint32_t dos_loop(dos_t *dos)
+void dos_iface_stop(struct device_iface *i)
 {
+    dos_t *dos = (dos_t *)i;
+
+    dos_stop(dos);
+    sd_unmount();
+    spi_end();
+    LOG_IF(dos1, "stopped");
+}
+
+void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
+{
+    dos_t   *dos = (dos_t *)i;
     uint8_t  h, l;
     bool     log_time = false, error = false;
-    uint32_t msg;
     uint16_t len, cnt;
 
-    while (1) {
-        error = false;
-        if ((msg = dos_spi_transfer(dos, SPI_SLAVE_CHAN_RX)) != DOS_MSG_SPI)
-            return msg;
+    len = data[3];
+    if (len == 0)
+        len = 256;
 
-        len = s_spibuf[3];
-        if (len == 0)
-            len = 256;
+    LOG_IF(dos0, "%s $%02x",
+        (data[2] > 9) ? "UNKNOWN" : DOS_CMD_NAMES[data[2]],
+        data[3]);
 
-        LOG_IF(dos0, "%s $%02x",
-            (s_spibuf[2] > 9) ? "UNKNOWN" : DOS_CMD_NAMES[s_spibuf[2]],
-            s_spibuf[3]);
-
-        switch (s_spibuf[2]) {
-        case DOS_CMD_TALK:
-            break;
-        case DOS_CMD_TKSA:
-            h = s_spibuf[3] & 0xf0;
-            l = s_spibuf[3] & 0x0f;
-            dos->chan = dos->chans + l;
-            dos->nchan = l;
-            dos->talking = true;
-            dos->pos = 0;
-            break;
-        case DOS_CMD_LISTN:
-            dos->addr = s_spibuf[3];
-            break;
-        case DOS_CMD_SECND: {
-            h = s_spibuf[3] & 0xf0;
-            l = s_spibuf[3] & 0x0f;
-            dos->chan = dos->chans + l;
-            dos->nchan = l;
-            dos->pos = 0;
-            switch (h) {
-            case 0x60: // SECOND
-                dos->listening = true;
-                if (dos->nchan == DOS_CHANNEL_CMD) {
-                    dos->opening = true;
-                }
-                break;
-            case 0xE0: // CLOSE
-                if (dos->chan->file != NULL)
-                    dos->chan->file->close(dos->chan->file);
-                dos->chan->file = NULL;
-                dos_chan_free(dos);
-                break;
-            case 0xF0: // OPEN
-                dos_chan_free(dos);
+    switch (data[2]) {
+    case DOS_CMD_TALK:
+        break;
+    case DOS_CMD_TKSA:
+        h = data[3] & 0xf0;
+        l = data[3] & 0x0f;
+        dos->chan = dos->chans + l;
+        dos->nchan = l;
+        dos->talking = true;
+        dos->pos = 0;
+        break;
+    case DOS_CMD_LISTN:
+        dos->addr = data[3];
+        break;
+    case DOS_CMD_SECND: {
+        h = data[3] & 0xf0;
+        l = data[3] & 0x0f;
+        dos->chan = dos->chans + l;
+        dos->nchan = l;
+        dos->pos = 0;
+        switch (h) {
+        case 0x60: // SECOND
+            dos->listening = true;
+            if (dos->nchan == DOS_CHANNEL_CMD) {
                 dos->opening = true;
-                break;
             }
+            break;
+        case 0xE0: // CLOSE
+            if (dos->chan->file != NULL)
+                dos->chan->file->close(dos->chan->file);
+            dos->chan->file = NULL;
+            dos_chan_free(dos);
+            break;
+        case 0xF0: // OPEN
+            dos_chan_free(dos);
+            dos->opening = true;
             break;
         }
-        case DOS_CMD_UNLSN:
-            if (dos->opening) {
-                dos->opening = false;
-                dos->chan->name[dos->pos] = 0;
+        break;
+    }
+    case DOS_CMD_UNLSN:
+        if (dos->opening) {
+            dos->opening = false;
+            dos->chan->name[dos->pos] = 0;
 
-                gptimer_get_raw_count(s_gptimer, &dos->start_time);
-                dos_chan_open(dos);
-                dos->pos = 0;
-            }
-            dos->listening = false;
-            break;
-        case DOS_CMD_CIOUT:
-            if (dos->opening) {
-                if (dos->pos < 255)
-                    dos->chan->name[dos->pos++] = s_spibuf[3];
-            } else if (dos->listening && dos->chan->file != NULL) {
-                dos_set_status(dos, dos->chan->file->write(dos->chan->file, s_spibuf + 3, 1));
-            }
-            break;
-        case DOS_CMD_UNTLK:
-            if (dos->talking) {
-                dos->talking = false;
-                log_time = true;
-                gptimer_get_raw_count(s_gptimer, &dos->end_time);
-            }
-            break;
-        case DOS_CMD_ACPTR:
-            if (dos->chan->file == NULL && dos->nchan != 15) {
-                s_spibuf[1] = 0x42;
-                error = true;
-                break;
-            }
-            if (dos->chan->len == 0) {
-                dos_chan_read(dos);
-                dos->pos = 0;
-            }
-            if (!dos->talking) {
-                s_spibuf[1] = 0x42;
-                error = true;
-                break;
-            }
-            if (dos->pos < dos->chan->len) {
-                s_spibuf[0] = dos->chan->data[dos->pos];
-                dos->pos++;
-                if (dos->pos == dos->chan->len) {
-                    dos->chan->len = 0;
-                }
-            } else {
-                dos_chan_free(dos);
-                s_spibuf[1] = DOS_STATUS_EOF;
-                error = true;
-            }
-            break;
-        case DOS_CMD_MACPTR:
-            if (dos->chan->file == NULL) {
-                s_spibuf[len] = 0;
-                s_spibuf[len + 1] = 0;
-                s_spibuf[len + 2] = 0x42;
-                error = true;
-                break;
-            }
-            if (dos->chan->len == 0) {
-                dos_chan_read(dos);
-                dos->pos = 0;
-            }
-            if (!dos->talking) {
-                s_spibuf[len] = 0;
-                s_spibuf[len + 1] = 0;
-                s_spibuf[len + 2] = 0x42;
-                error = true;
-            }
-            if (dos->pos < dos->chan->len) {
-                cnt = len;
-                if (dos->pos + len > dos->chan->len)
-                    cnt = dos->chan->len - dos->pos;
-                memcpy(s_spibuf, dos->chan->data + dos->pos, cnt);
-                dos->pos += cnt;
-                if (dos->pos == dos->chan->len) {
-                    dos->chan->len = 0;
-                }
-                s_spibuf[len] = (uint8_t)cnt;
-                s_spibuf[len + 1] = (uint8_t)(cnt >> 8);
-                s_spibuf[len + 2] = DOS_STATUS_OK;
-                error = true;
-            } else {
-                dos_chan_free(dos);
-                s_spibuf[len] = 0;
-                s_spibuf[len + 1] = 0;
-                s_spibuf[len + 2] = DOS_STATUS_EOF;
-                error = true;
-            }
-            break;
-        case DOS_CMD_MCIOUT:
-            if (dos->chan->file != NULL)
-                dos_set_status(dos, dos->chan->file->write(dos->chan->file, s_spibuf + 4, len));
-            s_spibuf[0] = (uint8_t)len;
-            s_spibuf[1] = (uint8_t)(len >> 8);
-            s_spibuf[2] = DOS_STATUS_OK;
+            gptimer_get_raw_count(dos->timer, &dos->start_time);
+            dos_chan_open(dos);
+            dos->pos = 0;
+        }
+        dos->listening = false;
+        break;
+    case DOS_CMD_CIOUT:
+        if (dos->opening) {
+            if (dos->pos < 255)
+                dos->chan->name[dos->pos++] = data[3];
+        } else if (dos->listening && dos->chan->file != NULL) {
+            dos_set_status(dos, dos->chan->file->write(dos->chan->file, data + 3, 1));
+        }
+        break;
+    case DOS_CMD_UNTLK:
+        if (dos->talking) {
+            dos->talking = false;
+            log_time = true;
+            gptimer_get_raw_count(dos->timer, &dos->end_time);
+        }
+        break;
+    case DOS_CMD_ACPTR:
+        if (dos->chan->file == NULL && dos->nchan != 15) {
+            data[1] = 0x42;
             error = true;
             break;
-        default:
-            s_spibuf[1] = DOS_STATUS_NOT_PRESENT;
+        }
+        if (dos->chan->len == 0) {
+            dos_chan_read(dos);
+            dos->pos = 0;
+        }
+        if (!dos->talking) {
+            data[1] = 0x42;
+            error = true;
             break;
         }
-
-        if (!error) {
-            s_spibuf[1] = DOS_STATUS_OK;
+        if (dos->pos < dos->chan->len) {
+            data[0] = dos->chan->data[dos->pos];
+            dos->pos++;
+            if (dos->pos == dos->chan->len) {
+                dos->chan->len = 0;
+            }
         } else {
-            LOG_IF(dos0, "-> $%02x", s_spibuf[1]);
+            dos_chan_free(dos);
+            data[1] = DOS_STATUS_EOF;
+            error = true;
         }
-
-        if ((msg = dos_spi_transfer(dos, SPI_SLAVE_CHAN_TX)) != DOS_MSG_SPI)
-            return msg;
-
-        if (log_time) {
-            ESP_LOGE(DOS_TAG, "action took %llu us", dos->end_time - dos->start_time);
-            log_time = false;
+        break;
+    case DOS_CMD_MACPTR:
+        if (dos->chan->file == NULL) {
+            data[len] = 0;
+            data[len + 1] = 0;
+            data[len + 2] = 0x42;
+            error = true;
+            break;
         }
+        if (dos->chan->len == 0) {
+            dos_chan_read(dos);
+            dos->pos = 0;
+        }
+        if (!dos->talking) {
+            data[len] = 0;
+            data[len + 1] = 0;
+            data[len + 2] = 0x42;
+            error = true;
+        }
+        if (dos->pos < dos->chan->len) {
+            cnt = len;
+            if (dos->pos + len > dos->chan->len)
+                cnt = dos->chan->len - dos->pos;
+            memcpy(data, dos->chan->data + dos->pos, cnt);
+            dos->pos += cnt;
+            if (dos->pos == dos->chan->len) {
+                dos->chan->len = 0;
+            }
+            data[len] = (uint8_t)cnt;
+            data[len + 1] = (uint8_t)(cnt >> 8);
+            data[len + 2] = DOS_STATUS_OK;
+            error = true;
+        } else {
+            dos_chan_free(dos);
+            data[len] = 0;
+            data[len + 1] = 0;
+            data[len + 2] = DOS_STATUS_EOF;
+            error = true;
+        }
+        break;
+    case DOS_CMD_MCIOUT:
+        if (dos->chan->file != NULL)
+            dos_set_status(dos, dos->chan->file->write(dos->chan->file, data + 4, len));
+        data[0] = (uint8_t)len;
+        data[1] = (uint8_t)(len >> 8);
+        data[2] = DOS_STATUS_OK;
+        error = true;
+        break;
+    default:
+        data[1] = DOS_STATUS_NOT_PRESENT;
+        break;
+    }
+
+    if (!error) {
+        data[1] = DOS_STATUS_OK;
+    } else {
+        LOG_IF(dos0, "-> $%02x", data[1]);
+    }
+
+    if (log_time) {
+        ESP_LOGE(DOS_TAG, "action took %llu us", dos->end_time - dos->start_time);
+        log_time = false;
     }
 }
 
@@ -459,7 +392,7 @@ static void dos_chan_open(dos_t *dos)
             dos_complete_path(dos);
             dos_set_status(
                 dos,
-                dos->fs->open(dos->fs, s_pathbuf, mode, overwrite, &dos->chan->file));
+                dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file));
         }
     }
 }
@@ -517,13 +450,13 @@ void dos_listing_open(dos_t *dos, file_t **file)
             filter = FILTER_DIR;
         }
     }
-    s_listing.filter = filter;
-    s_listing.kind = kind;
-    s_listing.done = false;
+    dos->listing.filter = filter;
+    dos->listing.kind = kind;
+    dos->listing.done = false;
 
     if (kind == LISTING_CWD) {
         status = DOS_OK;
-        dir = (dir_t *)&s_cwd_dir;
+        dir = (dir_t *)&dos->cwd_dir;
     } else {
         status = dos->fs->opendir(dos->fs, dos->cwd, &dir);
     }
@@ -545,8 +478,8 @@ void dos_listing_open(dos_t *dos, file_t **file)
     dos->chan->data = (uint8_t *)buf;
     dos->pos = 0;
 
-    s_listing.dir = dir;
-    *file = (file_t *)&s_listing;
+    dos->listing.dir = dir;
+    *file = (file_t *)&dos->listing;
 }
 
 dos_status_t dos_listing_read(file_t *file, channel_t *chan)
@@ -596,7 +529,7 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     off += 4;
     left -= 4;
 
-    if (s_listing.kind == LISTING_LONG) {
+    if (listing->kind == LISTING_LONG) {
         if (ent->sz >= 1024 * 1024) {
             unit = "MB";
             sz = ent->sz / (1024 * 1024);
@@ -643,7 +576,7 @@ dos_status_t dos_listing_read(file_t *file, channel_t *chan)
     name_len = strlen(ent->name);
     time = gmtime(&ent->mtime.tv_sec);
 line:
-    switch (s_listing.kind) {
+    switch (listing->kind) {
     case LISTING_REG:
     case LISTING_CWD:
         res = snprintf(buf + off, left, "\"%s\"%-*s%s", ent->name,
@@ -728,19 +661,6 @@ static void dos_stop(dos_t *dos)
     dos_cmd_unmount(dos);
 }
 
-static uint32_t dos_spi_transfer(dos_t *dos, spi_slave_chan_t chan)
-{
-    spi_slave_hd_data_t *xfer;
-    uint32_t             msg;
-
-    spi_slave_hd_queue_trans(SPI2_HOST, chan, &s_xfer, portMAX_DELAY);
-    msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
-    if (msg == DOS_MSG_SPI) {
-        spi_slave_hd_get_trans_res(SPI2_HOST, chan, &xfer, portMAX_DELAY);
-    }
-    return msg;
-}
-
 static void dos_handle_command(dos_t *dos)
 {
     size_t len;
@@ -754,7 +674,7 @@ static void dos_handle_command(dos_t *dos)
         LOG_IF(dos1, "delete \"%s\"", dos->chan->name + 2);
 
         dos_parse_path(dos, dos->chan->name + 2, &rem);
-        dos_set_status(dos, dos->fs->delete (dos->fs, s_pathbuf));
+        dos_set_status(dos, dos->fs->delete (dos->fs, dos->pathbuf));
     } else if (strncmp(dos->chan->name, "CD", 2) == 0 && dos->chan->name[2] != 0) {
         LOG_IF(dos1, "cd \"%s\"", dos->chan->name + 2);
 
@@ -763,12 +683,12 @@ static void dos_handle_command(dos_t *dos)
             dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             return;
         }
-        len = strlen(s_pathbuf);
-        if (s_pathbuf[len - 1] != '/') {
-            s_pathbuf[len] = '/';
-            s_pathbuf[len + 1] = 0;
+        len = strlen(dos->pathbuf);
+        if (dos->pathbuf[len - 1] != '/') {
+            dos->pathbuf[len] = '/';
+            dos->pathbuf[len + 1] = 0;
         }
-        strcpy(dos->cwd, s_pathbuf);
+        strcpy(dos->cwd, dos->pathbuf);
         dos->cwd_len = strlen(dos->cwd);
         dos_set_status(dos, DOS_OK);
     } else {
@@ -860,43 +780,43 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
     }
 
     if (!has_path) {
-        memcpy(s_pathbuf, path_in, path_len);
-        s_pathbuf[path_len] = 0;
+        memcpy(dos->pathbuf, path_in, path_len);
+        dos->pathbuf[path_len] = 0;
     } else if (relative) {
-        memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
-        memcpy(s_pathbuf + dos->cwd_len, prefix, prefix_len);
-        memcpy(s_pathbuf + dos->cwd_len + prefix_len, file, path_len + 1);
-        s_pathbuf[dos->cwd_len + prefix_len + path_len] = 0;
+        memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
+        memcpy(dos->pathbuf + dos->cwd_len, prefix, prefix_len);
+        memcpy(dos->pathbuf + dos->cwd_len + prefix_len, file, path_len + 1);
+        dos->pathbuf[dos->cwd_len + prefix_len + path_len] = 0;
     } else {
-        memcpy(s_pathbuf, prefix, prefix_len);
-        memcpy(s_pathbuf + prefix_len, file, path_len);
-        s_pathbuf[prefix_len + path_len] = 0;
+        memcpy(dos->pathbuf, prefix, prefix_len);
+        memcpy(dos->pathbuf + prefix_len, file, path_len);
+        dos->pathbuf[prefix_len + path_len] = 0;
     }
 
     if (has_path && *rem != NULL) {
         if (*rem != NULL) {
             LOG_IF(dos1, "parsed path \"%s\", \"%s\" -> \"%s\" (\"%s\"/\"%s\"), %s",
-                dos->cwd, path_in, s_pathbuf, prefix, file, *rem);
+                dos->cwd, path_in, dos->pathbuf, prefix, file, *rem);
         } else {
             LOG_IF(dos1, "parsed path \"%s\", \"%s\" -> \"%s\" (\"%s\"/\"%s\")",
-                dos->cwd, path_in, s_pathbuf, prefix, file);
+                dos->cwd, path_in, dos->pathbuf, prefix, file);
         }
     } else {
         if (*rem != NULL) {
-            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\", \"%s\"", path_in, s_pathbuf, *rem);
+            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\", \"%s\"", path_in, dos->pathbuf, *rem);
         } else {
-            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\"", path_in, s_pathbuf);
+            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\"", path_in, dos->pathbuf);
         }
     }
 }
 
 static void dos_complete_path(dos_t *dos)
 {
-    size_t pathbuf_len = strlen(s_pathbuf);
+    size_t pathbuf_len = strlen(dos->pathbuf);
     assert(pathbuf_len + dos->cwd_len + 1 < 255);
-    LOG_IF(dos1, "completed path \"%s\" -> \"%s%s\"", s_pathbuf, dos->cwd, s_pathbuf);
+    LOG_IF(dos1, "completed path \"%s\" -> \"%s%s\"", dos->pathbuf, dos->cwd, dos->pathbuf);
 
-    memmove(s_pathbuf + dos->cwd_len, s_pathbuf, pathbuf_len);
-    memcpy(s_pathbuf, dos->cwd, dos->cwd_len);
-    s_pathbuf[dos->cwd_len + pathbuf_len] = 0;
+    memmove(dos->pathbuf + dos->cwd_len, dos->pathbuf, pathbuf_len);
+    memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
+    dos->pathbuf[dos->cwd_len + pathbuf_len] = 0;
 }

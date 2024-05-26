@@ -10,17 +10,8 @@
 #include <time.h>
 
 #include "defs.h"
-
-#define DOS_CMD_TALK   0
-#define DOS_CMD_TKSA   1
-#define DOS_CMD_UNTLK  2
-#define DOS_CMD_LISTN  3
-#define DOS_CMD_SECND  4
-#define DOS_CMD_UNLSN  5
-#define DOS_CMD_CIOUT  6
-#define DOS_CMD_ACPTR  7
-#define DOS_CMD_MCIOUT 8
-#define DOS_CMD_MACPTR 9
+#include "device.h"
+#include "driver/gptimer_types.h"
 
 #define DOS_STATUS_OK            0
 #define DOS_STATUS_TIMEOUT_READ  (1 << 0)
@@ -49,11 +40,6 @@
 #define D_FILE_NOT_FOUND 62
 #define D_FILE_EXISTS    63
 #define D_NOT_READY      74
-
-#define F_TCP      1
-#define F_UDP      2
-#define F_NONBLOCK 4
-#define F_LISTEN   8
 
 #define DOS_OK                                 \
     (dos_status_t)                             \
@@ -114,10 +100,36 @@ typedef struct fs_t {
     dos_status_t (*delete)(fs_t *fs, char *name);
 } fs_t;
 
+#define LISTING_REG  0
+#define LISTING_TIME 1
+#define LISTING_LONG 2
+#define LISTING_CWD  3
+
+#define FILTER_ANY 0
+#define FILTER_PRG 1
+#define FILTER_DIR 2
+
 typedef struct {
-    bool talking;
-    bool listening;
-    bool opening;
+    file_t  file;
+    dir_t  *dir;
+    uint8_t kind;
+    uint8_t filter;
+    bool    done;
+} listing_file_t;
+
+// imaginary directory containing one directory
+// named whatever the current path is
+typedef struct {
+    dir_t    dir;
+    dirent_t dirent;
+    bool     done;
+} cwd_dir_t;
+
+typedef struct {
+    struct device_iface i;
+    bool                talking;
+    bool                listening;
+    bool                opening;
 
     uint8_t  addr;
     uint32_t pos;
@@ -134,11 +146,16 @@ typedef struct {
 
     char   cwd[255];
     size_t cwd_len;
+
+    gptimer_handle_t timer;
+    listing_file_t   listing;
+    cwd_dir_t        cwd_dir;
+    char             pathbuf[255];
 } dos_t;
 
-dos_t       *dos_init();
-void         dos_exec(dos_t *dos);
-dos_status_t dos_from_errno(int errn);
+struct device_iface *dos_init();
+void                 dos_exec(dos_t *dos);
+dos_status_t         dos_from_errno(int errn);
 
 dos_status_t smb_fs_mount(char *uri, fs_t **fs);
 dos_status_t sd_fs_mount(fs_t **fs);
