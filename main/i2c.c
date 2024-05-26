@@ -60,6 +60,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
                 xQueueSendFromISR(g_kb_light_queue, &byte, NULL);
                 break;
 #endif
+#if CONFIG_X_DOS_ENABLE
             case 0x7f:
                 if (byte == 0x00) {
                     DRAM_LOG_IF(i2c, "starting dos");
@@ -79,6 +80,7 @@ static IRAM_ATTR void i2c_isr(void *arg)
                         NULL);
                 }
                 break;
+#endif
             }
             s_i2c_cmd = 0xFF;
         } else {
