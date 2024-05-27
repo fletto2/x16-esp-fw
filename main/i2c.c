@@ -217,7 +217,7 @@ static void i2c_set_pins()
     };
     gpio_set_level(CONFIG_X_GPIO_I2C_SDA, 1);
     gpio_config(&sda_conf);
-    gpio_func_sel(CONFIG_X_GPIO_I2C_SDA, PIN_FUNC_GPIO);
+    gpio_hal_iomux_func_sel(GPIO_PIN_MUX_REG[CONFIG_X_GPIO_I2C_SDA], PIN_FUNC_GPIO);
     esp_rom_gpio_connect_out_signal(CONFIG_X_GPIO_I2C_SDA, i2c_periph_signal[I2C_PORT].sda_out_sig, 0, 0);
     esp_rom_gpio_connect_in_signal(CONFIG_X_GPIO_I2C_SDA, i2c_periph_signal[I2C_PORT].sda_in_sig, 0);
 
@@ -231,7 +231,7 @@ static void i2c_set_pins()
     };
     gpio_set_level(CONFIG_X_GPIO_I2C_SCL, 1);
     gpio_config(&scl_conf);
-    gpio_func_sel(CONFIG_X_GPIO_I2C_SCL, PIN_FUNC_GPIO);
+    gpio_hal_iomux_func_sel(GPIO_PIN_MUX_REG[CONFIG_X_GPIO_I2C_SCL], PIN_FUNC_GPIO);
     esp_rom_gpio_connect_out_signal(CONFIG_X_GPIO_I2C_SCL, i2c_periph_signal[I2C_PORT].scl_out_sig, 0, 0);
     esp_rom_gpio_connect_in_signal(CONFIG_X_GPIO_I2C_SCL, i2c_periph_signal[I2C_PORT].scl_in_sig, 0);
 }
