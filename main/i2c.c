@@ -15,6 +15,7 @@
 #include <esp_pm.h>
 #include <soc/i2c_periph.h>
 #include <soc/i2c_struct.h>
+#include <soc/system_struct.h>
 
 #include <hal/gpio_hal.h>
 #include <hal/i2c_hal.h>
@@ -150,10 +151,19 @@ void i2c_task(void *arg)
 {
     i2c_dev_t *dev = I2C_LL_GET_HW(I2C_PORT);
     {
-        uint8_t __DECLARE_RCC_ATOMIC_ENV;
         periph_rcc_enter();
-        i2c_ll_enable_bus_clock(I2C_PORT, true);
-        i2c_ll_reset_register(I2C_PORT);
+        if (I2C_PORT == 0) {
+            SYSTEM.perip_clk_en0.i2c_ext0_clk_en = 1;
+        } else if (I2C_PORT == 1) {
+            SYSTEM.perip_clk_en0.i2c_ext1_clk_en = 1;
+        }
+        if (I2C_PORT == 0) {
+            SYSTEM.perip_rst_en0.i2c_ext0_rst = 1;
+            SYSTEM.perip_rst_en0.i2c_ext0_rst = 0;
+        } else if (I2C_PORT == 1) {
+            SYSTEM.perip_rst_en0.i2c_ext1_rst = 1;
+            SYSTEM.perip_rst_en0.i2c_ext1_rst = 0;
+        }
         periph_rcc_exit();
     }
     i2c_ll_enable_controller_clock(dev, true);
