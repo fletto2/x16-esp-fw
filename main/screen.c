@@ -26,7 +26,7 @@ void screen_task(void *arg)
     i2c_master_bus_config_t bus_config = {
         .clk_source = I2C_CLK_SRC_DEFAULT,
         .glitch_ignore_cnt = 7,
-        .i2c_port = -1,
+        .i2c_port = 1,
         .sda_io_num = CONFIG_X_GPIO_SCR_SDA,
         .scl_io_num = CONFIG_X_GPIO_SCR_SCL,
         .flags.enable_internal_pullup = true,
