@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <ctype.h>
 #include <fcntl.h>
 #include <string.h>
 #include <unistd.h>
@@ -147,16 +148,26 @@ void do_reset()
 
 void default_cfg()
 {
-    s_new_wifi_password = "";
-    s_new_wifi_ssid = "";
+    free(s_new_wifi_password);
+    s_new_wifi_password = NULL;
+    free(s_new_wifi_ssid);
+    s_new_wifi_ssid = NULL;
     memset(&g_log_options, 0, sizeof(struct log_options));
+}
+
+void log_bad_ini(char *line)
+{
+    LOG(reset, "malformed INI: \"%s\"", line);
 }
 
 void reload_cfg()
 {
-    char  *buf, *tag = NULL, *key = NULL, *val = NULL;
+    char  *buf, *end = NULL;
+    char   section[32] = { 0 };
+    char   key[32] = { 0 };
+    char   val[32] = { 0 };
+    size_t start = 0, len = 0;
     int    fd, res;
-    size_t pos = 0;
 
     fd = open("/sd/" CONFIG_X_NET_NAME ".ini", O_RDONLY);
     if (fd < 0)
@@ -172,35 +183,68 @@ void reload_cfg()
     if (res < 0)
         goto done;
 
-    while (pos != res) {
-        char c = buf[pos];
-        if (c == '[') {
-            tag = &buf[++pos];
-            while (pos != res && buf[pos] != '\n') {
-                if (buf[pos] == ']')
-                    buf[pos] = '\0';
-                pos++;
+    for (char *line = buf; line < buf + res; line = end + 1) {
+        end = strchr(line, '\n');
+        if (end == line)
+            continue;
+        if (end == NULL)
+            break;
+        *end = 0;
+
+        if (line[0] == '[') {
+            char *sect_end = strchr(line, ']');
+            if (sect_end == NULL) {
+                log_bad_ini(line);
+                continue;
             }
-        } else if (c != '\n') {
-            if (key == NULL)
-                key = &buf[pos++];
-            else
-                val = &buf[pos++];
-            while (pos != res) {
-                c = buf[pos];
-                if (c == '=' || c == '\n') {
-                    buf[pos] = '\0';
+
+            len = sect_end - line - 1;
+            memcpy(section, line + 1, len);
+            section[len] = 0;
+        } else {
+            // find =
+            // lines that are entirely whitespace will be ignored
+            char *eq = strchr(line, '=');
+            if (eq == NULL) {
+                for (int i = 0; i < strlen(line); i++) {
+                    if (isspace((int)line[i]))
+                        continue;
+
+                    log_bad_ini(line);
                     break;
                 }
-                pos++;
+                continue;
             }
-            if (tag != NULL && key != NULL && val != NULL) {
-                reset_cfg_option(tag, key, val);
-                key = NULL;
-                val = NULL;
+
+            // copy key, removing trailing whitespace
+            len = eq - line;
+            while (isspace((int)line[len - 1]) && len > 0)
+                len--;
+
+            if (len == 0) {
+                log_bad_ini(line);
+                continue;
             }
+
+            memcpy(key, line, len);
+            key[len] = 0;
+
+            // copy value, removing leading whitespace
+            start = eq - line + 1;
+            while (isspace((int)line[start]) && start < end - line)
+                start++;
+
+            if (start == end - line) {
+                log_bad_ini(line);
+                continue;
+            }
+
+            len = end - (line + start);
+            memcpy(val, line + start, len);
+            val[len] = 0;
+
+            reset_cfg_option(section, key, val);
         }
-        pos++;
     }
 
     if (s_last_wifi_ssid == NULL || s_last_wifi_password == NULL) {
@@ -217,19 +261,16 @@ done:
     free(buf);
 }
 
-void reset_cfg_option(char *tag, char *key, char *val)
+void reset_cfg_option(char *section, char *key, char *val)
 {
-    if (strncmp(tag, "wifi", 4) == 0) {
+    LOG(reset, "ini [%s] \"%s\" = \"%s\"", section, key, val);
+    if (strncmp(section, "wifi", 4) == 0) {
         if (strncmp(key, "ssid", 4) == 0) {
-            while (val[0] == ' ')
-                val++;
-            s_new_wifi_ssid = val;
+            s_new_wifi_ssid = strdup(val);
         } else if (strncmp(key, "password", 8) == 0) {
-            while (val[0] == ' ')
-                val++;
-            s_new_wifi_password = val;
+            s_new_wifi_password = strdup(val);
         }
-    } else if (strcmp(tag, "debug") == 0) {
+    } else if (strcmp(section, "debug") == 0) {
         if (strncmp(key, "log", 3) == 0) {
             reset_cfg_log(val);
         }
@@ -241,8 +282,10 @@ void reset_cfg_wifi()
     wifi_configure(s_new_wifi_ssid, s_new_wifi_password);
     free(s_last_wifi_ssid);
     free(s_last_wifi_password);
-    s_last_wifi_ssid = strdup(s_new_wifi_ssid);
-    s_last_wifi_password = strdup(s_new_wifi_password);
+    s_last_wifi_ssid = s_new_wifi_ssid;
+    s_new_wifi_ssid = NULL;
+    s_last_wifi_password = s_new_wifi_password;
+    s_new_wifi_password = NULL;
 }
 
 void reset_cfg_log(char *val)
