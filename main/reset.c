@@ -199,6 +199,10 @@ void reload_cfg()
             }
 
             len = sect_end - line - 1;
+            if (len > 31) {
+                log_bad_ini(line);
+                continue;
+            }
             memcpy(section, line + 1, len);
             section[len] = 0;
         } else {
@@ -221,7 +225,7 @@ void reload_cfg()
             while (isspace((int)line[len - 1]) && len > 0)
                 len--;
 
-            if (len == 0) {
+            if (len == 0 || len > 31) {
                 log_bad_ini(line);
                 continue;
             }
@@ -240,6 +244,10 @@ void reload_cfg()
             }
 
             len = end - (line + start);
+            if (len > 31) {
+                log_bad_ini(line);
+                continue;
+            }
             memcpy(val, line + start, len);
             val[len] = 0;
 
