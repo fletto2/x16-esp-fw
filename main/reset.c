@@ -173,7 +173,7 @@ void reload_cfg()
     if (fd < 0)
         return;
 
-    buf = malloc(512);
+    buf = malloc(513);
     if (buf == NULL) {
         close(fd);
         return;
@@ -187,8 +187,9 @@ void reload_cfg()
         end = strchr(line, '\n');
         if (end == line)
             continue;
-        if (end == NULL)
-            break;
+        if (end == NULL) {
+            end = buf + res;
+        }
         *end = 0;
 
         if (line[0] == '[') {
@@ -233,7 +234,7 @@ void reload_cfg()
             memcpy(key, line, len);
             key[len] = 0;
 
-            // copy value, removing leading whitespace
+            // copy value, removing leading & trailing whitespace
             start = eq - line + 1;
             while (isspace((int)line[start]) && start < end - line)
                 start++;
@@ -244,7 +245,10 @@ void reload_cfg()
             }
 
             len = end - (line + start);
-            if (len > 31) {
+            while (isspace((int)line[start + len - 1]) && len > 0)
+                len--;
+
+            if (len > 31 || len == 0) {
                 log_bad_ini(line);
                 continue;
             }
