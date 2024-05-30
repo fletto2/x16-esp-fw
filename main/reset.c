@@ -303,12 +303,14 @@ void reset_cfg_wifi()
 void reset_cfg_log(char *val)
 {
     char *next;
-    while (val[0] == ' ')
-        val++;
+
     do {
         next = strchr(val, ',');
         if (next != NULL)
             *next = '\0';
+
+        while (isspace((int)*val))
+            val++;
 
         if (strcmp(val, "all") == 0) {
             // Does not enable WiFi logging, which will dump your SSID and password
