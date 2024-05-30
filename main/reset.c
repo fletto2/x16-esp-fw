@@ -275,7 +275,6 @@ done:
 
 void reset_cfg_option(char *section, char *key, char *val)
 {
-    LOG(reset, "ini [%s] \"%s\" = \"%s\"", section, key, val);
     if (strncmp(section, "wifi", 4) == 0) {
         if (strncmp(key, "ssid", 4) == 0) {
             s_new_wifi_ssid = strdup(val);

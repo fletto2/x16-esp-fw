@@ -13,7 +13,7 @@ password = the password
 You can also specify debug options, which may impact performance
 ```
 [debug]
-log = all, dos0, dos1, webdav, flash, i2c, usb, wifi, sd, reset
+log = all,dos0,dos1,webdav,flash,i2c,usb,wifi,sd,reset
 ```
 
 #### Update X16 ROM
@@ -25,6 +25,7 @@ USB mice and keyboards can be connected to Calypso and will work the same as PS/
 These features are a WIP, and have bugs and missing features.
 
 To use Calypso as a DOS device, open the X16 control panel, navigate to DEVICES, and change one of them to CALYPSO, then reboot.
+
 This will also enable a WebDAV server, accessible at http://calypso.local
 
 If your X16 doesn't power on or gets stuck at the banner after enabling this feature, remove the battery and power cycle it.
