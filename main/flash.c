@@ -184,30 +184,44 @@ void flash_task(void *arg)
             httpd_resp_set_type(s_req, "application/octet-stream");
 
             flash_vera_begin();
-            fw_bin = calloc(32768, 1);
+
+            fw_bin = heap_caps_malloc(8192, MALLOC_CAP_DMA);
+            if (fw_bin == NULL) {
+                LOG(flash, "failed to allocate memory for reading flash");
+                goto done_vera_read;
+            }
+
             addr = 0;
             left = 104156;
             while (left != 0) {
-                cnt = MIN(left, 32768);
+                cnt = MIN(left, 8192);
                 res = esp_flash_read(s_chip, fw_bin, addr, cnt);
                 httpd_resp_send_chunk(s_req, fw_bin, cnt);
                 left -= cnt;
                 addr += cnt;
             }
+
+        done_vera_read:
             flash_vera_end();
-
             httpd_resp_send_chunk(s_req, NULL, 0);
-
             free(fw_bin);
             break;
         }
         case FLASH_MSG_START_WRITE_VERA: {
             flash_vera_begin();
-            fw_bin = malloc(768);
+
+            fw_bin = heap_caps_malloc(8192, MALLOC_CAP_DMA);
+            if (fw_bin == NULL) {
+                LOG(flash, "failed to allocate memory for writing flash");
+                flash_vera_end();
+                httpd_resp_sendstr(s_req, "VERA flash failed");
+                break;
+            }
+
             addr = 0;
             left = 104156;
             while (left != 0) {
-                res = httpd_req_recv(s_req, fw_bin, 32768);
+                res = httpd_req_recv(s_req, fw_bin, 8192);
                 if (res <= 0)
                     break;
                 esp_flash_erase_region(s_chip, addr, res);
