@@ -81,6 +81,7 @@ static void flash_vera_begin()
         goto fail3;
 
     LOG_IF(flash, "initialized");
+    return;
 
 fail3:
     spi_bus_remove_flash_device(s_chip);
@@ -116,7 +117,7 @@ esp_err_t vera_post(httpd_req_t *req)
     xTaskNotifyIndexed(
         g_flash_task,
         FLASH_MAILBOX,
-        FLASH_MSG_START_WRITE, eSetValueWithOverwrite);
+        FLASH_MSG_START_WRITE_VERA, eSetValueWithOverwrite);
 
     return ESP_OK;
 }
@@ -128,7 +129,20 @@ esp_err_t vera_get(httpd_req_t *req)
     xTaskNotifyIndexed(
         g_flash_task,
         FLASH_MAILBOX,
-        FLASH_MSG_START_READ, eSetValueWithOverwrite);
+        FLASH_MSG_START_READ_VERA, eSetValueWithOverwrite);
+
+    return ESP_OK;
+}
+
+esp_err_t esp32_post(httpd_req_t *req)
+{
+    LOG_IF(flash, "POST esp32.bin");
+    abort();
+    httpd_req_async_handler_begin(req, &s_req);
+    xTaskNotifyIndexed(
+        g_flash_task,
+        FLASH_MAILBOX,
+        FLASH_MSG_START_WRITE_VERA, eSetValueWithOverwrite);
 
     return ESP_OK;
 }
@@ -150,6 +164,7 @@ void flash_task(void *arg)
     ESP_ERROR_CHECK(httpd_start(&server, &config));
     httpd_register_uri_handler(server, &VERA_POST);
     httpd_register_uri_handler(server, &VERA_GET);
+    httpd_register_uri_handler(server, &ESP32_POST);
 
     while (1) {
         msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
@@ -165,7 +180,7 @@ void flash_task(void *arg)
         assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
 
         switch (msg) {
-        case FLASH_MSG_START_READ: {
+        case FLASH_MSG_START_READ_VERA: {
             httpd_resp_set_type(s_req, "application/octet-stream");
 
             flash_vera_begin();
@@ -174,17 +189,19 @@ void flash_task(void *arg)
             left = 104156;
             while (left != 0) {
                 cnt = MIN(left, 32768);
-                esp_flash_read(s_chip, fw_bin, addr, cnt);
+                res = esp_flash_read(s_chip, fw_bin, addr, cnt);
+                httpd_resp_send_chunk(s_req, fw_bin, cnt);
                 left -= cnt;
                 addr += cnt;
             }
             flash_vera_end();
 
-            httpd_resp_send(s_req, fw_bin, 104156);
+            httpd_resp_send_chunk(s_req, NULL, 0);
+
             free(fw_bin);
             break;
         }
-        case FLASH_MSG_START_WRITE: {
+        case FLASH_MSG_START_WRITE_VERA: {
             flash_vera_begin();
             fw_bin = malloc(768);
             addr = 0;

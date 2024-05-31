@@ -21,10 +21,11 @@
 #define DOS_MSG_STOP_RESET 5
 #define DOS_MSG_SPI        6
 
-#define FLASH_MAILBOX         0
-#define FLASH_MSG_START_READ  1
-#define FLASH_MSG_START_WRITE 2
-#define FLASH_MSG_ACK         3
+#define FLASH_MAILBOX               0
+#define FLASH_MSG_START_READ_VERA   1
+#define FLASH_MSG_START_WRITE_VERA  2
+#define FLASH_MSG_START_WRITE_ESP32 3
+#define FLASH_MSG_ACK               4
 
 #define RESET_MAILBOX        0
 #define RESET_MSG_RESET      1
