@@ -101,13 +101,18 @@ void screen_erase(uint8_t *fb, uint8_t x, uint8_t y, size_t len)
     }
 }
 
+void screen_main(esp_lcd_panel_handle_t panel_handle, uint8_t *fb)
+{
+    screen_print(fb, 0, 0, "SSID: None");
+    screen_print(fb, 0, 1, "IP: None");
+    esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, 128, 64, fb);
+}
+
 void screen_loop(esp_lcd_panel_handle_t panel_handle, uint8_t *fb)
 {
     struct screen_data dat;
 
-    screen_print(fb, 0, 0, "SSID: None");
-    screen_print(fb, 0, 1, "IP: None");
-    esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, 128, 64, fb);
+    screen_main(panel_handle, fb);
 
     while (true) {
         xQueueReceive(g_scr_dat_queue, &dat, portMAX_DELAY);
@@ -123,6 +128,13 @@ void screen_loop(esp_lcd_panel_handle_t panel_handle, uint8_t *fb)
             screen_print(fb, 4, 1, (char *)dat.data);
             free(dat.data);
             break;
+        case SCR_UPD_PROGRESS: {
+            char buf[16];
+            screen_erase(fb, 0, 3, 16);
+            snprintf(buf, 16, "Updating: %2.f%%", (float)(unsigned int)dat.data);
+            screen_print(fb, 0, 3, buf);
+            break;
+        }
         }
 
         esp_lcd_panel_draw_bitmap(panel_handle, 0, 0, 128, 64, fb);

@@ -10,7 +10,7 @@
 
 #include <usb/hid_host.h>
 
-#define TAG     "spitest"
+#define TAG "x16_esp_fw"
 #define DOS_TAG "dos"
 
 #define DOS_MAILBOX        0
@@ -24,7 +24,6 @@
 #define FLASH_MAILBOX               0
 #define FLASH_MSG_START_READ_VERA   1
 #define FLASH_MSG_START_WRITE_VERA  2
-#define FLASH_MSG_START_WRITE_ESP32 3
 #define FLASH_MSG_ACK               4
 
 #define RESET_MAILBOX        0
@@ -107,8 +106,9 @@ extern struct log_options {
 } g_log_options;
 
 #if CONFIG_X_SCREEN_ENABLE
-#define SCR_WIFI_SSID 0
-#define SCR_IP        1
+#define SCR_WIFI_SSID    0
+#define SCR_IP           1
+#define SCR_UPD_PROGRESS 2
 
 struct screen_data {
     uint8_t type;

@@ -7,6 +7,7 @@
 #include <esp_flash_spi_init.h>
 #include <esp_http_server.h>
 #include <esp_log.h>
+#include <esp_ota_ops.h>
 #include <mdns.h>
 
 #include "defs.h"
@@ -137,13 +138,77 @@ esp_err_t vera_get(httpd_req_t *req)
 esp_err_t esp32_post(httpd_req_t *req)
 {
     LOG_IF(flash, "POST esp32.bin");
-    abort();
-    httpd_req_async_handler_begin(req, &s_req);
-    xTaskNotifyIndexed(
-        g_flash_task,
-        FLASH_MAILBOX,
-        FLASH_MSG_START_WRITE_VERA, eSetValueWithOverwrite);
 
+    size_t             left, cnt;
+    char              *fw_bin;
+    int                res;
+    struct screen_data dat = {
+        .type = SCR_UPD_PROGRESS,
+        .data = 0
+    };
+    const esp_partition_t *part;
+    esp_ota_handle_t       ota;
+    size_t                 total = req->content_len;
+    left = total;
+
+    part = esp_ota_get_next_update_partition(NULL);
+    if (part == NULL) {
+        httpd_resp_sendstr(req, "Update failed: no valid OTA partition\n");
+        return ESP_OK;
+    }
+
+    fw_bin = calloc(1, 4096);
+    if (fw_bin == NULL) {
+        httpd_resp_sendstr(req, "Update failed: out of memory\n");
+        return ESP_OK;
+    }
+
+    res = esp_ota_begin(part, total, &ota);
+    if (res != ESP_OK) {
+        free(fw_bin);
+        httpd_resp_sendstr_chunk(req, "Update failed: ");
+        httpd_resp_sendstr_chunk(req, esp_err_to_name(res));
+        httpd_resp_sendstr_chunk(req, "\n");
+        httpd_resp_sendstr_chunk(req, NULL);
+        return ESP_OK;
+    }
+
+    while (left != 0) {
+        dat.data = (void *)(unsigned int)((float)100.0 - ((float)left / (float)total) * (float)100.0);
+        xQueueSend(g_scr_dat_queue, &dat, 0);
+        cnt = MIN(left, 4096);
+
+        res = httpd_req_recv(req, fw_bin, cnt);
+        if (res < 0)
+            goto flash_esp32_fail1;
+        left -= res;
+
+        res = esp_ota_write(ota, fw_bin, res);
+        if (res != ESP_OK)
+            goto flash_esp32_fail1;
+    }
+
+    res = esp_ota_end(ota);
+    if (res != ESP_OK)
+        goto flash_esp32_fail2;
+
+    res = esp_ota_set_boot_partition(part);
+    if (res != ESP_OK)
+        goto flash_esp32_fail2;
+
+    httpd_resp_sendstr(req, "Update complete\n");
+    vTaskDelay(50);
+    esp_restart();
+    return ESP_OK;
+
+flash_esp32_fail1:
+    esp_ota_abort(ota);
+flash_esp32_fail2:
+    free(fw_bin);
+    httpd_resp_sendstr_chunk(req, "Update failed: ");
+    httpd_resp_sendstr_chunk(req, esp_err_to_name(res));
+    httpd_resp_sendstr_chunk(req, "\n");
+    httpd_resp_sendstr_chunk(req, NULL);
     return ESP_OK;
 }
 
@@ -241,6 +306,7 @@ void flash_task(void *arg)
             break;
         }
 
+        httpd_req_async_handler_complete(s_req);
         xTaskNotifyIndexed(g_reset_task, RESET_MAILBOX, RESET_MSG_START, eSetValueWithOverwrite);
     }
 }
