@@ -29,3 +29,12 @@ To use Calypso as a DOS device, open the X16 control panel, navigate to DEVICES,
 This will also enable a WebDAV server, accessible at http://calypso.local
 
 If your X16 doesn't power on or gets stuck at the banner after enabling this feature, remove the battery and power cycle it.
+
+
+#### ESP32 OTA updates
+The ESP32 can be updated over WiFi with an HTTP POST to http://calypso.local:8080/esp32.bin
+
+For example, to update the firmware with the file `build/x16_esp_fw.bin`, run:
+```
+curl -X POST --data-binary @build/x16_esp_fw.bin http://calypso.local:8080/esp32.bin
+```
