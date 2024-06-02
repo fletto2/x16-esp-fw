@@ -240,11 +240,12 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
         }
         break;
     case DOS_CMD_ACPTR:
-        if (dos->chan->file == NULL && dos->nchan != 15) {
+        // FIXME: is this needed?
+        /*if (dos->chan->file == NULL && dos->nchan != 15) {
             data[1] = 0x42;
             error = true;
             break;
-        }
+        }*/
         if (dos->chan->len == 0) {
             dos_chan_read(dos);
             dos->pos = 0;
@@ -267,13 +268,14 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
         }
         break;
     case DOS_CMD_MACPTR:
-        if (dos->chan->file == NULL) {
+        // FIXME: is this needed?
+        /*if (dos->chan->file == NULL) {
             data[len] = 0;
             data[len + 1] = 0;
             data[len + 2] = 0x42;
             error = true;
             break;
-        }
+        }*/
         if (dos->chan->len == 0) {
             dos_chan_read(dos);
             dos->pos = 0;
@@ -390,9 +392,16 @@ static void dos_chan_open(dos_t *dos)
             dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
         } else {
             dos_complete_path(dos);
-            dos_set_status(
-                dos,
-                dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file));
+            if (g_autoboot_prg != NULL && strcmp(dos->pathbuf, "/AUTOBOOT.X16") == 0) {
+                dos->chan->data = g_autoboot_prg;
+                g_autoboot_prg = NULL;
+                dos->chan->len = g_autoboot_size;
+                dos_set_status(dos, DOS_OK);
+            } else {
+                dos_set_status(
+                    dos,
+                    dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file));
+            }
         }
     }
 }

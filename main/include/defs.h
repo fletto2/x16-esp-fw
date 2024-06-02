@@ -105,6 +105,9 @@ extern struct log_options {
     bool wifi;
 } g_log_options;
 
+extern uint8_t *g_autoboot_prg;
+extern uint64_t g_autoboot_size;
+
 #if CONFIG_X_SCREEN_ENABLE
 #define SCR_WIFI_SSID    0
 #define SCR_IP           1

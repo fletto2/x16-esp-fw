@@ -28,3 +28,6 @@ struct mouse_event g_mouse_evt[2];
 #endif
 
 struct log_options g_log_options;
+
+uint8_t *g_autoboot_prg = NULL;
+uint64_t g_autoboot_size = 0;

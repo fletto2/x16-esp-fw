@@ -38,3 +38,14 @@ For example, to update the firmware with the file `build/x16_esp_fw.bin`, run:
 ```
 curl -X POST --data-binary @build/x16_esp_fw.bin http://calypso.local:8080/esp32.bin
 ```
+
+#### Load & run PRG on X16
+Uploading a PRG to http://calypso.local:8080/run.prg will load & run that PRG. This feature
+(ab)uses the AUTOBOOT.X16 functionality, so your existing AUTOBOOT.X16 will not run.
+
+Requires Calypso as device 8.
+
+For example, to run the program `TEST.PRG`, run:
+```
+curl -X POST --data-binary @TEST.PRG http://calypso.local:8080/run.prg
+```

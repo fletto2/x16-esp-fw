@@ -18,6 +18,7 @@
 esp_err_t vera_post(httpd_req_t *req);
 esp_err_t vera_get(httpd_req_t *req);
 esp_err_t esp32_post(httpd_req_t *req);
+esp_err_t run_post(httpd_req_t *req);
 
 const httpd_uri_t VERA_POST = {
     .uri = "/vera.bin",
@@ -37,6 +38,13 @@ const httpd_uri_t ESP32_POST = {
     .uri = "/esp32.bin",
     .method = HTTP_POST,
     .handler = esp32_post,
+    .user_ctx = NULL
+};
+
+const httpd_uri_t RUN_POST = {
+    .uri = "/run.prg",
+    .method = HTTP_POST,
+    .handler = run_post,
     .user_ctx = NULL
 };
 
@@ -212,6 +220,38 @@ flash_esp32_fail2:
     return ESP_OK;
 }
 
+esp_err_t run_post(httpd_req_t *req)
+{
+    size_t len = req->content_len, left = len, pos = 0;
+    char  *buf = malloc(len);
+    int    res;
+
+    if (buf == NULL) {
+        httpd_resp_sendstr(req, "Upload failed: out of memory");
+        return ESP_OK;
+    }
+
+    while (left != 0) {
+        res = httpd_req_recv(req, buf + pos, left);
+        if (res < 0) {
+            free(buf);
+            httpd_resp_sendstr(req, "Upload failed: HTTP server error");
+            return ESP_OK;
+        }
+
+        left -= res;
+        pos += res;
+    }
+
+    g_autoboot_prg = (uint8_t *)buf;
+    g_autoboot_size = len;
+
+    httpd_resp_sendstr(req, "Upload succeeded\n");
+    gpio_set_level(CONFIG_X_GPIO_RESET, 0);
+
+    return ESP_OK;
+}
+
 void flash_task(void *arg)
 {
     httpd_config_t config;
@@ -230,6 +270,7 @@ void flash_task(void *arg)
     httpd_register_uri_handler(server, &VERA_POST);
     httpd_register_uri_handler(server, &VERA_GET);
     httpd_register_uri_handler(server, &ESP32_POST);
+    httpd_register_uri_handler(server, &RUN_POST);
 
     while (1) {
         msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
