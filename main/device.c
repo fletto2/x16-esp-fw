@@ -110,7 +110,7 @@ uint32_t device_loop(struct device *dev)
         if ((msg = device_spi_xfer(dev, SPI_SLAVE_CHAN_RX)) != DOS_MSG_SPI)
             return msg;
 
-        uint8_t cmd = s_spibuf[0];
+        uint8_t cmd = s_spibuf[2];
 
         for (size_t i = 0; i < NIFACE; i++) {
             struct device_iface *iface = dev->iface[i];
