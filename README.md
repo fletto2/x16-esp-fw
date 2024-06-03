@@ -1,3 +1,8 @@
+#### Clone repo
+```
+git clone --recursive https://codeberg.org/smrobtzz/libsmb2.git
+```
+
 #### Build & install with
 ```
 idf.py -p/dev/whatever flash
