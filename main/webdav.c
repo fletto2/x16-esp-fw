@@ -383,16 +383,17 @@ esp_err_t webdav_put(httpd_req_t *req)
     if (fd < 0)
         return httpd_resp_send_500(req);
 
-    if (ftruncate(fd, 0) < 0)
-        goto done;
-
-    buf = malloc(MIN(left, 32768));
-    if (buf == NULL) {
+    buf = malloc(MIN(left, 4096));
+    if (buf == NULL && left != 0) {
         close(fd);
         return httpd_resp_send_500(req);
     }
+
+    if (ftruncate(fd, 0) < 0)
+        goto done;
+
     while (left != 0) {
-        res = httpd_req_recv(req, (char *)buf, MIN(left, 32768));
+        res = httpd_req_recv(req, (char *)buf, MIN(left, 4096));
         if (res == 0) {
             break;
         } else if (res < 0) {
