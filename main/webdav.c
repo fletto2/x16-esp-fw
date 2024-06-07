@@ -92,6 +92,8 @@ void webdav_init()
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.uri_match_fn = httpd_uri_match_wildcard;
     config.max_uri_handlers = 24;
+    config.enable_so_linger = true;
+    config.lru_purge_enable = true;
     httpd_handle_t server;
     httpd_uri_t    hdlr = {
            .uri = "*",
@@ -118,7 +120,7 @@ fail:
 esp_err_t webdav_unimp(httpd_req_t *req)
 {
     LOG(webdav, "unimplemented method %u", (unsigned)req->user_ctx);
-    return httpd_resp_send_500(req);
+    return httpd_resp_send(req, NULL, 0);
 }
 
 esp_err_t webdav_get(httpd_req_t *req)
