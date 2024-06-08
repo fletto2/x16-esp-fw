@@ -125,7 +125,16 @@ void screen_loop(esp_lcd_panel_handle_t panel_handle, uint8_t *fb)
         switch (dat.type) {
         case SCR_WIFI_SSID:
             screen_erase(fb, 6, 0, 15);
-            screen_print(fb, 6, 0, (char *)dat.data);
+            char  *_dat = (char *)(dat.data);
+            size_t _len = strlen(_dat);
+            if (_len > 16) {
+                _dat[10] = '\0';
+                screen_print(fb, 6, 0, _dat);
+                screen_print(fb, 15, 0, "...");
+                screen_print(fb, 18, 0, &_dat[_len - 3]);
+            } else {
+                screen_print(fb, 6, 0, _dat);
+            }
             free(dat.data);
             break;
         case SCR_IP:
