@@ -33,7 +33,7 @@ void screen_task(void *arg)
     };
     res = i2c_new_master_bus(&bus_config, &i2c_bus);
     if (res != ESP_OK)
-        goto fail;
+        goto fail1;
 
     esp_lcd_panel_io_handle_t     io_handle = NULL;
     esp_lcd_panel_io_i2c_config_t io_config = {
@@ -46,7 +46,7 @@ void screen_task(void *arg)
     };
     res = esp_lcd_new_panel_io_i2c(i2c_bus, &io_config, &io_handle);
     if (res != ESP_OK)
-        goto fail;
+        goto fail2;
 
     esp_lcd_panel_handle_t     panel_handle = NULL;
     esp_lcd_panel_dev_config_t panel_config = {
@@ -55,27 +55,32 @@ void screen_task(void *arg)
     };
     res = esp_lcd_new_panel_ssd1306(io_handle, &panel_config, &panel_handle);
     if (res != ESP_OK)
-        goto fail;
+        goto fail3;
 
     res = esp_lcd_panel_reset(panel_handle);
     if (res != ESP_OK)
-        goto fail;
+        goto fail4;
 
     res = esp_lcd_panel_init(panel_handle);
-    while (res != ESP_OK) {
-        vTaskDelay(2);
-        res = esp_lcd_panel_init(panel_handle);
-    }
+    if (res != ESP_OK)
+        goto fail4;
+
     esp_lcd_panel_disp_on_off(panel_handle, true);
     esp_lcd_panel_mirror(panel_handle, true, true);
 
     uint8_t *fb = calloc(1, 1024);
     if (fb == NULL)
-        goto fail;
+        goto fail4;
 
     screen_loop(panel_handle, fb);
 
-fail:
+fail4:
+    esp_lcd_panel_del(panel_handle);
+fail3:
+    esp_lcd_panel_io_del(io_handle);
+fail2:
+    i2c_del_master_bus(i2c_bus);
+fail1:
     vTaskDelete(NULL);
 }
 
