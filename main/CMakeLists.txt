@@ -38,6 +38,10 @@ if (CONFIG_X_SCREEN_ENABLE)
     list(APPEND srcs screen.c)
 endif()
 
+if (CONFIG_X_NET_ENABLE)
+    list(APPEND srcs net.c)
+endif()
+
 idf_component_register(
     SRCS "${srcs}"
     INCLUDE_DIRS include

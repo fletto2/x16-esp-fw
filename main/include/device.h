@@ -16,6 +16,13 @@
 #define DOS_CMD_MACPTR 9
 #define DOS_CMD_END    DOS_CMD_MACPTR
 
+#define NET_CMD_START NET_CMD_OPEN
+#define NET_CMD_OPEN  10
+#define NET_CMD_SEND  11
+#define NET_CMD_RECV  12
+#define NET_CMD_POLL  13
+#define NET_CMD_END   NET_CMD_POLL
+
 struct device_iface {
     void (*start)(struct device_iface *i);
     void (*cmd)(struct device_iface *i, uint8_t cmd, uint8_t *data);

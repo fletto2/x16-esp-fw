@@ -21,6 +21,10 @@ void     device_exec(struct device *dev);
 uint32_t device_loop(struct device *dev);
 uint32_t device_spi_xfer(struct device *dev, spi_slave_chan_t chan);
 
+#if CONFIG_X_NET_ENABLE == 1
+struct device_iface *net_init();
+#endif
+
 void device_task(void *arg)
 {
     size_t i = 0;
