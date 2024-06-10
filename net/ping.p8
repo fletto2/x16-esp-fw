@@ -1,6 +1,7 @@
 %import textio
 %import floats
 %import shared_floats_functions
+%import conv
 %zeropage basicsafe
 %encoding iso
 %option enable_floats
@@ -69,6 +70,7 @@ net_poll {
 
 main {
     %option force_output
+    ubyte[4] ip
 
     sub asmhack() {
         %asminclude "net.asm"
@@ -150,7 +152,7 @@ main {
         ubyte time_end_overflow
         ubyte time_overflow
 
-        for seq in 0 to 19 {
+        for seq in 0 to 9 {
             icmp_echo[0] = $0008         ; type = 8, code = 0
             icmp_echo[2] = $1234         ; identifier
             icmp_echo[3] = seq           ; sequence number
@@ -180,7 +182,9 @@ main {
             time_end_overflow = time_overflow
             via2_ier = %01000000
 
-            txt.print("0 bytes from 192.168.1.254: icmp_seq=")
+            txt.print("0 bytes from ")
+            print_ip()
+            txt.print(": icmp_seq=")
             txt.print_ub(icmp_resp[20 + 6])
             txt.print(" ttl=")
             txt.print_ub(icmp_resp[8])
@@ -202,21 +206,66 @@ main {
         via2_ier = %01000000
     }
 
+    sub read_ip() {
+        ubyte[80] buf
+        ubyte sz
+        ubyte i
+        ubyte ip_part = 0
+        uword next_chunk = &buf
+
+        txt.print("Enter IPv4 address: ")
+        sz = txt.input_chars(buf)
+
+        for i in 0 to sz {
+            if buf[i] != '.' and i != sz {
+                continue
+            }
+
+            buf[i] = 0
+
+            ip[ip_part] = conv.str2ubyte(next_chunk)
+
+            if cx16.r15 == 0 {
+                txt.print("\rInvalid address\r")
+                goto read_ip
+            }
+
+            next_chunk = &buf[i + 1]
+            ip_part += 1
+        }
+
+        txt.nl()
+    }
+
+    sub print_ip() {
+        txt.print_ub(ip[0])
+        txt.print(".")
+        txt.print_ub(ip[1])
+        txt.print(".")
+        txt.print_ub(ip[2])
+        txt.print(".")
+        txt.print_ub(ip[3])
+    }
+
     sub start() {
         native()
         irq_setup()
         txt.iso()
 
-        net_open.ip[0] = 192
-        net_open.ip[1] = 168
-        net_open.ip[2] = 1
-        net_open.ip[3] = 254
+        read_ip()
+
+        net_open.ip[0] = ip[0]
+        net_open.ip[1] = ip[1]
+        net_open.ip[2] = ip[2]
+        net_open.ip[3] = ip[3]
         net_open.ip_ty = net.IP_V4
         net_open.socket = 0
         net_open.socket_ty = net.SOCK_RAW
         net_open.go()
         
-        txt.print("PING 192.168.1.254, 0(28) bytes of data.")
+        txt.print("PING ")
+        print_ip()
+        txt.print(", 0(28) bytes of data.")
         txt.nl()
 
         ping()
