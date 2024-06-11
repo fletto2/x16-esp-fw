@@ -27,11 +27,6 @@ void    net_poll(struct net_iface *net, uint8_t *sockets_out);
 uint8_t net_raw_recv_fn(void *arg, struct raw_pcb *pcb, struct pbuf *p, const ip_addr_t *addr)
 {
     struct net_socket   *s = (struct net_socket *)arg;
-    struct icmp_echo_hdr iecho;
-
-    memcpy(&iecho, p->payload + 20, sizeof(struct icmp_echo_hdr));
-    //LOG(net, "type %u, code %u, chksum %u, id %u, seqno %u", (unsigned)iecho.type, (unsigned)iecho.code, (unsigned)iecho.chksum, (unsigned)iecho.id, (unsigned)iecho.seqno);
-
     s->pb = p;
     return 1;
 }
@@ -128,7 +123,8 @@ ip_addr_t *net_ip2lwip(struct net_ip *ip)
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type)
 {
     struct net_socket *s;
-    //LOG(net, "net_open(%s, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type);
+    LOG_IF(net, "net_open(%s, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type);
+
     switch (type) {
     case SOCK_RAW:
         s = &net->s[socket];
@@ -152,9 +148,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     struct net_socket *s = &net->s[socket];
     struct pbuf       *pb;
 
-    //LOG(net, "net_send(%u, %u)", (unsigned)socket, (unsigned)size);
-    //ESP_DRAM_LOGE("net", "%u", (unsigned)data[6]);
-    //ESP_LOG_BUFFER_HEXDUMP("net", data, size, ESP_LOG_ERROR);
+    LOG_IF(net, "net_send(%u, %u)", (unsigned)socket, (unsigned)size);
 
     switch (s->type) {
     case SOCK_RAW:
@@ -173,7 +167,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out)
 {
     struct net_socket *s = &net->s[socket];
-    //LOG(net, "net_recv(%u, %u)", (unsigned)socket, (unsigned)size);
+    LOG_IF(net, "net_recv(%u, %u)", (unsigned)socket, (unsigned)size);
 
     switch (s->type) {
     case SOCK_RAW:
@@ -195,7 +189,7 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 
 void net_poll(struct net_iface *net, uint8_t *sockets_out)
 {
-    //LOG(net, "net_poll()");
+    LOG_IF(net, "net_poll()");
 
     for (int i = 0; i < 4; i++) {
         struct net_socket *s = &net->s[i];

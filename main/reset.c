@@ -333,6 +333,8 @@ void reset_cfg_log(char *val)
             g_log_options.sd = true;
         } else if (strcmp(val, "reset") == 0) {
             g_log_options.reset = true;
+        } else if (strcmp(val, "net") == 0) {
+            g_log_options.net = true;
         }
 
         val = next + 1;

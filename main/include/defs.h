@@ -99,6 +99,7 @@ extern struct log_options {
     bool usb;
     bool sd;
     bool reset;
+    bool net;
 
     // Keep wifi at the end so the memset(..., sizeof(struct log_options) - 1)
     // in reset_cfg_log works as intended
