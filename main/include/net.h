@@ -2,6 +2,7 @@
 
 #include <lwip/ip_addr.h>
 #include <lwip/raw.h>
+#include <lwip/tcp.h>
 
 #include "device.h"
 
@@ -9,9 +10,11 @@
 #define IP_V6 6
 
 #define SOCK_RAW     0
+#define SOCK_TCP     1
 #define SOCK_INVALID 0xFF
 
-#define SOCK_STAT_HAS_DATA 1
+#define SOCK_STAT_HAS_DATA  1
+#define SOCK_STAT_CONNECTED 2
 
 struct net_buf {
     uint8_t        *data;
@@ -28,6 +31,7 @@ struct net_ip {
 struct net_socket {
     union {
         struct raw_pcb *raw_pcb;
+        struct tcp_pcb *tcp_pcb;
     };
     uint8_t         type;
     uint8_t         status;
@@ -58,3 +62,14 @@ struct net_recv_args {
     uint8_t  socket;
     uint16_t size;
 } __attribute__((packed));
+
+struct net_tcpip_open_args {
+    struct net_socket *s;
+    uint16_t port;
+};
+
+struct net_tcpip_send_args {
+    struct net_socket *s;
+    uint8_t *data;
+    uint16_t size;
+};

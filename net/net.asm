@@ -21,6 +21,14 @@
 	NET_CMD_RECV = 12
 	NET_CMD_POLL = 13
 
+cx16	.proc
+	r0L = $02
+	r1L = $04
+	r1H = $05
+	r2L = $06
+	r2H = $07
+	.endproc
+
 spi_start_request .macro
 	; Enable CS
 	lda #cs_clock
@@ -175,15 +183,24 @@ spi_end_response .macro
         .endmacro
 
 
-net_open:
+	.weak
+	prog8 = 1
+	.endweak
+	.if prog8 == 1
+	.dsection code
+	.endif
+	.section code
+
+net_open .proc
 	pha
 	lda #NET_CMD_OPEN
 	pha
-	lda #20
+	lda #24
 	sta cx16.r0L
 	jmp spi_txrx_zp
+	.endproc
 
-net_send:
+net_send .proc
 	pha
 	lda #NET_CMD_SEND
 	pha
@@ -259,8 +276,9 @@ net_send:
 
 +	#spi_end_response
 	rts
+	.endproc
 
-net_recv:
+net_recv .proc
         pha
         lda #NET_CMD_RECV
         pha
@@ -339,8 +357,9 @@ net_recv:
 
         #spi_end_response
         rts
+	.endproc
 
-net_poll:
+net_poll .proc
         pha
         lda #NET_CMD_POLL
         pha
@@ -381,8 +400,9 @@ net_poll:
 
 +	#spi_end_response
 	rts
+	.endproc
 
-spi_txrx:
+spi_txrx .proc
 	#spi_start_request
 
 	; Garbage padding bytes
@@ -422,8 +442,9 @@ spi_txrx:
 	beq +
 	sec
 +	rts
+	.endproc
 
-spi_txrx_zp:
+spi_txrx_zp .proc
 	#spi_start_request
 
 	; Garbage padding bytes
@@ -472,3 +493,5 @@ spi_txrx_zp:
 
 +	#spi_end_response
 	rts
+	.endproc
+	.endsection

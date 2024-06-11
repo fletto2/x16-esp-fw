@@ -8,6 +8,8 @@
 #include <lwip/inet_chksum.h>
 #include <lwip/ip_addr.h>
 #include <lwip/raw.h>
+#include <lwip/tcp.h>
+#include <lwip/tcpip.h>
 #include <sys/param.h>
 
 #include "defs.h"
@@ -26,6 +28,10 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 void    net_poll(struct net_iface *net, uint8_t *sockets_out);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
+
+void net_tcpip_open(void *arg);
+void net_tcpip_send(void *arg);
+void net_tcpip_close(void *arg);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
 {
@@ -65,6 +71,33 @@ uint8_t net_raw_recv_fn(void *arg, struct raw_pcb *pcb, struct pbuf *pb, const i
     pbuf_free(pb);
 
     return 1;
+}
+
+err_t net_tcp_connected_fn(void *arg, struct tcp_pcb *pcb, err_t err)
+{
+    struct net_socket *s = (struct net_socket *)arg;
+
+    s->status |= SOCK_STAT_CONNECTED;
+
+    return ERR_OK;
+}
+
+err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err)
+{
+    static uint16_t    num_bytes = 0;
+    struct net_socket *s = (struct net_socket *)arg;
+
+    if (pb == NULL)
+        return ERR_OK;
+
+    net_sock_add_pbuf(s, pb);
+    tcp_recved(pcb, pb->len);
+    pbuf_free(pb);
+
+    num_bytes += pb->len;
+    LOG_IF(net, "tcp_recv %u bytes", (unsigned)num_bytes);
+
+    return ERR_OK;
 }
 
 struct device_iface *net_init()
@@ -139,6 +172,9 @@ void net_iface_stop(struct device_iface *i)
         case SOCK_RAW:
             raw_remove(s->raw_pcb);
             break;
+        case SOCK_TCP:
+            tcpip_callback_with_block(net_tcpip_close, s->tcp_pcb, 0);
+            break;
         default:
             break;
         }
@@ -163,19 +199,27 @@ ip_addr_t *net_ip2lwip(struct net_ip *ip)
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg0, uint8_t arg1)
 {
     struct net_socket *s;
-    LOG_IF(net, "net_open(%s, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0);
+    LOG_IF(net, "net_open(%s, %u, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0, (unsigned)arg1);
+
+    s = &net->s[socket];
+    s->type = type;
+    s->ip = *ip;
 
     switch (type) {
     case SOCK_RAW:
-        s = &net->s[socket];
-        s->type = type;
-        s->ip = *ip;
         s->raw_pcb = raw_new(arg0);
         if (s->raw_pcb == NULL)
             return 1;
 
         raw_recv(s->raw_pcb, net_raw_recv_fn, s);
         break;
+    case SOCK_TCP: {
+        struct net_tcpip_open_args args = {
+            .s = s,
+            .port = (uint16_t)arg0 | ((uint16_t)arg1 << 8)
+        };
+        tcpip_callback_with_block(net_tcpip_open, &args, 1);
+    } break;
     default:
         return 1;
     }
@@ -196,6 +240,16 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         memcpy(pb->payload, data, size);
         raw_sendto(s->raw_pcb, pb, net_ip2lwip(&s->ip));
         *size_out = size;
+        return 0;
+    case SOCK_TCP:
+        LOG_IF(net, "TCP send: %x", (unsigned)*data);
+        struct net_tcpip_send_args args = {
+            .s = s,
+            .data = data,
+            .size = size
+        };
+        tcpip_callback_with_block(net_tcpip_send, &args, 1);
+
         return 0;
     default:
         break;
@@ -240,11 +294,54 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 
 void net_poll(struct net_iface *net, uint8_t *sockets_out)
 {
-    LOG_IF(net, "net_poll() -> [0] = %u, [1] = %u, [2] = %u, [3] = %u",
-        net->s[0].status, net->s[1].status, net->s[2].status, net->s[3].status);
-
     for (int i = 0; i < 4; i++) {
         struct net_socket *s = &net->s[i];
         sockets_out[i] = s->status;
     }
+
+    LOG_IF(net, "net_poll() -> [0] = %u, [1] = %u, [2] = %u, [3] = %u",
+        sockets_out[0], sockets_out[1], sockets_out[2], sockets_out[3]);
+}
+
+void net_tcp_err_fn(void *arg, err_t err)
+{
+    LOG(net, "tcp_err %d", (int)err);
+}
+
+err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
+{
+    LOG_IF(net, "tcp_sent %u", (unsigned)len);
+    return ERR_OK;
+}
+
+void net_tcpip_open(void *arg)
+{
+    struct net_tcpip_open_args *args = (struct net_tcpip_open_args *)arg;
+    args->s->tcp_pcb = tcp_new();
+    tcp_connect(args->s->tcp_pcb, net_ip2lwip(&args->s->ip), args->port, net_tcp_connected_fn);
+
+    tcp_arg(args->s->tcp_pcb, args->s);
+    tcp_recv(args->s->tcp_pcb, net_tcp_recv_fn);
+    tcp_err(args->s->tcp_pcb, net_tcp_err_fn);
+    tcp_sent(args->s->tcp_pcb, net_tcp_sent_fn);
+    tcp_nagle_disable(args->s->tcp_pcb);
+}
+
+void net_tcpip_send(void *arg)
+{
+    struct net_tcpip_send_args *args = (struct net_tcpip_send_args *)arg;
+    err_t                       err;
+
+    err = tcp_write(args->s->tcp_pcb, args->data, args->size, TCP_WRITE_FLAG_COPY);
+    if (err != ERR_OK)
+        LOG(net, "tcp_write error: %d", (int)err);
+
+    err = tcp_output(args->s->tcp_pcb);
+    if (err != ERR_OK)
+        LOG(net, "tcp_output error: %d", (int)err);
+}
+
+void net_tcpip_close(void *arg)
+{
+    tcp_close((struct tcp_pcb *)arg);
 }
