@@ -45,7 +45,8 @@ struct net_open_args {
     struct net_ip addr;
     uint8_t       socket;
     uint8_t       type;
-    uint8_t       arg;
+    uint8_t       arg0;
+    uint8_t       arg1;
 };
 
 struct net_send_args {
