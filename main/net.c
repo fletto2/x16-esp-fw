@@ -8,6 +8,7 @@
 #include <lwip/inet_chksum.h>
 #include <lwip/ip_addr.h>
 #include <lwip/raw.h>
+#include <sys/param.h>
 
 #include "defs.h"
 #include "device.h"
@@ -24,10 +25,45 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 void    net_poll(struct net_iface *net, uint8_t *sockets_out);
 
-uint8_t net_raw_recv_fn(void *arg, struct raw_pcb *pcb, struct pbuf *p, const ip_addr_t *addr)
+void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
+
+void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
 {
-    struct net_socket   *s = (struct net_socket *)arg;
-    s->pb = p;
+    struct net_buf *buf = malloc(sizeof(struct net_buf));
+    if (buf == NULL) {
+        LOG(net, "failed to allocate net_buf");
+        return;
+    }
+
+    buf->data = malloc(pb->len);
+    buf->len = pb->len;
+    buf->pos = 0;
+    buf->next = NULL;
+    if (buf->data == NULL) {
+        LOG(net, "failed to allocate net_buf->data");
+        free(buf);
+        return;
+    }
+
+    memcpy(buf->data, pb->payload, pb->len);
+
+    if (s->btail != NULL)
+        s->btail->next = buf;
+    s->btail = buf;
+
+    if (s->bhead == NULL)
+        s->bhead = buf;
+
+    s->status |= SOCK_STAT_HAS_DATA;
+}
+
+uint8_t net_raw_recv_fn(void *arg, struct raw_pcb *pcb, struct pbuf *pb, const ip_addr_t *addr)
+{
+    struct net_socket *s = (struct net_socket *)arg;
+
+    net_sock_add_pbuf(s, pb);
+    pbuf_free(pb);
+
     return 1;
 }
 
@@ -45,14 +81,11 @@ struct device_iface *net_init()
             .cmd_start = NET_CMD_START,
             .cmd_end = NET_CMD_END }
     };
+    memset(net_iface->s, 0, sizeof(struct net_socket) * 4);
     net_iface->s[0].type = SOCK_INVALID;
-    net_iface->s[0].pb = NULL;
     net_iface->s[1].type = SOCK_INVALID;
-    net_iface->s[1].pb = NULL;
     net_iface->s[2].type = SOCK_INVALID;
-    net_iface->s[2].pb = NULL;
     net_iface->s[3].type = SOCK_INVALID;
-    net_iface->s[3].pb = NULL;
 
     return (struct device_iface *)net_iface;
 }
@@ -109,6 +142,13 @@ void net_iface_stop(struct device_iface *i)
         default:
             break;
         }
+
+        for (struct net_buf *buf = s->bhead; buf != NULL;) {
+            struct net_buf *next = buf->next;
+            free(buf->data);
+            free(buf);
+            buf = next;
+        }
     }
 }
 
@@ -164,45 +204,47 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     return 1;
 }
 
-uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out)
+uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t len, uint16_t *size_out)
 {
+    uint16_t           left = len, taken = 0;
     struct net_socket *s = &net->s[socket];
-    LOG_IF(net, "net_recv(%u, %u)", (unsigned)socket, (unsigned)size);
+    LOG_IF(net, "net_recv(%u, %u)", (unsigned)socket, (unsigned)len);
 
-    switch (s->type) {
-    case SOCK_RAW:
-        if (s->pb == NULL) {
-            return 1;
+    *size_out = 0;
+    while (left > 0) {
+        struct net_buf *buf = s->bhead;
+        if (buf == NULL)
+            break;
+
+        taken = MIN(buf->len, left);
+        memcpy(data, buf->data + buf->pos, taken);
+        buf->pos += taken;
+        buf->len -= taken;
+        left -= taken;
+        *size_out += taken;
+
+        if (buf->len == 0) {
+            s->bhead = buf->next;
+            free(buf->data);
+            free(buf);
+
+            if (s->bhead == NULL) {
+                s->btail = NULL;
+                s->status &= ~SOCK_STAT_HAS_DATA;
+            }
         }
-        memcpy(data, s->pb->payload, size);
-        pbuf_free(s->pb);
-        s->pb = NULL;
-
-        *size_out = size;
-        return 0;
-    default:
-        break;
     }
 
-    return 1;
+    return 0;
 }
 
 void net_poll(struct net_iface *net, uint8_t *sockets_out)
 {
-    LOG_IF(net, "net_poll()");
+    LOG_IF(net, "net_poll() -> [0] = %u, [1] = %u, [2] = %u, [3] = %u",
+        net->s[0].status, net->s[1].status, net->s[2].status, net->s[3].status);
 
     for (int i = 0; i < 4; i++) {
         struct net_socket *s = &net->s[i];
-        switch (s->type) {
-        case SOCK_RAW:
-            if (s->pb == NULL) {
-                sockets_out[i] = 0;
-            } else {
-                sockets_out[i] = 1;
-            }
-            break;
-        default:
-            break;
-        }
+        sockets_out[i] = s->status;
     }
 }

@@ -11,6 +11,15 @@
 #define SOCK_RAW     0
 #define SOCK_INVALID 0xFF
 
+#define SOCK_STAT_HAS_DATA 1
+
+struct net_buf {
+    uint8_t        *data;
+    struct net_buf *next;
+    size_t          pos;
+    size_t          len;
+};
+
 struct net_ip {
     uint8_t data[16];
     uint8_t type;
@@ -20,9 +29,11 @@ struct net_socket {
     union {
         struct raw_pcb *raw_pcb;
     };
-    uint8_t       type;
-    struct net_ip ip;
-    struct pbuf *pb;
+    uint8_t         type;
+    uint8_t         status;
+    struct net_ip   ip;
+    struct net_buf *bhead;
+    struct net_buf *btail;
 };
 
 struct net_iface {
