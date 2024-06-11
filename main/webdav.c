@@ -22,6 +22,7 @@ esp_err_t webdav_unimp(httpd_req_t *req);
 esp_err_t webdav_get(httpd_req_t *req);
 esp_err_t webdav_options(httpd_req_t *req);
 esp_err_t webdav_propfind(httpd_req_t *req);
+esp_err_t webdav_proppatch(httpd_req_t *req);
 esp_err_t webdav_delete(httpd_req_t *req);
 esp_err_t webdav_patch(httpd_req_t *req);
 esp_err_t webdav_put(httpd_req_t *req);
@@ -33,6 +34,7 @@ const struct http_hdlr HANDLERS[] = {
     { HTTP_GET, webdav_get },
     { HTTP_OPTIONS, webdav_options },
     { HTTP_PROPFIND, webdav_propfind },
+    { HTTP_PROPPATCH, webdav_proppatch },
     { HTTP_DELETE, webdav_delete },
     { HTTP_PATCH, webdav_patch },
     { HTTP_PUT, webdav_put },
@@ -45,7 +47,6 @@ const struct http_hdlr HANDLERS[] = {
     { HTTP_CONNECT, webdav_unimp },
     { HTTP_COPY, webdav_unimp },
     { HTTP_MOVE, webdav_unimp },
-    { HTTP_PROPPATCH, webdav_unimp },
 };
 
 const char *MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
@@ -232,6 +233,12 @@ esp_err_t webdav_propfind(httpd_req_t *req)
     httpd_resp_sendstr_chunk(req, "</D:multistatus>");
 
     return httpd_resp_send_chunk(req, NULL, 0);
+}
+
+esp_err_t webdav_proppatch(httpd_req_t *req)
+{
+    LOG_IF(webdav, "PROPPATCH -> PROPFIND");
+    return webdav_propfind(req);
 }
 
 void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
