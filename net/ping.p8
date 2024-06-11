@@ -10,6 +10,8 @@ net {
     const byte IP_V4 = 4
     const byte IP_V6 = 4
 
+    const byte IP_PROTO_ICMP = 1
+
     const byte SOCK_RAW = 0
 }
 
@@ -18,6 +20,7 @@ net_open {
     &ubyte ip_ty = $0014
     &ubyte socket = $0015
     &ubyte socket_ty = $0016
+    &ubyte socket_arg = $0017
 
     &ubyte res = $0004
 
@@ -261,6 +264,7 @@ main {
         net_open.ip_ty = net.IP_V4
         net_open.socket = 0
         net_open.socket_ty = net.SOCK_RAW
+        net_open.socket_arg = net.IP_PROTO_ICMP
         net_open.go()
         
         txt.print("PING ")

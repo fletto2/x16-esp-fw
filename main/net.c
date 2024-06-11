@@ -20,7 +20,7 @@ void net_iface_stop(struct device_iface *i);
 
 ip_addr_t *net_ip2lwip(struct net_ip *ip);
 
-uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type);
+uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg);
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 void    net_poll(struct net_iface *net, uint8_t *sockets_out);
@@ -103,7 +103,7 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         memcpy(&args, data + 4, sizeof(struct net_open_args));
 
         data[0] = 1;
-        data[1] = net_open(net, &args.addr, args.socket, args.type);
+        data[1] = net_open(net, &args.addr, args.socket, args.type, args.arg);
     } break;
     case NET_CMD_SEND: {
         struct net_send_args args;
@@ -160,17 +160,17 @@ ip_addr_t *net_ip2lwip(struct net_ip *ip)
     return &lwip_ip;
 }
 
-uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type)
+uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg)
 {
     struct net_socket *s;
-    LOG_IF(net, "net_open(%s, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type);
+    LOG_IF(net, "net_open(%s, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg);
 
     switch (type) {
     case SOCK_RAW:
         s = &net->s[socket];
         s->type = type;
         s->ip = *ip;
-        s->raw_pcb = raw_new(IP_PROTO_ICMP);
+        s->raw_pcb = raw_new(arg);
         if (s->raw_pcb == NULL)
             return 1;
 
