@@ -35,6 +35,16 @@ xy8	.macro
 	sep #$10
 	.endmacro
 
+am16	.macro
+	.al
+	rep #$20
+	.endmacro
+
+am8	.macro
+	.as
+	sep #$20
+	.endmacro
+
 strptr = $22
 
 	.section main
@@ -54,15 +64,14 @@ main
 	.xs
 
 	jsr get_ip
+	lda #$0d
+	jsr kernal.CHROUT
+	jsr get_port
 
 	lda #net.IP_V4
 	sta net.open.ip_ty
 	lda #net.SOCK_TCP
 	sta net.open.socket_ty
-	lda #<128
-	sta net.open.socket_arg0
-	lda #>128
-	sta net.open.socket_arg1
 	jsr net_open
 
 	#xy16
@@ -83,10 +92,10 @@ main
 	lda #$93
 	jsr kernal.CHROUT
 
-poll	jsr net_poll
+_poll	jsr net_poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_HAS_DATA
-	beq key
+	beq _key
 
 	stz net.recv.socket
 	lda #32
@@ -100,7 +109,7 @@ poll	jsr net_poll
 
 	ldx #0
 -	cpx net.recv.recv_sz
-	beq key
+	beq _key
 	lda tmp_str, x
 	cmp #$8f
 	beq +
@@ -110,9 +119,9 @@ poll	jsr net_poll
 +	inx
 	bra -
 
-key	jsr kernal.GETIN
+_key	jsr kernal.GETIN
 	cmp #0
-	beq poll
+	beq _poll
 	sta tmp_str
 	stz net.send.socket 
 	lda #1
@@ -123,7 +132,7 @@ key	jsr kernal.GETIN
 	lda #>tmp_str
 	sta net.send.buf + 1
 	jsr net_send
-	bra poll
+	bra _poll
 
 +	sec
 	xce
@@ -173,30 +182,38 @@ bad	clc
 good	rts
 	.endproc
 
-get_ip	.proc
-	#xy16
-	ldx #enter_ip_str
-	jsr printstr
-	.xs
-
+	; input string from user
+	; Args
+	;   Y - max length
+	; Result
+	;   Y - length
+	; Clobbers
+	;   A
+	;   X
+	;   Y
+	; Mode
+	;   Px = 1
+	;   Pm = 1
+get_str	.proc
+	sty strlen+1
 	ldy #0
--	phy
+key	phy
 	jsr kernal.GETIN
 	ply
 	cmp #$00
-	beq -
+	beq key
 	cmp #$0d
 	beq enter
 	cmp #$14
 	beq back
-	cpy #15
-	beq -
+strlen	cpy #0
+	beq key
 	sta tmp_str, y
 	jsr kernal.CHROUT
 	iny
-	bra -
+	bra key
 back	cpy #0
-	beq -
+	beq key
 	dey
 	lda #$9d	; cursor left
 	jsr kernal.CHROUT
@@ -204,72 +221,47 @@ back	cpy #0
 	jsr kernal.CHROUT
 	lda #$9d	; cursor left
 	jsr kernal.CHROUT
-	bra -
-enter
+	bra key
+enter	rts
+	.endproc
+
+get_ip	.proc
+	#xy16
+	ldx #enter_ip_str
+	jsr printstr
+	.xs
+
+getstr	ldy #15
+	jsr get_str
 	stz ip_idx
 	dey
 	sty tmp_str_end
 	ldx #0
 	ldy #0
--	lda tmp_str, x
+chr	lda tmp_str, x
 	cmp #'.'
-	bne +
+	bne notdot
 	dex
 	dey
 	bra num
-+	sta num_str, y
+notdot	sta num_str, y
 	cpx tmp_str_end
 	beq num
-+	cpy #2
+	cpy #2
 	beq num
 	inx
 	iny
-	bra -
-num
-	phx
-	sty num_str_end
-	ldx #0
-	lda #0
-	pha
-digit
-	lda $01, s
-	clc
-	rol
-	rol
-	rol
-	clc
-	adc $01, s
-	adc $01, s
-	sta $01, s
-	lda num_str, x
-	phx
-	phy
-	jsr kernal.CHROUT
-	ply
-	plx
-	lda num_str, x
-	sec
-	sbc #$30
-	clc
-	adc $01, s
-	sta $01, s
-	cpx num_str_end
-	beq num_done
-	inx
-	bra digit
-num_done pla
-	ldx ip_idx
-	phx
-	phy
-	pha
-	lda #$20
-	jsr kernal.CHROUT
-	txa
-	adc #$30
-	jsr kernal.CHROUT
-	pla
-	ply
-	plx
+	bra chr
+num	phx
+	jsr str2bin8
+	bcc valid
+	#xy16
+	ldx #invalid_ip_str
+	jsr printstr
+	.xs
+	ldy #0
+	bra getstr
+valid	ldx ip_idx
 	sta net.open.ip, x
 	inx
 	cpx #4
@@ -279,15 +271,130 @@ num_done pla
 	inx
 	inx
 	ldy #0
-	phx
-	phy
-	lda #$0d
-	jsr kernal.CHROUT
-	ply
-	plx
-	bra -
+	bra chr
 done	plx
 	rts
+	.endproc
+
+get_port .proc
+	#xy16
+	ldx #enter_port_str
+	jsr printstr
+	.xs
+getstr	ldy #5
+	jsr get_str
+	dey
+	phy
+cpystr	lda tmp_str, y
+	sta num_str, y
+	dey
+	bpl cpystr
+	#am16
+	ply
+	jsr str2bin16
+	bcc valid
+	#am8
+	#xy16
+	ldx #invalid_port_str
+	jsr printstr
+	.xs
+	bra getstr
+valid	sta net.open.socket_arg0
+	#am8
+	rts
+	.endproc
+
+str2bin_ .macro
+	; convert string in num_str[0:num_str_end] to unsigned integer
+	; Args
+	;   num_str - number
+	;   num_str_end - last character of number
+	; Result
+	;   A - integer result
+	;   C - set if overflow or invalid
+	; Clobbers
+	;   X
+	; Mode
+	;   Pm = 0 - 16-bit result
+	;   Pm = 1 - 8-bit result
+	;   Px = 1
+	sty num_str_end
+	ldx #0
+	lda #0
+	pha
+digit
+	lda $01, s
+	clc
+	rol a
+	bcs num_bad
+	rol a
+	bcs num_bad
+	rol a
+	bcs num_bad
+	adc $01, s
+	bcs num_bad
+	adc $01, s
+	bcs num_bad
+	sta $01, s
+	lda num_str, x
+	and #$ff
+	cmp #$30
+	bmi num_bad
+	cmp #$3a
+	bpl num_bad
+	sec
+	sbc #$30
+	clc
+	adc $01, s
+	bcs num_bad
+	sta $01, s
+	cpx num_str_end
+	beq num_good
+	inx
+	bra digit
+num_good
+	clc
+	pla
+	rts
+num_bad
+	sec
+	pla
+	rts
+	.endmacro
+
+
+	; convert string in num_str[0:num_str_end] to unsigned integer
+	; Args
+	;   num_str - number
+	;   num_str_end - last character of number
+	; Result
+	;   A - integer result
+	;   C - set if overflow or invalid
+	; Clobbers
+	;   X
+	; Mode
+	;   Pm = 0
+	;   Px = 1
+str2bin16 .proc
+	.al
+	#str2bin_
+	.endproc
+
+	; convert string in num_str[0:num_str_end] to unsigned integer
+	; Args
+	;   num_str - number
+	;   num_str_end - last character of number
+	; Result
+	;   A - integer result
+	;   C - set if overflow or invalid
+	; Clobbers
+	;   X
+	; Mode
+	;   Pm = 1
+	;   Px = 1
+str2bin8 .proc
+	.as
+	#str2bin_
 	.endproc
 
 	.endsection
@@ -301,14 +408,20 @@ waiting_str
 	.null "WAITING...", $0d
 connected_str
 	.null "SOCKET CONNECTED", $0d
+invalid_ip_str
+	.text $0d, "INVALID IP", $0d
 enter_ip_str
-	.null "ENTER IP ADDRESS: "
+	.null "ENTER IP: "
+invalid_port_str
+	.text $0d, "INVALID PORT", $0d
+enter_port_str
+	.null "ENTER PORT: "
 tmp_str
 	.fill 32, 0
 tmp_str_end
 	.fill 1
 num_str
-	.fill 3, 0
+	.fill 5, 0
 num_str_end
 	.fill 1
 ip_idx
