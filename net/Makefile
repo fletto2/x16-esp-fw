@@ -7,7 +7,7 @@ PING_SRC = ping.p8
 TCPTEST_SRC = tcptest.asm api.asm net.asm
 TERM_SRC = term.asm api.asm net.asm
 
-all: $(BUILD)/ping.prg $(BUILD)/tcptest.prg
+all: $(BUILD)/ping.prg $(BUILD)/tcptest.prg $(BUILD)/term.prg
 
 $(BUILD):
 	@mkdir build

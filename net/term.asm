@@ -39,24 +39,22 @@ strptr = $22
 
 	.section main
 main
-	clc
+	jsr cpu_check
+	bcs +
+	rts
+
++	clc
 	xce
 
 	jsr do_80x24
 
 	#xy16
-	ldx #test_str
+	ldx #term_str
 	jsr printstr
 	.xs
 
-	lda #192
-	sta net.open.ip
-	lda #168
-	sta net.open.ip + 1
-	lda #1
-	sta net.open.ip + 2
-	lda #95
-	sta net.open.ip + 3
+	jsr get_ip
+
 	lda #net.IP_V4
 	sta net.open.ip_ty
 	lda #net.SOCK_TCP
@@ -159,15 +157,160 @@ printstr .proc
 +	rts
 	.endproc
 
+	; check for 65c816
+	; Pc set if 65c816
+cpu_check .proc
+	clc
+	sep #$01
+	bcs good
+	ldx #0
+-	lda c816_req_str, x
+	beq bad
+	jsr kernal.CHROUT
+	inx
+	bra -
+bad	clc
+good	rts
+	.endproc
+
+get_ip	.proc
+	#xy16
+	ldx #enter_ip_str
+	jsr printstr
+	.xs
+
+	ldy #0
+-	phy
+	jsr kernal.GETIN
+	ply
+	cmp #$00
+	beq -
+	cmp #$0d
+	beq enter
+	cmp #$14
+	beq back
+	cpy #15
+	beq -
+	sta tmp_str, y
+	jsr kernal.CHROUT
+	iny
+	bra -
+back	cpy #0
+	beq -
+	dey
+	lda #$9d	; cursor left
+	jsr kernal.CHROUT
+	lda #$20	; space
+	jsr kernal.CHROUT
+	lda #$9d	; cursor left
+	jsr kernal.CHROUT
+	bra -
+enter
+	stz ip_idx
+	dey
+	sty tmp_str_end
+	ldx #0
+	ldy #0
+-	lda tmp_str, x
+	cmp #'.'
+	bne +
+	dex
+	dey
+	bra num
++	sta num_str, y
+	cpx tmp_str_end
+	beq num
++	cpy #2
+	beq num
+	inx
+	iny
+	bra -
+num
+	phx
+	sty num_str_end
+	ldx #0
+	lda #0
+	pha
+digit
+	lda $01, s
+	clc
+	rol
+	rol
+	rol
+	clc
+	adc $01, s
+	adc $01, s
+	sta $01, s
+	lda num_str, x
+	phx
+	phy
+	jsr kernal.CHROUT
+	ply
+	plx
+	lda num_str, x
+	sec
+	sbc #$30
+	clc
+	adc $01, s
+	sta $01, s
+	cpx num_str_end
+	beq num_done
+	inx
+	bra digit
+num_done pla
+	ldx ip_idx
+	phx
+	phy
+	pha
+	lda #$20
+	jsr kernal.CHROUT
+	txa
+	adc #$30
+	jsr kernal.CHROUT
+	pla
+	ply
+	plx
+	sta net.open.ip, x
+	inx
+	cpx #4
+	beq done
+	stx ip_idx
+	plx
+	inx
+	inx
+	ldy #0
+	phx
+	phy
+	lda #$0d
+	jsr kernal.CHROUT
+	ply
+	plx
+	bra -
+done	plx
+	rts
+	.endproc
+
 	.endsection
 
 	.section data
-test_str
-	.null "TCP TEST", $0d
+c816_req_str
+	.null "65C816 REQUIRED", $0d
+term_str
+	.null "TERMINAL", $0d
 waiting_str
 	.null "WAITING...", $0d
 connected_str
 	.null "SOCKET CONNECTED", $0d
+enter_ip_str
+	.null "ENTER IP ADDRESS: "
 tmp_str
 	.fill 32, 0
+tmp_str_end
+	.fill 1
+num_str
+	.fill 3, 0
+num_str_end
+	.fill 1
+ip_idx
+	.fill 1, 0
 	.endsection
