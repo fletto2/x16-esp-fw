@@ -178,6 +178,7 @@ void net_iface_stop(struct device_iface *i)
         default:
             break;
         }
+        s->type = SOCK_INVALID;
 
         for (struct net_buf *buf = s->bhead; buf != NULL;) {
             struct net_buf *next = buf->next;
