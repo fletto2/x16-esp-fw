@@ -53,6 +53,10 @@ struct net_open_args {
     uint8_t       arg1;
 };
 
+struct net_close_args {
+    uint8_t       socket;
+};
+
 struct net_send_args {
     uint8_t  socket;
     uint16_t size;

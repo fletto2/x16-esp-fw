@@ -22,7 +22,8 @@ GETIN = $ffe4
 CHROUT	= $ffd2
 SCREEN_MODE = $ff5f
 EXTAPI = $feab
-E_SCNSIZ = $0d
+	E_SCNSIZ = $0d
+enter_basic = $ff47
 	.endblock
 
 x16	.block
@@ -127,6 +128,8 @@ _poll	jsr net_poll
 _key	jsr kernal.GETIN
 	cmp #0
 	beq _poll
+	cmp #17
+	beq _quit
 	sta tmp_str
 	stz net.send.socket 
 	lda #1
@@ -139,9 +142,12 @@ _key	jsr kernal.GETIN
 	jsr net_send
 	bra _poll
 
-+	sec
+_quit
+	stz net.close.socket
+	jsr net_close
+	sec
 	xce
-	rts
+	jmp kernal.enter_basic
 	.endsection
 
 	.section code

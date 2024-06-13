@@ -19,6 +19,10 @@ SOCK_STAT_CONNECTED = 2
 	socket_arg1 = $0018
 		.endproc
 
+	close	.proc
+	socket	= $0004
+		.endproc
+
 	send	.proc
 	socket	= $0004
 	buf_sz	= $0005

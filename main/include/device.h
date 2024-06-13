@@ -18,9 +18,10 @@
 
 #define NET_CMD_START NET_CMD_OPEN
 #define NET_CMD_OPEN  10
-#define NET_CMD_SEND  11
-#define NET_CMD_RECV  12
-#define NET_CMD_POLL  13
+#define NET_CMD_CLOSE 11
+#define NET_CMD_SEND  12
+#define NET_CMD_RECV  13
+#define NET_CMD_POLL  14
 #define NET_CMD_END   NET_CMD_POLL
 
 struct device_iface {

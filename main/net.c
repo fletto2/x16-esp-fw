@@ -23,6 +23,7 @@ void net_iface_stop(struct device_iface *i);
 ip_addr_t *net_ip2lwip(struct net_ip *ip);
 
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg0, uint8_t arg1);
+uint8_t net_close(struct net_iface *net, uint8_t socket);
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 void    net_poll(struct net_iface *net, uint8_t *sockets_out);
@@ -138,6 +139,13 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         data[0] = 1;
         data[1] = net_open(net, &args.addr, args.socket, args.type, args.arg0, args.arg1);
     } break;
+    case NET_CMD_CLOSE: {
+        struct net_close_args args;
+        memcpy(&args, data + 4, sizeof(struct net_close_args));
+
+        data[0] = 1;
+        data[1] = net_close(net, args.socket);
+    } break;
     case NET_CMD_SEND: {
         struct net_send_args args;
         memcpy(&args, data + 4, sizeof(struct net_send_args));
@@ -166,26 +174,8 @@ void net_iface_stop(struct device_iface *i)
 {
     struct net_iface *net = (struct net_iface *)i;
 
-    for (int i = 0; i < 4; i++) {
-        struct net_socket *s = &net->s[i];
-        switch (s->type) {
-        case SOCK_RAW:
-            raw_remove(s->raw_pcb);
-            break;
-        case SOCK_TCP:
-            tcpip_callback_with_block(net_tcpip_close, s->tcp_pcb, 0);
-            break;
-        default:
-            break;
-        }
-        s->type = SOCK_INVALID;
-
-        for (struct net_buf *buf = s->bhead; buf != NULL;) {
-            struct net_buf *next = buf->next;
-            free(buf->data);
-            free(buf);
-            buf = next;
-        }
+    for (uint8_t i = 0; i < 4; i++) {
+        net_close(net, i);
     }
 }
 
@@ -224,6 +214,36 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     default:
         return 1;
     }
+
+    return 0;
+}
+
+uint8_t net_close(struct net_iface *net, uint8_t socket)
+{
+    struct net_socket *s = &net->s[socket];
+    LOG(net, "net_close(%u)", socket);
+
+    switch (s->type) {
+    case SOCK_RAW:
+        raw_remove(s->raw_pcb);
+        break;
+    case SOCK_TCP:
+        tcpip_callback(net_tcpip_close, s->tcp_pcb);
+        break;
+    case SOCK_INVALID:
+        return 1;
+    default:
+        break;
+    }
+    s->type = SOCK_INVALID;
+
+    for (struct net_buf *buf = s->bhead; buf != NULL;) {
+        struct net_buf *next = buf->next;
+        free(buf->data);
+        free(buf);
+        buf = next;
+    }
+    s = &net->s[socket];
 
     return 0;
 }

@@ -3,10 +3,11 @@
 
         .cpu "65816"
 	
-	NET_CMD_OPEN = 10
-	NET_CMD_SEND = 11
-	NET_CMD_RECV = 12
-	NET_CMD_POLL = 13
+	NET_CMD_OPEN  = 10
+	NET_CMD_CLOSE = 11
+	NET_CMD_SEND  = 12
+	NET_CMD_RECV  = 13
+	NET_CMD_POLL  = 14
 
 cx16	.proc
 	r0L = $02
@@ -29,6 +30,15 @@ net_open .proc
 	lda #NET_CMD_OPEN
 	pha
 	lda #24
+	sta cx16.r0L
+	jmp spi_txrx_zp
+	.endproc
+
+net_close .proc
+	pha
+	lda #NET_CMD_CLOSE
+	pha
+	lda #4
 	sta cx16.r0L
 	jmp spi_txrx_zp
 	.endproc
