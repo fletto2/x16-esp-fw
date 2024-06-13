@@ -13,61 +13,123 @@
 	.endsection
 
         DOS_BANK = 2
-        VERA_SPI_DATA = $9F3E
-        VERA_SPI_CTRL = $9F3F
         ieee_status = $0287
-        krn_ptr1 = $91
         ram_bank = 0
         rom_bank = 1
-
-	slow = 0
-
-	.if slow == 1
-	cs_clock = %00000011
-	cs_clock_autotx = %00000111
-	wait_busy .macro
-		.block
-	_a	lda VERA_SPI_CTRL
-		bmi _a
-		.endblock
-		.endmacro
-	wait_busy_or_nop .macro
-		.block
-	_a	lda VERA_SPI_CTRL
-		bmi _a
-		.endblock
-		.endmacro
-	.else
-	cs_clock = %00000001
-	cs_clock_autotx = %00000101
-	wait_busy .macro
-		.endmacro
-	wait_busy_or_nop .macro
-		nop
-		nop
-		nop
-		.endmacro
-	.endif
+	bank_save = $93
 
         .section code
 spi_init:
+.if i2c == 1
 	ldx #$11
-	ldy #$7F
+	ldy #$7f
 	lda #$00
 	jsr i2c_write_byte
+.else
+	lda #3
+	sta $af00
+	ldx #af07_data_len
+	ldy #0
+-	lda af07_data, y
+	sta $af07, y
+	iny
+	dex
+	bne -
+.endif
 	jmp ext_ret
 
+.if i2c == 0
+af07_data:
+	.logical $af07
+	jmp af07_get_keyboard
+	jmp af07_get_mouse
+	jmp af07_set_leds
+af07_get_keyboard:
+	lda rom_bank
+	pha
+	lda #31
+	sta rom_bank
+	php
+	sei
+	lda $af0e
+	beq +
+	stz $af01
+	bra af07_nomutex
++	lda #$01
+	sta $af0e
+	plp
+	jsr spi_get_keyboard
+	bra af07_done
+af07_get_mouse:
+	lda rom_bank
+	pha
+	lda #31
+	sta rom_bank
+	php
+	sei
+	lda $af0e
+	beq +
+	stz $af01
+	stz $af02
+	stz $af03
+	stz $af04
+	stz $af05
+	stz $af06
+	bra af07_nomutex
++	lda #$01
+	sta $af0e
+	plp
+	jsr spi_get_mouse
+	bra af07_done
+af07_set_leds:
+	rts
+af07_nomutex:
+	plp
+	pla
+	sta rom_bank
+	rts
+af07_done:
+	stz $af0e
+	pla
+	sta rom_bank
+	rts
+	.endlogical
+af07_data_len = * - af07_data
+.endif
+
+BANKING_START .macro
+	lda ram_bank
+	sta bank_save
+	stz ram_bank
+.endmacro
+
+BANKING_END .macro
+	pha
+	lda bank_save
+	sta ram_bank
+	pla
+.endmacro
+
 spi_secnd:
+	#BANKING_START
+	lda #1
+	sta $af0e
 	lda #4
 	pha
 	jmp spi_txrx
 
 spi_tksa:
+	#BANKING_START
+	lda #1
+	sta $af0e
 	lda #1
 	pha
 	jmp spi_txrx
 
 spi_acptr:
+	#BANKING_START
+	lda #1
+	sta $af0e
         pla
 	lda #0
 	pha
@@ -76,11 +138,17 @@ spi_acptr:
 	jmp spi_txrx
 
 spi_ciout:
+	#BANKING_START
+	lda #1
+	sta $af0e
 	lda #6
 	pha
 	jmp spi_txrx
 
 spi_untlk:
+	#BANKING_START
+	lda #1
+	sta $af0e
         pla
 	lda #0
 	pha
@@ -89,6 +157,9 @@ spi_untlk:
 	jmp spi_txrx
 
 spi_unlsn:
+	#BANKING_START
+	lda #1
+	sta $af0e
         pla
 	lda #0
 	pha
@@ -97,167 +168,20 @@ spi_unlsn:
 	jmp spi_txrx
 
 spi_listn:
+	#BANKING_START
+	lda #1
+	sta $af0e
 	lda #3
 	pha
 	jmp spi_txrx
 
 spi_talk:
+	BANKING_START
+	lda #1
+	sta $af0e
 	lda #0
 	pha
 	jmp spi_txrx
-
-spi_start_request .macro
-	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
--	; CMD = Rd_BUF
-	lda #2
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	ldx VERA_SPI_DATA
-	
-	; Toggle CS
-	stz VERA_SPI_CTRL
-	nop
-	nop
-	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
-	cpx #1
-	bne -
-
-	; CMD = Wr_DMA
-	lda #3
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; Ready to send DATA
-        .endmacro
-
-spi_end_request .macro
-	stz VERA_SPI_CTRL
-	lda #cs_clock
-	nop
-	nop
-	nop
-	sta VERA_SPI_CTRL
-
-	; CMD = WR_DONE
-	lda #7
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DATA = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; Disable CS
-	#wait_busy_or_nop
-	stz VERA_SPI_CTRL
-        .endmacro
-
-spi_start_response .macro
-	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
--	; CMD = Rd_BUF
-	lda #2
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DATA = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	ldx VERA_SPI_DATA
-	stz VERA_SPI_CTRL
-	nop
-	nop
-	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-	cpx #2
-	bne -
-
-	; CMD = Rd_DMA
-	lda #4
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; Ready to receive DATA
-        .endmacro
-
-spi_end_response .macro
-	stz VERA_SPI_CTRL
-	nop
-	nop
-	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
-	; CMD = CMD8
-	lda #8
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DATA = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	stz VERA_SPI_CTRL
-        .endmacro
 
 spi_txrx:
 	#spi_start_request
@@ -305,9 +229,15 @@ spi_txrx:
 	sta ieee_status
 	beq +
 	sec
-+	jmp ext_ret
++	stz $af0e
+	#BANKING_END
+	jmp ext_ret
 
 spi_macptr: .block
+	#BANKING_START
+	lda #1
+	sta $af0e
+	#BANKING_END
         pla
         ply
 	sty krn_ptr1+1
@@ -426,6 +356,9 @@ status:
         phx
         phy
         pha
+	#BANKING_START
+	stz $af0e
+	#BANKING_END
         jmp ext_ret
         .endblock
 
@@ -433,6 +366,10 @@ status:
 ; x - lo
 ; y - hi
 spi_mciout: .block
+	#BANKING_START
+	lda #1
+	sta $af0e
+	#BANKING_END
 	pla
         ply
         sty krn_ptr1+1
@@ -538,8 +475,122 @@ pad:
         phx
         phy
         pha
+	#BANKING_START
+	stz $af0e
+	#BANKING_END
         jmp ext_ret
         .endblock
+
+spi_get_keyboard .block
+	; Enable CS
+	lda #cs_clock
+	sta VERA_SPI_CTRL
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+	; ADDR = 1
+	lda #1
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af01
+	; Disable CS
+	stz VERA_SPI_CTRL
+	nop
+	nop
+	nop
+	; Enable CS
+	lda #cs_clock
+	sta VERA_SPI_CTRL
+	; CMD = CMD9
+	lda #9
+	sta VERA_SPI_DATA
+	; ADDR = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; Disable CS
+	stz VERA_SPI_CTRL
+	rts
+	.endblock
+
+spi_get_mouse .block
+	; Enable CS
+	lda #cs_clock
+	sta VERA_SPI_CTRL
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+	; ADDR = 2
+	lda #2
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; DATA (6 bytes)
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af01
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af02
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af03
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af04
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af05
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $af06
+
+	; Disable CS
+	stz VERA_SPI_CTRL
+	nop
+	nop
+	nop
+	; Enable CS
+	lda #cs_clock
+	sta VERA_SPI_CTRL
+	; CMD = CMDA
+	lda #$A
+	sta VERA_SPI_DATA
+	; ADDR = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; Disable CS
+	stz VERA_SPI_CTRL
+	rts
+	.endblock
         .endsection
 
         .section jmptab

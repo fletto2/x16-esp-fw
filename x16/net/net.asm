@@ -2,19 +2,6 @@
 ; SPDX-License-Identifier: GPL-3.0-only
 
         .cpu "65816"
-        VERA_SPI_DATA = $9F3E
-        VERA_SPI_CTRL = $9F3F
-        krn_ptr1 = $91
-
-	cs_clock = %00000001
-	cs_clock_autotx = %00000101
-	wait_busy .macro
-		.endmacro
-	wait_busy_or_nop .macro
-		nop
-		nop
-		nop
-		.endmacro
 	
 	NET_CMD_OPEN = 10
 	NET_CMD_SEND = 11
@@ -28,160 +15,6 @@ cx16	.proc
 	r2L = $06
 	r2H = $07
 	.endproc
-
-spi_start_request .macro
-	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
--	; CMD = Rd_BUF
-	lda #2
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	ldx VERA_SPI_DATA
-	
-	; Toggle CS
-	stz VERA_SPI_CTRL
-	nop
-	nop
-	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
-	cpx #1
-	bne -
-
-	; CMD = Wr_DMA
-	lda #3
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; Ready to send DATA
-        .endmacro
-
-spi_end_request .macro
-	stz VERA_SPI_CTRL
-	lda #cs_clock
-	nop
-	nop
-	nop
-	sta VERA_SPI_CTRL
-
-	; CMD = WR_DONE
-	lda #7
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DATA = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; Disable CS
-	#wait_busy_or_nop
-	stz VERA_SPI_CTRL
-        .endmacro
-
-spi_start_response .macro
-	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
--	; CMD = Rd_BUF
-	lda #2
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DATA = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	ldx VERA_SPI_DATA
-	stz VERA_SPI_CTRL
-	nop
-	nop
-	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-	cpx #2
-	bne -
-
-	; CMD = Rd_DMA
-	lda #4
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; Ready to receive DATA
-        .endmacro
-
-spi_end_response .macro
-	stz VERA_SPI_CTRL
-	nop
-	nop
-	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
-
-	; CMD = CMD8
-	lda #8
-	sta VERA_SPI_DATA
-
-	; ADDR = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DUMMY = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	; DATA = 0
-	#wait_busy_or_nop
-	stz VERA_SPI_DATA
-
-	#wait_busy_or_nop
-	stz VERA_SPI_CTRL
-        .endmacro
-
 
 	.weak
 	prog8 = 1
@@ -204,6 +37,8 @@ net_send .proc
 	pha
 	lda #NET_CMD_SEND
 	pha
+	lda #1
+	sta spi_mutex
         #spi_start_request
 
         ; Garbage padding bytes
@@ -275,6 +110,7 @@ net_send .proc
 	bra -
 
 +	#spi_end_response
+	stz spi_mutex
 	rts
 	.endproc
 
@@ -282,6 +118,8 @@ net_recv .proc
         pha
         lda #NET_CMD_RECV
         pha
+	lda #1
+	sta spi_mutex
         #spi_start_request
 
         ; Garbage padding bytes
@@ -356,6 +194,7 @@ net_recv .proc
         sta VERA_SPI_CTRL
 
         #spi_end_response
+	stz spi_mutex
         rts
 	.endproc
 
@@ -363,6 +202,8 @@ net_poll .proc
         pha
         lda #NET_CMD_POLL
         pha
+	lda #1
+	sta spi_mutex
         #spi_start_request
 
 	; Garbage padding bytes
@@ -399,10 +240,13 @@ net_poll .proc
 	bra -
 
 +	#spi_end_response
+	stz spi_mutex
 	rts
 	.endproc
 
 spi_txrx .proc
+	lda #1
+	sta spi_mutex
 	#spi_start_request
 
 	; Garbage padding bytes
@@ -441,10 +285,13 @@ spi_txrx .proc
 	pla
 	beq +
 	sec
-+	rts
++	stz spi_mutex
+	rts
 	.endproc
 
 spi_txrx_zp .proc
+	lda #1
+	sta spi_mutex
 	#spi_start_request
 
 	; Garbage padding bytes
@@ -492,6 +339,7 @@ spi_txrx_zp .proc
 	bra -
 
 +	#spi_end_response
+	stz spi_mutex
 	rts
 	.endproc
 	.endsection

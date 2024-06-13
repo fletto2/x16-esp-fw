@@ -4,8 +4,8 @@ ASFLAGS = --m65816 --vice-labels -Wall
 P8 = prog8c
 P8FLAGS = -target cx16 -out $(BUILD) -asmlist
 PING_SRC = ping.p8
-TCPTEST_SRC = tcptest.asm api.asm net.asm
-TERM_SRC = term.asm api.asm net.asm
+TCPTEST_SRC = tcptest.asm ../common/spi.asm api.asm net.asm
+TERM_SRC = term.asm ../common/spi.asm api.asm net.asm
 
 all: $(BUILD)/ping.prg $(BUILD)/tcptest.prg $(BUILD)/term.prg
 

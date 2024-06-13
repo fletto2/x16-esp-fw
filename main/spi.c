@@ -56,6 +56,34 @@ static bool IRAM_ATTR cb_recv_dma_ready(void *arg, spi_slave_hd_event_t *event, 
     return true;
 }
 
+static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
+{
+    uint8_t buf = 0;
+    xQueueReceiveFromISR(g_key_queue, &buf, NULL);
+    spi_slave_hd_write_buffer(SPI2_HOST, 1, &buf, 1);
+
+    return true;
+}
+
+static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
+{
+    struct mouse_event *evt = g_mouse_evt + g_cur_mouse_evt;
+    if (g_cur_mouse_evt == 0) {
+        g_mouse_evt[1].bt = evt->bt;
+        g_cur_mouse_evt = 1;
+    } else {
+        g_mouse_evt[0].bt = evt->bt;
+        g_cur_mouse_evt = 0;
+    }
+
+    spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)evt, sizeof(struct mouse_event));
+
+    evt->x = 0;
+    evt->y = 0;
+    evt->w = 0;
+    return true;
+}
+
 void spi_start()
 {
     spi_bus_config_t buscfg = {
@@ -78,6 +106,8 @@ void spi_start()
             .cb_recv = cb_recv,
             .cb_send_dma_ready = cb_send_dma_ready,
             .cb_recv_dma_ready = cb_recv_dma_ready,
+            .cb_cmd9 = cb_cmd9,
+            .cb_cmdA = cb_cmdA,
             .cb_buffer_tx = NULL,
             .cb_buffer_rx = NULL }
     };

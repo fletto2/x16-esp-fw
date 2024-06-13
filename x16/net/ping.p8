@@ -76,6 +76,7 @@ main {
     ubyte[4] ip
 
     sub asmhack() {
+        %asminclude "../common/spi.asm"
         %asminclude "net.asm"
     }
 

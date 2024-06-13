@@ -17,13 +17,17 @@
 
 	prog8 = 0
 
-kernal	.proc
+kernal	.block
 GETIN = $ffe4
 CHROUT	= $ffd2
 SCREEN_MODE = $ff5f
 EXTAPI = $feab
 E_SCNSIZ = $0d
-	.endproc
+	.endblock
+
+x16	.block
+ram_bank = $00
+	.endblock
 
 xy16	.macro	
 	.xl
@@ -56,6 +60,7 @@ main
 +	clc
 	xce
 
+	stz x16.ram_bank
 	jsr do_80x24
 
 	#xy16

@@ -44,7 +44,11 @@ static void startup_timer_callback(TimerHandle_t timer)
 static void IRAM_ATTR cdone_isr(void *arg)
 {
     if (s_reset_done && !s_cdone) {
+#if CONFIG_X_I2C_ENABLE
         gpio_set_level(CONFIG_X_GPIO_SD_EN, 1);
+#else
+        xTaskNotifyIndexedFromISR(g_dos_task, DOS_MAILBOX, DOS_MSG_START, eSetValueWithOverwrite, NULL);
+#endif
         s_cdone = true;
     }
 }
