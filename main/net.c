@@ -30,6 +30,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 void    net_poll(struct net_iface *net, uint8_t *sockets_out);
 uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out);
+uint8_t net_sock_dbg_send(uint8_t *data, uint16_t size);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 
@@ -231,6 +232,8 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         };
         tcpip_callback_with_block(net_tcpip_open, &args, 1);
     } break;
+    case SOCK_DBG:
+        break;
     default:
         return 1;
     }
@@ -292,10 +295,93 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         tcpip_callback_with_block(net_tcpip_send, &args, 1);
 
         return 0;
+    case SOCK_DBG:
+        *size_out = size;
+        return net_sock_dbg_send(data, size);
     default:
         break;
     }
 
+    return 1;
+}
+
+uint8_t net_sock_dbg_send(uint8_t *data, uint16_t size)
+{
+    uint8_t *dat = data;
+    uint16_t left = size;
+    uint16_t pos = 0;
+    unsigned uval = 0;
+    int      ival = 0;
+
+    while (left > 1) {
+        dat = data + pos;
+        switch (dat[0]) {
+        case DBG_TAG_STR: {
+            size_t len = strnlen((const char *)(dat + 1), left - 1);
+            if (len == 0) {
+                LOG(net, "DBG_TAG_STR len = 0");
+                return 0;
+            } else if (len >= left - 1) {
+                LOG(net, "DBG_TAG_STR data too long by %u bytes", len - left - 1);
+                return 0;
+            }
+
+            printf("%s", (const char *)(dat + 1));
+            left -= len + 2;
+            pos += len + 2;
+        } break;
+        case DBG_TAG_UINT32:
+            if (left < 6)
+                return 0;
+            uval |= ((uint32_t)dat[5]) << 24;
+            uval |= ((uint32_t)dat[4]) << 16;
+            left -= 2;
+            pos += 2;
+            // fall through
+        case DBG_TAG_UINT16:
+            if (left < 4)
+                return 0;
+            uval |= ((uint32_t)dat[3]) << 8;
+            left -= 1;
+            pos += 1;
+            // fall through
+        case DBG_TAG_UINT8:
+            if (left < 3)
+                return 0;
+            uval |= ((uint32_t)dat[2]);
+            left -= 3;
+            pos += 3;
+            if (dat[1] == DBG_BASE_HEX) {
+                printf("%x", uval);
+            } else if (dat[1] == DBG_BASE_DEC) {
+                printf("%u", uval);
+            }
+            break;
+        case DBG_TAG_INT32:
+            if (left < 5)
+                return 0;
+            ival |= ((uint32_t)dat[4]) << 24;
+            ival |= ((uint32_t)dat[3]) << 16;
+            left -= 2;
+            pos += 2;
+            // fall through
+        case DBG_TAG_INT16:
+            if (left < 4)
+                return 0;
+            ival |= ((uint32_t)dat[2]) << 8;
+            left -= 1;
+            pos += 1;
+            // fall through
+        case DBG_TAG_INT8:
+            if (left < 2)
+                return 0;
+            ival |= ((uint32_t)dat[1]);
+            left -= 2;
+            pos += 2;
+            printf("%d", ival);
+            break;
+        }
+    }
     return 1;
 }
 

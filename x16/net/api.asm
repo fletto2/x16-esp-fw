@@ -6,9 +6,34 @@ IP_PROTO_ICMP = 1
 
 SOCK_RAW      = 0
 SOCK_TCP      = 1
+SOCK_DBG      = 2
 
 SOCK_STAT_HAS_DATA  = 1
 SOCK_STAT_CONNECTED = 2
+
+; SOCK_DBG data looks like:
+; tag [1 byte]
+; tag-specific data [some bytes]
+; ...
+
+DBG_TAG_STR	= 0
+; tag-specific data:
+; null-terminated ASCII string, newline is \n only
+
+DBG_TAG_UINT8	= 2
+DBG_TAG_UINT16	= 4
+DBG_TAG_UINT32	= 6
+	DBG_BASE_HEX = 0
+	DBG_BASE_DEC = 1
+; tag-specific data:
+; base: hex (0), decimal (1), binary (2) [1 byte]
+; integer [1, 2, or 4 bytes]
+
+DBG_TAG_INT8	= 1
+DBG_TAG_INT16	= 3
+DBG_TAG_INT32	= 5
+; tag-specific data:
+; integer [1, 2, or 4 bytes]
 
 	open	.proc
 	ip	    = $0004

@@ -11,7 +11,19 @@
 
 #define SOCK_RAW     0
 #define SOCK_TCP     1
+#define SOCK_DBG     2
 #define SOCK_INVALID 0xFF
+
+#define DBG_TAG_STR    0
+
+#define DBG_TAG_INT8   1
+#define DBG_TAG_UINT8  2
+#define DBG_TAG_INT16  3
+#define DBG_TAG_UINT16 4
+#define DBG_TAG_INT32  5
+#define DBG_TAG_UINT32 6
+#define DBG_BASE_HEX 0
+#define DBG_BASE_DEC 1
 
 #define SOCK_STAT_HAS_DATA  1
 #define SOCK_STAT_CONNECTED 2
