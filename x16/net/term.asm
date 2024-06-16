@@ -24,6 +24,7 @@ SCREEN_MODE = $ff5f
 EXTAPI = $feab
 	E_SCNSIZ = $0d
 enter_basic = $ff47
+kbdbuf_get_modifiers = $fec0
 	.endblock
 
 x16	.block
@@ -69,13 +70,14 @@ main
 	jsr printstr
 	.xs
 
-	jsr get_ip
+	jsr get_address
 	lda #$0d
 	jsr kernal.CHROUT
 	jsr get_port
 
 	lda #net.IP_V4
 	sta net.open.ip_ty
+	stz net.open.socket
 	lda #net.SOCK_TCP
 	sta net.open.socket_ty
 	jsr net_open
@@ -125,11 +127,12 @@ _poll	jsr net_poll
 +	inx
 	bra -
 
-_key	jsr kernal.GETIN
+_key	jsr kernal.kbdbuf_get_modifiers
+	bit #%00000010	; alt
+	bne _keyalt
+	jsr kernal.GETIN
 	cmp #0
 	beq _poll
-	cmp #17
-	beq _quit
 	sta tmp_str
 	stz net.send.socket 
 	lda #1
@@ -141,6 +144,14 @@ _key	jsr kernal.GETIN
 	sta net.send.buf + 1
 	jsr net_send
 	bra _poll
+
+_keyalt	jsr kernal.GETIN
+	cmp #0
+	beq _poll
+	cmp #171	; Alt-Q
+	bne +
+	bra _quit
++	bra _poll
 
 _quit
 	stz net.close.socket
@@ -236,17 +247,36 @@ back	cpy #0
 enter	rts
 	.endproc
 
-get_ip	.proc
+get_address .proc
 	#xy16
-	ldx #enter_ip_str
+	ldx #enter_address_str
 	jsr printstr
 	.xs
 
-getstr	ldy #15
+getstr	ldy #50
 	jsr get_str
-	stz ip_idx
-	dey
+	lda #<tmp_str
+	sta net.gethostbyname.buf
+	lda #>tmp_str
+	sta net.gethostbyname.buf + 1
+	sty net.gethostbyname.size
 	sty tmp_str_end
+	ldx #0
+isip	lda tmp_str, x
+	cmp #'.'
+	beq isipok
+	cmp #'9'
+	beq isipok
+	bpl isnotip
+	cmp #'0'
+	bpl isipok
+isnotip	jsr net_gethostbyname
+	rts
+isipok	inx
+	cpx tmp_str_end
+	bne isip
+parseip dec tmp_str_end
+	stz ip_idx
 	ldx #0
 	ldy #0
 chr	lda tmp_str, x
@@ -267,7 +297,7 @@ num	phx
 	jsr str2bin8
 	bcc valid
 	#xy16
-	ldx #invalid_ip_str
+	ldx #invalid_address_str
 	jsr printstr
 	.xs
 	ldy #0
@@ -419,16 +449,16 @@ waiting_str
 	.null "WAITING...", $0d
 connected_str
 	.null "SOCKET CONNECTED", $0d
-invalid_ip_str
-	.text $0d, "INVALID IP", $0d
-enter_ip_str
-	.null "ENTER IP: "
+invalid_address_str
+	.text $0d, "INVALID ADDRESS", $0d
+enter_address_str
+	.null "ENTER ADDRESS: "
 invalid_port_str
 	.text $0d, "INVALID PORT", $0d
 enter_port_str
 	.null "ENTER PORT: "
 tmp_str
-	.fill 32, 0
+	.fill 50, 0
 tmp_str_end
 	.fill 1
 num_str

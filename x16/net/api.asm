@@ -44,4 +44,9 @@ SOCK_STAT_CONNECTED = 2
 	poll	.proc
 	socket	= $0004
 		.endproc
+
+	gethostbyname .proc
+	buf     = $0004
+	size    = $0006
+		.endproc
 	.endproc

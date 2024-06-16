@@ -3,11 +3,12 @@
 
         .cpu "65816"
 	
-	NET_CMD_OPEN  = 10
-	NET_CMD_CLOSE = 11
-	NET_CMD_SEND  = 12
-	NET_CMD_RECV  = 13
-	NET_CMD_POLL  = 14
+	NET_CMD_OPEN           = 10
+	NET_CMD_CLOSE          = 11
+	NET_CMD_SEND           = 12
+	NET_CMD_RECV           = 13
+	NET_CMD_POLL           = 14
+	NET_CMD_GETHOSTBYNAME  = 15
 
 cx16	.proc
 	r0L = $02
@@ -51,17 +52,7 @@ net_send .proc
 	sta spi_mutex
         #spi_start_request
 
-        ; Garbage padding bytes
-        pha
-        pha
-
-        ldx #4
-        #wait_busy
--       pla
-        sta VERA_SPI_DATA
-        #wait_busy_or_nop
-        dex
-        bne -
+        #spi_send_cmd
 
         ; Send socket
         lda cx16.r1L
@@ -132,16 +123,7 @@ net_recv .proc
 	sta spi_mutex
         #spi_start_request
 
-        ; Garbage padding bytes
-        pha
-        pha
-        ldx #4
-        #wait_busy
--       pla
-        sta VERA_SPI_DATA
-        #wait_busy_or_nop
-        dex
-        bne -
+        #spi_send_cmd
 
         ; Send socket
         lda cx16.r1L
@@ -216,18 +198,7 @@ net_poll .proc
 	sta spi_mutex
         #spi_start_request
 
-	; Garbage padding bytes
-	pha
-	pha
-
-	; Send 4 byte request 
-	ldx #4
-	#wait_busy
--	pla
-	sta VERA_SPI_DATA
-	#wait_busy_or_nop
-	dex
-	bne -
+        #spi_send_cmd
 
 	#spi_end_request
 	#spi_start_response
@@ -254,48 +225,61 @@ net_poll .proc
 	rts
 	.endproc
 
-spi_txrx .proc
+net_gethostbyname .proc
+	pha
+	lda #NET_CMD_GETHOSTBYNAME
+	pha
 	lda #1
 	sta spi_mutex
 	#spi_start_request
 
-	; Garbage padding bytes
-	pha
-	pha
-	pha
+        #spi_send_cmd
 
-	; Send 4 byte request 
-	ldx #4
-	#wait_busy
--	pla
+	; Send size
+	lda cx16.r2L
 	sta VERA_SPI_DATA
-	#wait_busy_or_nop
+
+	; Send data
+	ldx cx16.r2L
+	ldy #0
+-	lda (cx16.r1L), y
+	sta VERA_SPI_DATA
+	iny
 	dex
 	bne -
 
+	; Pad to 4 bytes
+	lda cx16.r2L
+	ina
+	and #%00000111
+	beq +
+-	sta VERA_SPI_DATA
+	ina
+	and #%00000111
+	bne -
++
 	#spi_end_request
 	#spi_start_response
 
 	#wait_busy_or_nop
-	; Receive 2 byte response
-	ldx #2
-	#wait_busy
--	stz VERA_SPI_DATA
+	; Receive length
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	ldx #0
+	ldy VERA_SPI_DATA
+
+	; Receive return values
+-	beq +
+	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	pha
-	dex
-	bne -
+	sta cx16.r1L, x
+	inx
+	dey
+	bra -
 
-	#spi_end_response
-	
-	clc
-	pla
-        ;sta ieee_status
-	pla
-	beq +
-	sec
-+	stz spi_mutex
++	#spi_end_response
+	stz spi_mutex
 	rts
 	.endproc
 

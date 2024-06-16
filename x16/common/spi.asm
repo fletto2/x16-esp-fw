@@ -166,3 +166,17 @@ spi_end_response .macro
 	#wait_busy_or_nop
 	stz VERA_SPI_CTRL
         .endmacro
+
+spi_send_cmd .macro
+	; Garbage padding bytes
+        pha
+        pha
+
+        ldx #4
+        #wait_busy
+-       pla
+        sta VERA_SPI_DATA
+        #wait_busy_or_nop
+        dex
+        bne -
+	.endmacro

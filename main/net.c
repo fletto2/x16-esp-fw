@@ -4,6 +4,7 @@
 
 #include <esp_log.h>
 
+#include <lwip/dns.h>
 #include <lwip/icmp.h>
 #include <lwip/inet_chksum.h>
 #include <lwip/ip_addr.h>
@@ -20,19 +21,23 @@ void net_iface_start(struct device_iface *i);
 void net_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
 void net_iface_stop(struct device_iface *i);
 
-ip_addr_t *net_ip2lwip(struct net_ip *ip);
+ip_addr_t     *net_ip2lwip(struct net_ip *ip);
+struct net_ip *net_lwip2ip(ip_addr_t *ip);
 
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg0, uint8_t arg1);
 uint8_t net_close(struct net_iface *net, uint8_t socket);
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 void    net_poll(struct net_iface *net, uint8_t *sockets_out);
+uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 
 void net_tcpip_open(void *arg);
 void net_tcpip_send(void *arg);
 void net_tcpip_close(void *arg);
+void net_tcpip_dns_init(void *arg);
+void net_tcpip_gethostbyname(void *arg);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
 {
@@ -121,6 +126,9 @@ struct device_iface *net_init()
     net_iface->s[2].type = SOCK_INVALID;
     net_iface->s[3].type = SOCK_INVALID;
 
+    tcpip_callback_with_block(net_tcpip_dns_init, xTaskGetCurrentTaskHandle(), 1);
+    ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+
     return (struct device_iface *)net_iface;
 }
 
@@ -164,6 +172,10 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         data[0] = 4;
         net_poll(net, data + 1);
         break;
+    case NET_CMD_GETHOSTBYNAME:
+        data[0] = 18;
+        data[19] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
+        break;
     default:
         data[0] = 0;
         break;
@@ -187,10 +199,18 @@ ip_addr_t *net_ip2lwip(struct net_ip *ip)
     return &lwip_ip;
 }
 
+struct net_ip *net_lwip2ip(ip_addr_t *ip)
+{
+    static struct net_ip net_ip;
+    memcpy(net_ip.data, &ip->u_addr, 16);
+    net_ip.type = (ip->type == 0) ? IP_V4 : IP_V6;
+    return &net_ip;
+}
+
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg0, uint8_t arg1)
 {
     struct net_socket *s;
-    LOG_IF(net, "net_open(%s, %u, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0, (unsigned)arg1);
+    LOG(net, "net_open(%s, %u, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0, (unsigned)arg1);
 
     s = &net->s[socket];
     s->type = type;
@@ -324,6 +344,26 @@ void net_poll(struct net_iface *net, uint8_t *sockets_out)
         sockets_out[0], sockets_out[1], sockets_out[2], sockets_out[3]);
 }
 
+uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out)
+{
+    struct net_tcpip_gethostbyname_args args;
+    ip_addr_t                           ip;
+    data[data[0] + 1] = 0;
+
+    LOG_IF(net, "net_gethostbyname(%s)", data + 1);
+    args.name = data + 1;
+    args.task = xTaskGetCurrentTaskHandle();
+    args.ip = &ip;
+    tcpip_callback_with_block(net_tcpip_gethostbyname, &args, 1);
+    ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+
+    LOG_IF(net, "-> %s", ipaddr_ntoa(&ip));
+
+    memcpy(ip_out, net_lwip2ip(&ip), sizeof(struct net_ip));
+
+    return 0;
+}
+
 void net_tcp_err_fn(void *arg, err_t err)
 {
     LOG(net, "tcp_err %d", (int)err);
@@ -365,4 +405,32 @@ void net_tcpip_send(void *arg)
 void net_tcpip_close(void *arg)
 {
     tcp_close((struct tcp_pcb *)arg);
+}
+
+void net_tcpip_dns_init(void *arg)
+{
+    ip_addr_t dns_ip;
+    dns_init();
+    ipaddr_aton("1.1.1.1", &dns_ip);
+    dns_setserver(0, &dns_ip);
+
+    xTaskNotifyIndexed(arg, 0, 1, eSetValueWithOverwrite);
+}
+
+void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
+{
+    struct net_tcpip_gethostbyname_args *args = (struct net_tcpip_gethostbyname_args *)arg;
+    *args->ip = *ip;
+    xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
+}
+
+void net_tcpip_gethostbyname(void *arg)
+{
+    struct net_tcpip_gethostbyname_args *args = (struct net_tcpip_gethostbyname_args *)arg;
+    err_t                                res;
+
+    res = dns_gethostbyname((const char *)args->name, args->ip, net_dns_found_cb, arg);
+    if (res == ERR_OK) {
+        xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
+    }
 }

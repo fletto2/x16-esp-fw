@@ -16,13 +16,14 @@
 #define DOS_CMD_MACPTR 9
 #define DOS_CMD_END    DOS_CMD_MACPTR
 
-#define NET_CMD_START NET_CMD_OPEN
-#define NET_CMD_OPEN  10
-#define NET_CMD_CLOSE 11
-#define NET_CMD_SEND  12
-#define NET_CMD_RECV  13
-#define NET_CMD_POLL  14
-#define NET_CMD_END   NET_CMD_POLL
+#define NET_CMD_START         NET_CMD_OPEN
+#define NET_CMD_OPEN          10
+#define NET_CMD_CLOSE         11
+#define NET_CMD_SEND          12
+#define NET_CMD_RECV          13
+#define NET_CMD_POLL          14
+#define NET_CMD_GETHOSTBYNAME 15
+#define NET_CMD_END           NET_CMD_GETHOSTBYNAME
 
 struct device_iface {
     void (*start)(struct device_iface *i);

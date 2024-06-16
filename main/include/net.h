@@ -54,7 +54,7 @@ struct net_open_args {
 };
 
 struct net_close_args {
-    uint8_t       socket;
+    uint8_t socket;
 };
 
 struct net_send_args {
@@ -69,11 +69,17 @@ struct net_recv_args {
 
 struct net_tcpip_open_args {
     struct net_socket *s;
-    uint16_t port;
+    uint16_t           port;
 };
 
 struct net_tcpip_send_args {
     struct net_socket *s;
-    uint8_t *data;
-    uint16_t size;
+    uint8_t           *data;
+    uint16_t           size;
+};
+
+struct net_tcpip_gethostbyname_args {
+    TaskHandle_t task;
+    ip_addr_t   *ip;
+    uint8_t     *name;
 };
