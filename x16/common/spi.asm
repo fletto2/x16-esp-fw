@@ -1,7 +1,7 @@
 	VERA_SPI_DATA = $9F3E
         VERA_SPI_CTRL = $9F3F
         krn_ptr1 = $91
-        spi_mutex = $af0e
+        spi_mutex = $2b4
 
 	cs_clock = %00000001
 	cs_clock_autotx = %00000101

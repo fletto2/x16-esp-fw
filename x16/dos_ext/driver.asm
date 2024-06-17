@@ -51,12 +51,12 @@ af07_get_keyboard:
 	sta rom_bank
 	php
 	sei
-	lda $af0e
+	lda spi_mutex
 	beq +
 	stz $af01
 	bra af07_nomutex
 +	lda #$01
-	sta $af0e
+	sta spi_mutex
 	plp
 	jsr spi_get_keyboard
 	bra af07_done
@@ -67,7 +67,7 @@ af07_get_mouse:
 	sta rom_bank
 	php
 	sei
-	lda $af0e
+	lda spi_mutex
 	beq +
 	stz $af01
 	stz $af02
@@ -77,7 +77,7 @@ af07_get_mouse:
 	stz $af06
 	bra af07_nomutex
 +	lda #$01
-	sta $af0e
+	sta spi_mutex
 	plp
 	jsr spi_get_mouse
 	bra af07_done
@@ -89,7 +89,7 @@ af07_nomutex:
 	sta rom_bank
 	rts
 af07_done:
-	stz $af0e
+	stz spi_mutex
 	pla
 	sta rom_bank
 	rts
@@ -113,7 +113,7 @@ BANKING_END .macro
 spi_secnd:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	lda #4
 	pha
 	jmp spi_txrx
@@ -121,7 +121,7 @@ spi_secnd:
 spi_tksa:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	lda #1
 	pha
 	jmp spi_txrx
@@ -129,7 +129,7 @@ spi_tksa:
 spi_acptr:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
         pla
 	lda #0
 	pha
@@ -140,7 +140,7 @@ spi_acptr:
 spi_ciout:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	lda #6
 	pha
 	jmp spi_txrx
@@ -148,7 +148,7 @@ spi_ciout:
 spi_untlk:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
         pla
 	lda #0
 	pha
@@ -159,7 +159,7 @@ spi_untlk:
 spi_unlsn:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
         pla
 	lda #0
 	pha
@@ -170,7 +170,7 @@ spi_unlsn:
 spi_listn:
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	lda #3
 	pha
 	jmp spi_txrx
@@ -178,7 +178,7 @@ spi_listn:
 spi_talk:
 	BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	lda #0
 	pha
 	jmp spi_txrx
@@ -229,14 +229,14 @@ spi_txrx:
 	sta ieee_status
 	beq +
 	sec
-+	stz $af0e
++	stz spi_mutex
 	#BANKING_END
 	jmp ext_ret
 
 spi_macptr: .block
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	#BANKING_END
         pla
         ply
@@ -357,7 +357,7 @@ status:
         phy
         pha
 	#BANKING_START
-	stz $af0e
+	stz spi_mutex
 	#BANKING_END
         jmp ext_ret
         .endblock
@@ -368,7 +368,7 @@ status:
 spi_mciout: .block
 	#BANKING_START
 	lda #1
-	sta $af0e
+	sta spi_mutex
 	#BANKING_END
 	pla
         ply
@@ -476,7 +476,7 @@ pad:
         phy
         pha
 	#BANKING_START
-	stz $af0e
+	stz spi_mutex
 	#BANKING_END
         jmp ext_ret
         .endblock
