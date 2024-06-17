@@ -1,4 +1,15 @@
-net	.proc
+net	.namespace
+
+num_zp_args	= $02
+zp_args		= $04
+
+CMD_OPEN           = 10
+CMD_CLOSE          = 11
+CMD_SEND           = 12
+CMD_RECV           = 13
+CMD_POLL           = 14
+CMD_GETHOSTBYNAME  = 15
+
 IP_V4	      = 4
 IP_V6	      = 6
 
@@ -35,43 +46,55 @@ DBG_TAG_INT32	= 5
 ; tag-specific data:
 ; integer [1, 2, or 4 bytes]
 
-	open	.proc
+		.virtual $a000
+	open	.block
 	ip	    = $0004
 	ip_ty	    = $0014
 	socket	    = $0015
 	socket_ty   = $0016
 	socket_arg0 = $0017
 	socket_arg1 = $0018
-		.endproc
+		.endblock
+		.endvirtual
 
-	close	.proc
+		.virtual $a003
+	close	.block
 	socket	= $0004
-		.endproc
+		.endblock
+		.endvirtual
 
-	send	.proc
+		.virtual $a006
+	send	.block
 	socket	= $0004
 	buf_sz	= $0005
 	buf	= $0007
 
 	res	= $0004
 	sent_sz	= $0005
-		.endproc
+		.endblock
+		.endvirtual
 
-	recv	.proc
+		.virtual $a009
+	recv	.block
 	socket	= $0004
 	buf_sz	= $0005
 	buf	= $0007
 
 	res	= $0004
 	recv_sz	= $0005
-		.endproc
+		.endblock
+		.endvirtual
 
-	poll	.proc
+		.virtual $a00c
+	poll	.block
 	socket	= $0004
-		.endproc
+		.endblock
+		.endvirtual
 
-	gethostbyname .proc
+		.virtual $a00f
+	gethostbyname	.block
 	buf     = $0004
 	size    = $0006
-		.endproc
-	.endproc
+		.endblock
+		.endvirtual
+	.endnamespace

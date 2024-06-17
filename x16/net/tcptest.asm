@@ -21,7 +21,10 @@ kernal	.proc
 CHROUT	= $ffd2
 SCREEN_MODE = $ff5f
 EXTAPI = $feab
-E_SCNSIZ = $0d
+	E_SCNSIZ = $0d
+SETNAM = $ffbd
+SETLFS = $ffba
+LOAD = $ffd5
 	.endproc
 
 xy16	.macro	
@@ -40,6 +43,21 @@ strptr = $22
 main
 	clc
 	xce
+
+	lda #size(net_bin_str)
+	ldx #<net_bin_str
+	ldy #>net_bin_str
+	jsr kernal.SETNAM
+
+	lda #0
+	ldx #8
+	ldy #2
+	jsr kernal.SETLFS
+
+	ldx #<$a000
+	ldy #>$a000
+	lda #0
+	jsr kernal.LOAD
 
 	jsr do_80x25
 
@@ -64,14 +82,14 @@ main
 	sta net.open.socket_arg0
 	lda #>65343
 	sta net.open.socket_arg1
-	jsr net_open
+	jsr net.open
 
 	#xy16
 	ldx #waiting_str
 	jsr printstr
 	.xs
 
--	jsr net_poll
+-	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_CONNECTED
 	beq -
@@ -81,7 +99,7 @@ main
 	jsr printstr
 	.xs
 
--	jsr net_poll
+-	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_HAS_DATA
 	beq -
@@ -95,7 +113,7 @@ main
 	sta net.recv.buf
 	lda #>tmp_str
 	sta net.recv.buf + 1
-	jsr net_recv
+	jsr net.recv
 
 	#xy16
 	ldx #received_str
@@ -152,4 +170,5 @@ received_str
 	.null "RECEIVED: "
 tmp_str
 	.fill 16
+net_bin_str .text "NET.BIN"
 	.endsection

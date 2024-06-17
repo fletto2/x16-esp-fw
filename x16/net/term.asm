@@ -23,6 +23,9 @@ CHROUT	= $ffd2
 SCREEN_MODE = $ff5f
 EXTAPI = $feab
 	E_SCNSIZ = $0d
+SETNAM = $ffbd
+SETLFS = $ffba
+LOAD = $ffd5
 enter_basic = $ff47
 kbdbuf_get_modifiers = $fec0
 	.endblock
@@ -62,7 +65,24 @@ main
 +	clc
 	xce
 
-	stz x16.ram_bank
+	lda #1
+	sta x16.ram_bank
+
+	lda #size(net_bin_str)
+	ldx #<net_bin_str
+	ldy #>net_bin_str
+	jsr kernal.SETNAM
+
+	lda #0
+	ldx #8
+	ldy #2
+	jsr kernal.SETLFS
+
+	ldx #<$a000
+	ldy #>$a000
+	lda #0
+	jsr kernal.LOAD
+
 	jsr do_80x24
 
 	#xy16
@@ -80,14 +100,14 @@ main
 	stz net.open.socket
 	lda #net.SOCK_TCP
 	sta net.open.socket_ty
-	jsr net_open
+	jsr net.open
 
 	#xy16
 	ldx #waiting_str
 	jsr printstr
 	.xs
 
--	jsr net_poll
+-	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_CONNECTED
 	beq -
@@ -100,7 +120,7 @@ main
 	lda #$93
 	jsr kernal.CHROUT
 
-_poll	jsr net_poll
+_poll	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_HAS_DATA
 	beq _key
@@ -113,7 +133,7 @@ _poll	jsr net_poll
 	sta net.recv.buf
 	lda #>tmp_str
 	sta net.recv.buf + 1
-	jsr net_recv
+	jsr net.recv
 
 	ldx #0
 -	cpx net.recv.recv_sz
@@ -142,7 +162,7 @@ _key	jsr kernal.kbdbuf_get_modifiers
 	sta net.send.buf
 	lda #>tmp_str
 	sta net.send.buf + 1
-	jsr net_send
+	jsr net.send
 	bra _poll
 
 _keyalt	jsr kernal.GETIN
@@ -155,7 +175,7 @@ _keyalt	jsr kernal.GETIN
 
 _quit
 	stz net.close.socket
-	jsr net_close
+	jsr net.close
 	sec
 	xce
 	jmp kernal.enter_basic
@@ -270,7 +290,7 @@ isip	lda tmp_str, x
 	bpl isnotip
 	cmp #'0'
 	bpl isipok
-isnotip	jsr net_gethostbyname
+isnotip	jsr net.gethostbyname
 	rts
 isipok	inx
 	cpx tmp_str_end
@@ -467,4 +487,5 @@ num_str_end
 	.fill 1
 ip_idx
 	.fill 1, 0
+net_bin_str .text "NET.BIN"
 	.endsection

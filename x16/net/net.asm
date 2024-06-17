@@ -2,51 +2,42 @@
 ; SPDX-License-Identifier: GPL-3.0-only
 
         .cpu "65816"
-	
-	NET_CMD_OPEN           = 10
-	NET_CMD_CLOSE          = 11
-	NET_CMD_SEND           = 12
-	NET_CMD_RECV           = 13
-	NET_CMD_POLL           = 14
-	NET_CMD_GETHOSTBYNAME  = 15
-
-cx16	.proc
-	r0L = $02
-	r1L = $04
-	r1H = $05
-	r2L = $06
-	r2H = $07
-	.endproc
-
-	.weak
-	prog8 = 1
-	.endweak
-	.if prog8 == 1
+*	= $a000
+	.dsection jumptab
 	.dsection code
-	.endif
-	.section code
 
+	.section jumptab
+	jmp net_open
+	jmp net_close
+	jmp net_send
+	jmp net_recv
+	jmp net_poll
+	jmp net_gethostbyname
+	.fill $a100 - *
+	.endsection
+
+	.section code
 net_open .proc
 	pha
-	lda #NET_CMD_OPEN
+	lda #net.CMD_OPEN
 	pha
 	lda #24
-	sta cx16.r0L
+	sta net.num_zp_args
 	jmp spi_txrx_zp
 	.endproc
 
 net_close .proc
 	pha
-	lda #NET_CMD_CLOSE
+	lda #net.CMD_CLOSE
 	pha
 	lda #4
-	sta cx16.r0L
+	sta net.num_zp_args
 	jmp spi_txrx_zp
 	.endproc
 
 net_send .proc
 	pha
-	lda #NET_CMD_SEND
+	lda #net.CMD_SEND
 	pha
 	lda #1
 	sta spi_mutex
@@ -55,14 +46,14 @@ net_send .proc
         #spi_send_cmd
 
         ; Send socket
-        lda cx16.r1L
+        lda net.send.socket
         sta VERA_SPI_DATA
         #wait_busy_or_nop
         ; Send size
-        lda cx16.r1H
+        lda net.send.buf_sz
         sta VERA_SPI_DATA
         #wait_busy_or_nop
-        lda cx16.r2L
+        lda net.send.buf_sz + 1
         sta VERA_SPI_DATA
         ; Send padding
         #wait_busy_or_nop
@@ -71,9 +62,9 @@ net_send .proc
         ; Send data
         rep #$10
         .xl
-        ldx cx16.r1H
+        ldx net.send.buf_sz
         ldy #0
--       lda (cx16.r2H), y
+-       lda (net.send.buf), y
         sta VERA_SPI_DATA
         iny
         dex
@@ -82,7 +73,7 @@ net_send .proc
         .xs
 
         ; Pad to 4 bytes
-        lda cx16.r1H
+        lda net.send.buf_sz
         and #%00000111
 	beq +
 -	sta VERA_SPI_DATA
@@ -105,7 +96,7 @@ net_send .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta cx16.r1L, x
+	sta net.zp_args, x
 	inx
 	dey
 	bra -
@@ -117,7 +108,7 @@ net_send .proc
 
 net_recv .proc
         pha
-        lda #NET_CMD_RECV
+        lda #net.CMD_RECV
         pha
 	lda #1
 	sta spi_mutex
@@ -126,14 +117,14 @@ net_recv .proc
         #spi_send_cmd
 
         ; Send socket
-        lda cx16.r1L
+        lda net.recv.socket
         sta VERA_SPI_DATA
         #wait_busy_or_nop
         ; Send size
-        lda cx16.r1H
+        lda net.recv.buf_sz
         sta VERA_SPI_DATA
         #wait_busy_or_nop
-        lda cx16.r2L
+        lda net.recv.buf_sz + 1
         sta VERA_SPI_DATA
         ; Send padding
         #wait_busy_or_nop
@@ -153,7 +144,7 @@ net_recv .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta cx16.r1L, x
+	sta net.zp_args, x
 	inx
 	dey
 	bra -
@@ -168,12 +159,12 @@ net_recv .proc
         lda VERA_SPI_DATA
 
         ; Length of data
-        ldx cx16.r1H
+        ldx net.recv.recv_sz
         ldy #0
 
         #wait_busy_or_nop
 -       lda VERA_SPI_DATA
-        sta (cx16.r2H), y
+        sta (net.recv.buf), y
         iny
         dex
         bne -
@@ -192,7 +183,7 @@ net_recv .proc
 
 net_poll .proc
         pha
-        lda #NET_CMD_POLL
+        lda #net.CMD_POLL
         pha
 	lda #1
 	sta spi_mutex
@@ -215,7 +206,7 @@ net_poll .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta cx16.r1L, x
+	sta net.zp_args, x
 	inx
 	dey
 	bra -
@@ -227,7 +218,7 @@ net_poll .proc
 
 net_gethostbyname .proc
 	pha
-	lda #NET_CMD_GETHOSTBYNAME
+	lda #net.CMD_GETHOSTBYNAME
 	pha
 	lda #1
 	sta spi_mutex
@@ -236,20 +227,20 @@ net_gethostbyname .proc
         #spi_send_cmd
 
 	; Send size
-	lda cx16.r2L
+	lda net.gethostbyname.size
 	sta VERA_SPI_DATA
 
 	; Send data
-	ldx cx16.r2L
+	ldx net.gethostbyname.size
 	ldy #0
--	lda (cx16.r1L), y
+-	lda (net.gethostbyname.buf), y
 	sta VERA_SPI_DATA
 	iny
 	dex
 	bne -
 
 	; Pad to 4 bytes
-	lda cx16.r2L
+	lda net.gethostbyname.size
 	ina
 	and #%00000111
 	beq +
@@ -273,7 +264,7 @@ net_gethostbyname .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta cx16.r1L, x
+	sta net.zp_args, x
 	inx
 	dey
 	bra -
@@ -303,9 +294,9 @@ spi_txrx_zp .proc
 
 	; Send function parameters
 	ldx #0
-	ldy cx16.r0L
+	ldy net.num_zp_args
 	#wait_busy
--	lda cx16.r1L, x
+-	lda net.zp_args, x
 	sta VERA_SPI_DATA
 	#wait_busy_or_nop
 	inx
@@ -327,7 +318,7 @@ spi_txrx_zp .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta cx16.r1L, x
+	sta net.zp_args, x
 	inx
 	dey
 	bra -

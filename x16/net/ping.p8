@@ -2,83 +2,15 @@
 %import floats
 %import shared_floats_functions
 %import conv
+%import diskio
+%import net
 %zeropage basicsafe
 %encoding iso
 %option enable_floats
 
-net {
-    const byte IP_V4 = 4
-    const byte IP_V6 = 4
-
-    const byte IP_PROTO_ICMP = 1
-
-    const byte SOCK_RAW = 0
-}
-
-net_open {
-    &ubyte[16] ip = $0004
-    &ubyte ip_ty = $0014
-    &ubyte socket = $0015
-    &ubyte socket_ty = $0016
-    &ubyte socket_arg0 = $0017
-
-    &ubyte res = $0004
-
-    inline asmsub go() clobbers(A,X,Y) {
-        %asm {{
-            jsr p8b_main.p8s_asmhack.net_open
-        }}
-    }
-}
-
-net_send {
-    &ubyte socket = $0004
-    &uword buf_sz = $0005
-    &uword buf = $0007
-
-    &ubyte res = $0004
-    &uword sent_sz = $0005
-
-    inline asmsub go() clobbers(A,X,Y) {
-        %asm {{
-            jsr p8b_main.p8s_asmhack.net_send
-        }}
-    }
-}
-
-net_recv {
-    &ubyte socket = $0004
-    &uword buf_sz = $0005
-    &uword buf = $0007
-
-    &ubyte res = $0004
-    &ubyte recv_sz = $0005
-
-    inline asmsub go() clobbers(A,X,Y) {
-        %asm {{
-            jsr p8b_main.p8s_asmhack.net_recv
-        }}
-    }
-}
-
-net_poll {
-    &ubyte[4] socket = $0004
-
-    inline asmsub go() clobbers(A,X,Y) {
-        %asm {{
-            jsr p8b_main.p8s_asmhack.net_poll
-        }}
-    }
-}
-
 main {
     %option force_output
     ubyte[4] ip
-
-    sub asmhack() {
-        %asminclude "../common/spi.asm"
-        %asminclude "net.asm"
-    }
 
     asmsub nmi() {
         %asm {{
@@ -94,6 +26,7 @@ main {
 
     asmsub innmi() {
         %asm {{
+            .cpu "65816"
             pha
             php
             sep #$20
@@ -165,23 +98,23 @@ main {
             icmp_echo[1] += icmp_echo[2]
             icmp_echo[1] += icmp_echo[3]
             icmp_echo[1] = ~icmp_echo[1] ; checksum
-            net_send.socket = 0
-            net_send.buf_sz = 8
-            net_send.buf = &icmp_echo
+            net.send.socket = 0
+            net.send.buf_sz = 8
+            net.send.buf = &icmp_echo
             time_overflow = 0
             via2_t1 = $ffff
             via2_ier = %11000000
-            net_send.go()
+            net.net_send()
 
             do {
-                net_poll.go()
-            } until net_poll.socket[0] == 1
+                net.net_poll()
+            } until net.poll.socket[0] == 1
 
             ubyte[36] icmp_resp
-            net_recv.socket = 0
-            net_recv.buf_sz = 36
-            net_recv.buf = &icmp_resp
-            net_recv.go()
+            net.recv.socket = 0
+            net.recv.buf_sz = 36
+            net.recv.buf = &icmp_resp
+            net.net_recv()
             time_end = via2_t1
             time_end_overflow = time_overflow
             via2_ier = %01000000
@@ -256,17 +189,19 @@ main {
         irq_setup()
         txt.iso()
 
+        cx16.rambank(1)
+        void diskio.load_raw("NET.BIN", $a000)
         read_ip()
 
-        net_open.ip[0] = ip[0]
-        net_open.ip[1] = ip[1]
-        net_open.ip[2] = ip[2]
-        net_open.ip[3] = ip[3]
-        net_open.ip_ty = net.IP_V4
-        net_open.socket = 0
-        net_open.socket_ty = net.SOCK_RAW
-        net_open.socket_arg0 = net.IP_PROTO_ICMP
-        net_open.go()
+        net.open.ip[0] = ip[0]
+        net.open.ip[1] = ip[1]
+        net.open.ip[2] = ip[2]
+        net.open.ip[3] = ip[3]
+        net.open.ip_ty = net.IP_V4
+        net.open.socket = 0
+        net.open.socket_ty = net.SOCK_RAW
+        net.open.socket_arg0 = net.IP_PROTO_ICMP
+        net.net_open()
         
         txt.print("PING ")
         print_ip()
