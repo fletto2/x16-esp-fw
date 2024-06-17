@@ -16,9 +16,15 @@
 #define SPI_STATUS_REQUEST  1
 #define SPI_STATUS_RESPONSE 2
 
+// cmd byte + padding      [    4 bytes]
+// net_send args + padding [    4 bytes]
+// max net_send size       [65536 bytes]
+//                       = [65544 bytes]
+#define SPIBUF_SIZE 65544
+
 static gpio_glitch_filter_handle_t s_glitch;
 spi_slave_hd_data_t                s_xfer;
-uint8_t                            s_spibuf[260] __attribute__((aligned(4)));
+DMA_ATTR uint8_t                   s_spibuf[SPIBUF_SIZE] __attribute__((aligned(4)));
 
 static bool IRAM_ATTR cb_sent(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
@@ -90,7 +96,8 @@ void spi_start()
         .mosi_io_num = CONFIG_X_GPIO_FPGA_MOSI,
         .miso_io_num = CONFIG_X_GPIO_FPGA_MISO,
         .sclk_io_num = CONFIG_X_GPIO_FPGA_SCLK,
-        .isr_cpu_id = ESP_INTR_CPU_AFFINITY_0
+        .isr_cpu_id = ESP_INTR_CPU_AFFINITY_0,
+        .max_transfer_sz = SPIBUF_SIZE
     };
     spi_slave_hd_slot_config_t slvcfg = {
         .mode = 0,
@@ -123,7 +130,7 @@ void spi_start()
     gpio_new_pin_glitch_filter(&glitch_cfg, &s_glitch);
     // ESP_ERROR_CHECK(gpio_glitch_filter_enable(s_glitch));
 
-    s_xfer.len = 8 * 260;
+    s_xfer.len = SPIBUF_SIZE;
     s_xfer.data = s_spibuf;
 
     // magic bit to output data half a SPI cycle early
