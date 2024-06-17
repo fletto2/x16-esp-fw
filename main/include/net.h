@@ -90,10 +90,9 @@ struct net_tcpip_send_args {
     uint16_t           size;
 };
 
-struct net_tcpip_gethostbyname_args {
+struct net_dns_found_cb_args {
     TaskHandle_t task;
     ip_addr_t   *ip;
-    uint8_t     *name;
 };
 
 struct net_tcpip_open_raw_args {

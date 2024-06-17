@@ -34,15 +34,11 @@ uint8_t net_sock_dbg_send(uint8_t *data, uint16_t size);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 
-void net_tcpip_open(void *arg);
-void net_tcpip_send(void *arg);
-void net_tcpip_close(void *arg);
-void net_tcpip_dns_init(void *arg);
-void net_tcpip_gethostbyname(void *arg);
+err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
+void  net_tcp_err_fn(void *arg, err_t err);
+err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len);
 
-void net_tcpip_open_raw(void *arg);
-void net_tcpip_send_raw(void *arg);
-void net_tcpip_close_raw(void *arg);
+void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
 {
@@ -113,6 +109,7 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
 
 struct device_iface *net_init()
 {
+    ip_addr_t         dns_ip;
     struct net_iface *net_iface = malloc(sizeof(struct net_iface));
     if (net_iface == NULL)
         return NULL;
@@ -131,8 +128,11 @@ struct device_iface *net_init()
     net_iface->s[2].type = SOCK_INVALID;
     net_iface->s[3].type = SOCK_INVALID;
 
-    tcpip_callback_with_block(net_tcpip_dns_init, xTaskGetCurrentTaskHandle(), 1);
-    ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+    LOCK_TCPIP_CORE();
+    dns_init();
+    ipaddr_aton("1.1.1.1", &dns_ip);
+    dns_setserver(0, &dns_ip);
+    UNLOCK_TCPIP_CORE();
 
     return (struct device_iface *)net_iface;
 }
@@ -223,18 +223,22 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
 
     switch (type) {
     case SOCK_RAW: {
-        struct net_tcpip_open_raw_args args = {
-            .s = s,
-            .arg0 = arg0
-        };
-        tcpip_callback_with_block(net_tcpip_open_raw, &args, 1);
+        LOCK_TCPIP_CORE();
+        s->raw_pcb = raw_new(arg0);
+        raw_recv(s->raw_pcb, net_raw_recv_fn, s);
+        UNLOCK_TCPIP_CORE();
     } break;
     case SOCK_TCP: {
-        struct net_tcpip_open_args args = {
-            .s = s,
-            .port = (uint16_t)arg0 | ((uint16_t)arg1 << 8)
-        };
-        tcpip_callback_with_block(net_tcpip_open, &args, 1);
+        LOCK_TCPIP_CORE();
+        s->tcp_pcb = tcp_new();
+        tcp_connect(s->tcp_pcb, net_ip2lwip(&s->ip), (uint16_t)arg0 | ((uint16_t)arg1 << 8), net_tcp_connected_fn);
+
+        tcp_arg(s->tcp_pcb, s);
+        tcp_recv(s->tcp_pcb, net_tcp_recv_fn);
+        tcp_err(s->tcp_pcb, net_tcp_err_fn);
+        tcp_sent(s->tcp_pcb, net_tcp_sent_fn);
+        tcp_nagle_disable(s->tcp_pcb);
+        UNLOCK_TCPIP_CORE();
     } break;
     case SOCK_DBG:
         break;
@@ -252,10 +256,14 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 
     switch (s->type) {
     case SOCK_RAW:
-        tcpip_callback(net_tcpip_close_raw, s->raw_pcb);
+        LOCK_TCPIP_CORE();
+        raw_remove(s->raw_pcb);
+        UNLOCK_TCPIP_CORE();
         break;
     case SOCK_TCP:
-        tcpip_callback(net_tcpip_close, s->tcp_pcb);
+        LOCK_TCPIP_CORE();
+        tcp_close(s->tcp_pcb);
+        UNLOCK_TCPIP_CORE();
         break;
     case SOCK_INVALID:
         return 1;
@@ -283,22 +291,30 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 
     switch (s->type) {
     case SOCK_RAW: {
-        struct net_tcpip_send_raw_args args = {
-            .s = s,
-            .data = data,
-            .size = size
-        };
-        tcpip_callback_with_block(net_tcpip_send_raw, &args, 1);
+        struct pbuf *pb;
+
+        LOCK_TCPIP_CORE();
+        pb = pbuf_alloc(PBUF_IP, size, PBUF_RAM);
+        memcpy(pb->payload, data, size);
+        raw_sendto(s->raw_pcb, pb, net_ip2lwip(&s->ip));
+        UNLOCK_TCPIP_CORE();
+
         *size_out = size;
     }
         return 0;
     case SOCK_TCP: {
-        struct net_tcpip_send_args args = {
-            .s = s,
-            .data = data,
-            .size = size
-        };
-        tcpip_callback_with_block(net_tcpip_send, &args, 1);
+        err_t err;
+
+        LOCK_TCPIP_CORE();
+        err = tcp_write(s->tcp_pcb, data, size, TCP_WRITE_FLAG_COPY);
+        if (err != ERR_OK)
+            LOG(net, "tcp_write error: %d", (int)err);
+
+        err = tcp_output(s->tcp_pcb);
+        if (err != ERR_OK)
+            LOG(net, "tcp_output error: %d", (int)err);
+        UNLOCK_TCPIP_CORE();
+
         *size_out = size;
     }
         return 0;
@@ -439,19 +455,25 @@ void net_poll(struct net_iface *net, uint8_t *sockets_out)
 
 uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out)
 {
-    struct net_tcpip_gethostbyname_args args;
-    ip_addr_t                           ip;
+    struct net_dns_found_cb_args args;
+    ip_addr_t                    ip;
+    err_t                        res;
     data[data[0] + 1] = 0;
 
     LOG_IF(net, "net_gethostbyname(%s)", data + 1);
-    args.name = data + 1;
+
     args.task = xTaskGetCurrentTaskHandle();
     args.ip = &ip;
-    tcpip_callback_with_block(net_tcpip_gethostbyname, &args, 1);
-    ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+
+    LOCK_TCPIP_CORE();
+    res = dns_gethostbyname((const char *)(data + 1), &ip, net_dns_found_cb, &args);
+    UNLOCK_TCPIP_CORE();
+
+    if (res == ERR_INPROGRESS) {
+        ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+    }
 
     LOG_IF(net, "-> %s", ipaddr_ntoa(&ip));
-
     memcpy(ip_out, net_lwip2ip(&ip), sizeof(struct net_ip));
 
     return 0;
@@ -468,84 +490,9 @@ err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
     return ERR_OK;
 }
 
-void net_tcpip_open(void *arg)
-{
-    struct net_tcpip_open_args *args = (struct net_tcpip_open_args *)arg;
-    args->s->tcp_pcb = tcp_new();
-    tcp_connect(args->s->tcp_pcb, net_ip2lwip(&args->s->ip), args->port, net_tcp_connected_fn);
-
-    tcp_arg(args->s->tcp_pcb, args->s);
-    tcp_recv(args->s->tcp_pcb, net_tcp_recv_fn);
-    tcp_err(args->s->tcp_pcb, net_tcp_err_fn);
-    tcp_sent(args->s->tcp_pcb, net_tcp_sent_fn);
-    tcp_nagle_disable(args->s->tcp_pcb);
-}
-
-void net_tcpip_send(void *arg)
-{
-    struct net_tcpip_send_args *args = (struct net_tcpip_send_args *)arg;
-    err_t                       err;
-
-    err = tcp_write(args->s->tcp_pcb, args->data, args->size, TCP_WRITE_FLAG_COPY);
-    if (err != ERR_OK)
-        LOG(net, "tcp_write error: %d", (int)err);
-
-    err = tcp_output(args->s->tcp_pcb);
-    if (err != ERR_OK)
-        LOG(net, "tcp_output error: %d", (int)err);
-}
-
-void net_tcpip_close(void *arg)
-{
-    tcp_close((struct tcp_pcb *)arg);
-}
-
-void net_tcpip_dns_init(void *arg)
-{
-    ip_addr_t dns_ip;
-    dns_init();
-    ipaddr_aton("1.1.1.1", &dns_ip);
-    dns_setserver(0, &dns_ip);
-
-    xTaskNotifyIndexed(arg, 0, 1, eSetValueWithOverwrite);
-}
-
 void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
 {
-    struct net_tcpip_gethostbyname_args *args = (struct net_tcpip_gethostbyname_args *)arg;
+    struct net_dns_found_cb_args *args = (struct net_dns_found_cb_args *)arg;
     *args->ip = *ip;
     xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
-}
-
-void net_tcpip_gethostbyname(void *arg)
-{
-    struct net_tcpip_gethostbyname_args *args = (struct net_tcpip_gethostbyname_args *)arg;
-    err_t                                res;
-
-    res = dns_gethostbyname((const char *)args->name, args->ip, net_dns_found_cb, arg);
-    if (res == ERR_OK) {
-        xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
-    }
-}
-
-void net_tcpip_open_raw(void *arg)
-{
-    struct net_tcpip_open_raw_args *args = (struct net_tcpip_open_raw_args *)arg;
-    args->s->raw_pcb = raw_new(args->arg0);
-    raw_recv(args->s->raw_pcb, net_raw_recv_fn, args->s);
-}
-
-void net_tcpip_send_raw(void *arg)
-{
-    struct pbuf                    *pb;
-    struct net_tcpip_send_raw_args *args = (struct net_tcpip_send_raw_args *)arg;
-
-    pb = pbuf_alloc(PBUF_IP, args->size, PBUF_RAM);
-    memcpy(pb->payload, args->data, args->size);
-    raw_sendto(args->s->raw_pcb, pb, net_ip2lwip(&args->s->ip));
-}
-
-void net_tcpip_close_raw(void *arg)
-{
-    raw_remove(arg);
 }
