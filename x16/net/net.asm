@@ -60,21 +60,28 @@ net_send .proc
         sta VERA_SPI_DATA
 
         ; Send data
-        rep #$10
-        .xl
-        ldx net.send.buf_sz
-        ldy #0
+-	ldx #$ff
+	ldy #0
+	lda net.send.buf_sz + 1
+	beq +
+	dec a
+	sta net.send.buf_sz + 1
+	bra ++
++	ldx net.send.buf_sz
+	stz net.send.buf_sz
+	beq ++
++
 -       lda (net.send.buf), y
         sta VERA_SPI_DATA
         iny
         dex
-        bne -
-        sep #$10
-        .xs
+	bne -
+	inc net.send.buf + 1
+	bra --
 
         ; Pad to 4 bytes
-        lda net.send.buf_sz
-        and #%00000111
++	lda net.send.buf_sz
+	and #%00000111
 	beq +
 -	sta VERA_SPI_DATA
 	ina
@@ -149,31 +156,44 @@ net_recv .proc
 	dey
 	bra -
 
-+       rep #$10
-        .xl
-
-        ; Enable auto-tx
++       ; Enable auto-tx
         lda #cs_clock_autotx
         sta VERA_SPI_CTRL
         ; Start auto-tx
         lda VERA_SPI_DATA
 
-        ; Length of data
-        ldx net.recv.recv_sz
-        ldy #0
+	lda net.recv.recv_sz
+	pha
+	lda net.recv.recv_sz + 1
+	pha
+	; Receive data
+-	ldx #$ff
+	ldy #0
+	lda net.recv.recv_sz + 1
+	beq +
+	dec a
+	sta net.recv.recv_sz + 1
+	bra ++
++	ldx net.recv.recv_sz
+	stz net.recv.recv_sz
 
-        #wait_busy_or_nop
--       lda VERA_SPI_DATA
-        sta (net.recv.buf), y
+	beq ++
++
+- 	lda VERA_SPI_DATA
+	sta (net.recv.buf), y
         iny
         dex
-        bne -
+	bne -
+	inc net.recv.buf + 1
+	bra --
 
-        sep #$10
-        .xs
++	pla
+	sta net.recv.recv_sz + 1
+	pla
+	sta net.recv.recv_sz
 
         ; Disable auto-tx
-        lda #cs_clock
+	lda #cs_clock
         sta VERA_SPI_CTRL
 
         #spi_end_response
