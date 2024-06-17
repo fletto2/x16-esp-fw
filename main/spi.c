@@ -84,6 +84,7 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
 
     spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)evt, sizeof(struct mouse_event));
 
+    evt->bt = 0;
     evt->x = 0;
     evt->y = 0;
     evt->w = 0;

@@ -127,7 +127,7 @@ static void hid_handle_mouse_report(
     uint8_t *buf,
     size_t   len)
 {
-    g_mouse_evt[g_cur_mouse_evt].bt = buf[0];
+    g_mouse_evt[g_cur_mouse_evt].bt = buf[0] | (1 << 3);
     g_mouse_evt[g_cur_mouse_evt].x += (int8_t)buf[1];
     g_mouse_evt[g_cur_mouse_evt].y += (int8_t)buf[2];
     g_mouse_evt[g_cur_mouse_evt].w += -(int8_t)buf[3];
