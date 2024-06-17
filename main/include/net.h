@@ -14,7 +14,7 @@
 #define SOCK_DBG     2
 #define SOCK_INVALID 0xFF
 
-#define DBG_TAG_STR    0
+#define DBG_TAG_STR 0
 
 #define DBG_TAG_INT8   1
 #define DBG_TAG_UINT8  2
@@ -22,8 +22,8 @@
 #define DBG_TAG_UINT16 4
 #define DBG_TAG_INT32  5
 #define DBG_TAG_UINT32 6
-#define DBG_BASE_HEX 0
-#define DBG_BASE_DEC 1
+#define DBG_BASE_HEX   0
+#define DBG_BASE_DEC   1
 
 #define SOCK_STAT_HAS_DATA  1
 #define SOCK_STAT_CONNECTED 2
@@ -94,4 +94,15 @@ struct net_tcpip_gethostbyname_args {
     TaskHandle_t task;
     ip_addr_t   *ip;
     uint8_t     *name;
+};
+
+struct net_tcpip_open_raw_args {
+    struct net_socket *s;
+    uint8_t            arg0;
+};
+
+struct net_tcpip_send_raw_args {
+    struct net_socket *s;
+    uint8_t           *data;
+    uint16_t           size;
 };

@@ -40,6 +40,10 @@ void net_tcpip_close(void *arg);
 void net_tcpip_dns_init(void *arg);
 void net_tcpip_gethostbyname(void *arg);
 
+void net_tcpip_open_raw(void *arg);
+void net_tcpip_send_raw(void *arg);
+void net_tcpip_close_raw(void *arg);
+
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
 {
     struct net_buf *buf = malloc(sizeof(struct net_buf));
@@ -218,13 +222,13 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     s->ip = *ip;
 
     switch (type) {
-    case SOCK_RAW:
-        s->raw_pcb = raw_new(arg0);
-        if (s->raw_pcb == NULL)
-            return 1;
-
-        raw_recv(s->raw_pcb, net_raw_recv_fn, s);
-        break;
+    case SOCK_RAW: {
+        struct net_tcpip_open_raw_args args = {
+            .s = s,
+            .arg0 = arg0
+        };
+        tcpip_callback_with_block(net_tcpip_open_raw, &args, 1);
+    } break;
     case SOCK_TCP: {
         struct net_tcpip_open_args args = {
             .s = s,
@@ -248,7 +252,7 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 
     switch (s->type) {
     case SOCK_RAW:
-        raw_remove(s->raw_pcb);
+        tcpip_callback(net_tcpip_close_raw, s->raw_pcb);
         break;
     case SOCK_TCP:
         tcpip_callback(net_tcpip_close, s->tcp_pcb);
@@ -274,26 +278,29 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out)
 {
     struct net_socket *s = &net->s[socket];
-    struct pbuf       *pb;
 
     LOG_IF(net, "net_send(%u, %u)", (unsigned)socket, (unsigned)size);
 
     switch (s->type) {
-    case SOCK_RAW:
-        pb = pbuf_alloc(PBUF_IP, size, PBUF_RAM);
-        memcpy(pb->payload, data, size);
-        raw_sendto(s->raw_pcb, pb, net_ip2lwip(&s->ip));
+    case SOCK_RAW: {
+        struct net_tcpip_send_raw_args args = {
+            .s = s,
+            .data = data,
+            .size = size
+        };
+        tcpip_callback_with_block(net_tcpip_send_raw, &args, 1);
         *size_out = size;
+    }
         return 0;
-    case SOCK_TCP:
-        LOG_IF(net, "TCP send: %x", (unsigned)*data);
+    case SOCK_TCP: {
         struct net_tcpip_send_args args = {
             .s = s,
             .data = data,
             .size = size
         };
         tcpip_callback_with_block(net_tcpip_send, &args, 1);
-
+        *size_out = size;
+    }
         return 0;
     case SOCK_DBG:
         *size_out = size;
@@ -519,4 +526,26 @@ void net_tcpip_gethostbyname(void *arg)
     if (res == ERR_OK) {
         xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
     }
+}
+
+void net_tcpip_open_raw(void *arg)
+{
+    struct net_tcpip_open_raw_args *args = (struct net_tcpip_open_raw_args *)arg;
+    args->s->raw_pcb = raw_new(args->arg0);
+    raw_recv(args->s->raw_pcb, net_raw_recv_fn, args->s);
+}
+
+void net_tcpip_send_raw(void *arg)
+{
+    struct pbuf                    *pb;
+    struct net_tcpip_send_raw_args *args = (struct net_tcpip_send_raw_args *)arg;
+
+    pb = pbuf_alloc(PBUF_IP, args->size, PBUF_RAM);
+    memcpy(pb->payload, args->data, args->size);
+    raw_sendto(args->s->raw_pcb, pb, net_ip2lwip(&args->s->ip));
+}
+
+void net_tcpip_close_raw(void *arg)
+{
+    raw_remove(arg);
 }
