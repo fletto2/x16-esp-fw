@@ -210,12 +210,16 @@ dos_status_t sd_file_read(file_t *file, channel_t *chan)
         return DOS_OK;
 
     chan->data = realloc(chan->data, cnt);
-    if (chan->data == NULL)
+    if (chan->data == NULL) {
+        LOG(sd, "failed to alloc channel data");
         return DOS_ERR(NOT_READY);
+    }
 
     res = read(sd_file->fd, chan->data, cnt);
-    if (res < 0)
+    if (res < 0) {
+        LOG(sd, "failed to read file");
         return DOS_ERR(NOT_READY);
+    }
     sd_file->read += res;
     chan->len = res;
     return DOS_OK;

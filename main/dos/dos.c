@@ -144,6 +144,7 @@ void dos_iface_start(struct device_iface *i)
 
     strcpy(dos->cwd, "/");
     dos->cwd_len = 1;
+    dos->pos = 0;
 
     LOG_IF(dos1, "started");
 }
@@ -182,7 +183,6 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
         dos->chan = dos->chans + l;
         dos->nchan = l;
         dos->talking = true;
-        dos->pos = 0;
         break;
     case DOS_CMD_LISTN:
         dos->addr = data[3];
@@ -192,7 +192,6 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
         l = data[3] & 0x0f;
         dos->chan = dos->chans + l;
         dos->nchan = l;
-        dos->pos = 0;
         switch (h) {
         case 0x60: // SECOND
             dos->listening = true;
@@ -665,6 +664,9 @@ static void dos_stop(dos_t *dos)
             file->close(file);
         if (i != 15) {
             free(dos->chans[i].data);
+        dos->chan->data = NULL;
+        dos->chan->len = 0;
+        dos->chan->file = NULL;
         }
     }
     dos_cmd_unmount(dos);
