@@ -123,6 +123,15 @@ void spi_start()
     };
     spi_dev_t *spi2 = SPI_LL_GET_HW(1);
 
+    gpio_config_t gpio_cfg = {
+        .pin_bit_mask = (1ULL << CONFIG_X_GPIO_FPGA_MISO),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE
+    };
+    gpio_config(&gpio_cfg);
+
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
 
