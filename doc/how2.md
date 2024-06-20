@@ -30,7 +30,7 @@ curl -X POST --data-binary @x16_esp_fw.bin http://calypso.local:8080/esp32.bin
 2. Ensure Calypso is _not_ installed on your X16 yet and power your X16 on. Run `CX16-UPDATE-R3.0.0.PRG` and follow the prompts to update the ROM.
 
 ### 4. Enable Calypso
-1. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16.
+1. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. Calypso should have the microSD card containing `calypso.ini` from earlier. No SD card should be in the integrated SD card on VERA.
 2. Turn your X16 and run the MENU command
 
 ![X16 startup screen with MENU typed in](x16_1.png)
