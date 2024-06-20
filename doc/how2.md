@@ -2,7 +2,7 @@
 
 ### 1. Connect Calypso to Wifi
 
-Create a file called `calypso.ini` on the root of your microSD card with the contents and insert it into Calypso:
+Create a file called `calypso.ini` on the root of your microSD card with the contents below and insert it into Calypso:
 ```
 [wifi]
 ssid = <ssid>
@@ -22,7 +22,7 @@ Replace `<ssid>` with the name of the WiFi network you want to connect to and `<
 curl -X POST --data-binary @x16_esp_fw.bin http://calypso.local:8080/esp32.bin
 ```
 
-### 3. Update X16 firmware
+### 3. Update X16
 1. Download the latest ROM release from [here](https://codeberg.org/smrobtzz/x16-rom/releases). The file you want is called `rom.bin`. Future updates will be posted here as well, so check back occasionally and follow this procedure again. Also download the X16 update utility from [here](https://github.com/FlightControl-User/x16-flash/releases/download/r3.0.0/CX16-UPDATE-R3.0.0.PRG). Place both on your X16's SD card.
 
 ![Releases page with rom.bin highlighted](rom.png)
