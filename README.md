@@ -22,7 +22,7 @@ log = all,dos0,dos1,webdav,flash,i2c,usb,wifi,sd,reset
 ```
 
 #### Update X16 ROM
-[WIP ROM with DOS & HID support (2024-05-21 v2)](https://codeberg.org/smrobtzz/x16-rom/releases/download/3/rom.bin)
+[WIP ROM with DOS & HID support (2024-06-20)](https://codeberg.org/smrobtzz/x16-rom/releases/download/4/rom.bin)
 
 USB mice and keyboards can be connected to Calypso and will work the same as PS/2 peripherals. USB hubs are not currently supported.
 
