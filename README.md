@@ -1,40 +1,24 @@
-#### Clone repo
+# How to setup Calypso
+See [here](./doc/how2.md) for information on first-time setup of Calypso.
+
+## Features
+These features are available after setting up Calypso.
+
+#### WebDAV
+
+A WebDAV server is available at http://calypso.local. You can use it to move files to and from your X16's SD card without removing the SD card and even while your X16 is in use.
+
+#### USB keyboard or mouse
+USB keyboards and mice can be connected to the built-in USB Type-A port on Calypso and will work just like PS/2 keyboards and mice do. Hubs are not currently supported, and some devices may not work.
+
+#### Load & run PRG on X16
+Uploading a PRG to http://calypso.local:8080/run.prg will load & run that PRG. This feature
+(ab)uses the AUTOBOOT.X16 functionality, so your existing AUTOBOOT.X16 will not run.
+
+For example, to run the program `TEST.PRG`, run:
 ```
-git clone --recursive https://codeberg.org/smrobtzz/libsmb2.git
+curl -X POST --data-binary @TEST.PRG http://calypso.local:8080/run.prg
 ```
-
-#### Build & install with
-```
-idf.py -p/dev/whatever flash
-```
-
-#### Create calypso.ini on SD card containing
-```
-[wifi]
-ssid = something
-password = the password
-```
-
-You can also specify debug options, which may impact performance
-```
-[debug]
-log = all,dos0,dos1,webdav,flash,i2c,usb,wifi,sd,reset
-```
-
-#### Update X16 ROM
-[WIP ROM with DOS & HID support (2024-06-20)](https://codeberg.org/smrobtzz/x16-rom/releases/download/4/rom.bin)
-
-USB mice and keyboards can be connected to Calypso and will work the same as PS/2 peripherals. USB hubs are not currently supported.
-
-#### Calypso as a DOS device & WebDAV server
-These features are a WIP, and have bugs and missing features.
-
-To use Calypso as a DOS device, open the X16 control panel, navigate to DEVICES, and change one of them to CALYPSO, then reboot.
-
-This will also enable a WebDAV server, accessible at http://calypso.local
-
-If your X16 doesn't power on or gets stuck at the banner after enabling this feature, remove the battery and power cycle it.
-
 
 #### ESP32 OTA updates
 The ESP32 can be updated over WiFi with an HTTP POST to http://calypso.local:8080/esp32.bin
@@ -44,13 +28,3 @@ For example, to update the firmware with the file `build/x16_esp_fw.bin`, run:
 curl -X POST --data-binary @build/x16_esp_fw.bin http://calypso.local:8080/esp32.bin
 ```
 
-#### Load & run PRG on X16
-Uploading a PRG to http://calypso.local:8080/run.prg will load & run that PRG. This feature
-(ab)uses the AUTOBOOT.X16 functionality, so your existing AUTOBOOT.X16 will not run.
-
-Requires Calypso as device 8.
-
-For example, to run the program `TEST.PRG`, run:
-```
-curl -X POST --data-binary @TEST.PRG http://calypso.local:8080/run.prg
-```
