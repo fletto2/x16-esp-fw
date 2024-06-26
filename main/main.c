@@ -80,7 +80,7 @@ void app_main(void)
     wifi_init_sta();
 
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
-    xTaskCreatePinnedToCore(reset_task, "Reset task", 16384, NULL, 1, &g_reset_task, 0);
+    xTaskCreatePinnedToCore(reset_task, "Reset task", 8192, NULL, 1, &g_reset_task, 0);
 
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_hostname_set(CONFIG_X_NET_NAME));
@@ -110,7 +110,7 @@ void app_main(void)
 #endif
 
 #if CONFIG_X_SCREEN_ENABLE
-    xTaskCreate(screen_task, "Screen", 16384, NULL, 5, NULL);
+    xTaskCreate(screen_task, "Screen", 8192, NULL, 5, NULL);
 #endif
 
     // xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);

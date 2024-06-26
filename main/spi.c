@@ -65,7 +65,7 @@ static bool IRAM_ATTR cb_recv_dma_ready(void *arg, spi_slave_hd_event_t *event, 
 static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
     uint8_t buf[2] = { 0, 0 };
-    xQueueReceiveFromISR(g_key_queue, &buf, NULL);
+    xQueueReceiveFromISR(g_key_queue, buf, NULL);
     buf[1] = g_should_reset;
     g_should_reset = 0;
     spi_slave_hd_write_buffer(SPI2_HOST, 1, buf, 2);

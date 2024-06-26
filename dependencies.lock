@@ -15,7 +15,7 @@ dependencies:
     component_hash: null
     source:
       type: idf
-    version: 5.4.0
+    version: 5.2.2
 manifest_hash: 18443b725173b054125b08a9bfd7e98ac15f1cd1257dbec825c2e7ea256069ae
 target: esp32s3
 version: 1.0.0
