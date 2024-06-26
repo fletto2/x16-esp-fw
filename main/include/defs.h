@@ -108,6 +108,7 @@ extern struct log_options {
 
 extern uint8_t *g_autoboot_prg;
 extern uint64_t g_autoboot_size;
+extern uint8_t g_should_reset;
 
 #if CONFIG_X_SCREEN_ENABLE
 #define SCR_WIFI_SSID    0

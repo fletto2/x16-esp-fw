@@ -31,3 +31,4 @@ struct log_options g_log_options;
 
 uint8_t *g_autoboot_prg = NULL;
 uint64_t g_autoboot_size = 0;
+uint8_t g_should_reset = 0;

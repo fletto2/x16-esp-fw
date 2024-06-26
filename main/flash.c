@@ -245,9 +245,9 @@ esp_err_t run_post(httpd_req_t *req)
 
     g_autoboot_prg = (uint8_t *)buf;
     g_autoboot_size = len;
+    g_should_reset = 1;
 
     httpd_resp_sendstr(req, "Upload succeeded\n");
-    gpio_set_level(CONFIG_X_GPIO_RESET, 0);
 
     return ESP_OK;
 }
