@@ -208,6 +208,7 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
         case 0xF0: // OPEN
             dos_chan_free(dos);
             dos->opening = true;
+            dos->pos = 0;
             break;
         }
         break;
@@ -245,10 +246,8 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
             error = true;
             break;
         }*/
-        if (dos->chan->len == 0) {
+        if (dos->chan->len == 0)
             dos_chan_read(dos);
-            dos->pos = 0;
-        }
         if (!dos->talking) {
             data[1] = 0x42;
             error = true;
