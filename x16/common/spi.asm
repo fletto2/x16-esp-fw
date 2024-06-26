@@ -8,10 +8,13 @@
 
 wait_busy .macro
 	.endmacro
+
+; 3-cycle nop with no side effects
 wait_busy_or_nop .macro
-	nop
-	nop
-	nop
+	.block
+	jmp +
++
+	.endblock
 	.endmacro
 
 spi_start_request .macro
