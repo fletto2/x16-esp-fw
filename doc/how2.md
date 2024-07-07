@@ -1,5 +1,16 @@
 ## How to setup Calypso
 
+### 0. Format your microSD card
+The microSD card used in Calypso must use MBR and have a single FAT32 partition. The partition can be any size.
+
+- These are the same requirements as the X16 kernel.
+- Do not use exFAT.
+- exFAT is not supported.
+- NTFS is not supported.
+- Any other filesystem is not supported and will not work.
+- If you just bought a microSD card it is probably formatted with exFAT.
+- Format it with FAT32.
+
 ### 1. Connect Calypso to Wifi
 
 Create a file called `calypso.ini` on the root of your microSD card with the contents below and insert it into Calypso:
