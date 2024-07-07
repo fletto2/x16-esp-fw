@@ -20,12 +20,55 @@
 
         .section code
 spi_init:
+	pla
 .if i2c == 1
 	ldx #$11
 	ldy #$7f
 	lda #$00
 	jsr i2c_write_byte
+	; 0 = Device available
+	lda #0
+	pha
 .else
+	stz $af00
+	lda #1
+	sta spi_mutex
+
+	; Enable CS
+	lda #cs_clock
+	sta VERA_SPI_CTRL
+
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+
+	; ADDR = 9
+	#wait_busy_or_nop
+	lda #9
+	sta VERA_SPI_DATA
+
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+
+	; DATA
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	stz VERA_SPI_CTRL
+	stz spi_mutex
+	cmp #$42
+	beq +
+	; Magic number $42 not correct
+	; 1 = Device not available
+	lda #1
+	pha
+	jmp ext_ret
+	; 0 = Device available
++	lda #0
+	pha
+
 	lda #3
 	sta $af00
 	ldx #af07_data_len
@@ -35,6 +78,7 @@ spi_init:
 	iny
 	dex
 	bne -
+
 .endif
 	jmp ext_ret
 

@@ -147,6 +147,9 @@ void spi_start()
 
     // magic bit to output data half a SPI cycle early
     spi2->slave.rsck_data_out = 1;
+
+    uint8_t buf = 0x42;
+    spi_slave_hd_write_buffer(SPI2_HOST, 9, &buf, 1);
 }
 
 void spi_end()
