@@ -99,10 +99,10 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
 
     net_sock_add_pbuf(s, pb);
     tcp_recved(pcb, pb->len);
-    pbuf_free(pb);
-
     num_bytes += pb->len;
+
     LOG_IF(net, "tcp_recv %u bytes", (unsigned)num_bytes);
+    pbuf_free(pb);
 
     return ERR_OK;
 }
@@ -426,6 +426,7 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         buf->len -= taken;
         left -= taken;
         *size_out += taken;
+        data += taken;
 
         if (buf->len == 0) {
             s->bhead = buf->next;
