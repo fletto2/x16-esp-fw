@@ -34,7 +34,8 @@ x16	.block
 ram_bank = $00
 	.endblock
 
-xy16	.macro	
+.if cfg==0
+xy16	.macro
 	.xl
 	rep #$10
 	.endmacro
@@ -53,17 +54,20 @@ am8	.macro
 	.as
 	sep #$20
 	.endmacro
+.endif
 
 strptr = $22
 
 	.section main
 main
+.if cfg==0
 	jsr cpu_check
 	bcs +
 	rts
 
 +	clc
 	xce
+.endif
 
 	lda #1
 	sta x16.ram_bank
@@ -85,15 +89,29 @@ main
 
 	jsr do_80x24
 
+.if cfg==0
 	#xy16
 	ldx #term_str
 	jsr printstr
 	.xs
+.endif
 
+.if cfg==1
+	lda #127
+	sta net.open.ip + 0
+	stz net.open.ip + 1
+	stz net.open.ip + 2
+	lda #1
+	sta net.open.ip + 3
+	lda #2
+	sta net.open.socket_arg0
+	stz net.open.socket_arg0 + 1
+.else
 	jsr get_address
 	lda #$0d
 	jsr kernal.CHROUT
 	jsr get_port
+.endif
 
 	lda #net.IP_V4
 	sta net.open.ip_ty
@@ -102,20 +120,24 @@ main
 	sta net.open.socket_ty
 	jsr net.open
 
+.if cfg==0
 	#xy16
 	ldx #waiting_str
 	jsr printstr
 	.xs
+.endif
 
 -	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_CONNECTED
 	beq -
 
+.if cfg==0
 	#xy16
 	ldx #connected_str
 	jsr printstr
 	.xs
+.endif
 
 	lda #$93
 	jsr kernal.CHROUT
@@ -154,7 +176,7 @@ _key	jsr kernal.kbdbuf_get_modifiers
 	cmp #0
 	beq _poll
 	sta tmp_str
-	stz net.send.socket 
+	stz net.send.socket
 	lda #1
 	sta net.send.buf_sz
 	stz net.send.buf_sz + 1
@@ -193,6 +215,7 @@ do_80x24 .proc
         rts
 	.endproc
 
+.if cfg==0
 	; x - pointer to null-terminated string
 	; enter Px = 0, exit Px = 1
 printstr .proc
@@ -457,6 +480,7 @@ str2bin8 .proc
 	.as
 	#str2bin_
 	.endproc
+.endif
 
 	.endsection
 
