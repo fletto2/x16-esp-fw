@@ -60,6 +60,7 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
 
     memcpy(buf->data, pb->payload, pb->len);
 
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
     if (s->btail != NULL)
         s->btail->next = buf;
     s->btail = buf;
@@ -68,6 +69,7 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         s->bhead = buf;
 
     s->status |= SOCK_STAT_HAS_DATA;
+    xSemaphoreGive(s->socklock);
 }
 
 uint8_t net_raw_recv_fn(void *arg, struct raw_pcb *pcb, struct pbuf *pb, const ip_addr_t *addr)
@@ -124,9 +126,13 @@ struct device_iface *net_init()
     };
     memset(net_iface->s, 0, sizeof(struct net_socket) * 4);
     net_iface->s[0].type = SOCK_INVALID;
+    net_iface->s[0].socklock = xSemaphoreCreateMutex();
     net_iface->s[1].type = SOCK_INVALID;
+    net_iface->s[1].socklock = xSemaphoreCreateMutex();
     net_iface->s[2].type = SOCK_INVALID;
+    net_iface->s[2].socklock = xSemaphoreCreateMutex();
     net_iface->s[3].type = SOCK_INVALID;
+    net_iface->s[3].socklock = xSemaphoreCreateMutex();
 
     LOCK_TCPIP_CORE();
     dns_init();
@@ -272,13 +278,17 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
     }
     s->type = SOCK_INVALID;
 
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
     for (struct net_buf *buf = s->bhead; buf != NULL;) {
         struct net_buf *next = buf->next;
         free(buf->data);
         free(buf);
         buf = next;
     }
-    s = &net->s[socket];
+
+    s->bhead = NULL;
+    s->btail = NULL;
+    xSemaphoreGive(s->socklock);
 
     return 0;
 }
@@ -429,14 +439,17 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         data += taken;
 
         if (buf->len == 0) {
+            xSemaphoreTake(s->socklock, portMAX_DELAY);
             s->bhead = buf->next;
-            free(buf->data);
-            free(buf);
 
             if (s->bhead == NULL) {
                 s->btail = NULL;
                 s->status &= ~SOCK_STAT_HAS_DATA;
             }
+            xSemaphoreGive(s->socklock);
+
+            free(buf->data);
+            free(buf);
         }
     }
 

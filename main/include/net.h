@@ -45,11 +45,12 @@ struct net_socket {
         struct raw_pcb *raw_pcb;
         struct tcp_pcb *tcp_pcb;
     };
-    uint8_t         type;
-    uint8_t         status;
-    struct net_ip   ip;
-    struct net_buf *bhead;
-    struct net_buf *btail;
+    uint8_t           type;
+    uint8_t           status;
+    struct net_ip     ip;
+    struct net_buf   *bhead;
+    struct net_buf   *btail;
+    SemaphoreHandle_t socklock;
 };
 
 struct net_iface {
