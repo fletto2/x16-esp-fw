@@ -389,7 +389,6 @@ static void dos_chan_open(dos_t *dos)
         if (dos->fs == NULL) {
             dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
         } else {
-            dos_complete_path(dos);
             if (g_autoboot_prg != NULL && strcmp(dos->pathbuf, "/AUTOBOOT.X16") == 0) {
                 dos->chan->data = g_autoboot_prg;
                 g_autoboot_prg = NULL;
@@ -790,8 +789,9 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
     }
 
     if (!has_path) {
-        memcpy(dos->pathbuf, path_in, path_len);
-        dos->pathbuf[path_len] = 0;
+        memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
+        memcpy(dos->pathbuf + dos->cwd_len, path_in, path_len);
+        dos->pathbuf[dos->cwd_len + path_len] = 0;
     } else if (relative) {
         memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
         memcpy(dos->pathbuf + dos->cwd_len, prefix, prefix_len);
@@ -818,15 +818,4 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
             LOG_IF(dos1, "parsed path \"%s\" -> \"%s\"", path_in, dos->pathbuf);
         }
     }
-}
-
-static void dos_complete_path(dos_t *dos)
-{
-    size_t pathbuf_len = strlen(dos->pathbuf);
-    assert(pathbuf_len + dos->cwd_len + 1 < 255);
-    LOG_IF(dos1, "completed path \"%s\" -> \"%s%s\"", dos->pathbuf, dos->cwd, dos->pathbuf);
-
-    memmove(dos->pathbuf + dos->cwd_len, dos->pathbuf, pathbuf_len);
-    memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
-    dos->pathbuf[dos->cwd_len + pathbuf_len] = 0;
 }

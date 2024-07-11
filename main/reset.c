@@ -44,6 +44,7 @@ static void startup_timer_callback(TimerHandle_t timer)
 static void IRAM_ATTR cdone_isr(void *arg)
 {
     if (s_reset_done && !s_cdone) {
+        gpio_set_level(CONFIG_X_GPIO_CDONE, 0);
 #if CONFIG_X_I2C_ENABLE
         gpio_set_level(CONFIG_X_GPIO_SD_EN, 1);
 #else
@@ -56,6 +57,7 @@ static void IRAM_ATTR cdone_isr(void *arg)
 static void IRAM_ATTR reset_isr(void *arg)
 {
     if (gpio_get_level(CONFIG_X_GPIO_RESET) == 0 && s_reset_done) {
+        gpio_set_level(CONFIG_X_GPIO_CDONE, 1);
         s_cdone = false;
         s_reset_done = false;
         s_not_started = false;
@@ -68,6 +70,7 @@ static void IRAM_ATTR reset_isr(void *arg)
             &higher_priority_task_woken);
         portYIELD_FROM_ISR(higher_priority_task_woken);
     } else if (gpio_get_level(CONFIG_X_GPIO_RESET) == 1 && s_not_started) {
+        gpio_set_level(CONFIG_X_GPIO_CDONE, 1);
         s_cdone = false;
         s_reset_done = false;
         s_not_started = false;

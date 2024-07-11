@@ -1,10 +1,34 @@
 	VERA_SPI_DATA = $9F3E
         VERA_SPI_CTRL = $9F3F
+	VIA2_ORB = $9F10
         krn_ptr1 = $91
         spi_mutex = $2b4
 
-	cs_clock = %00000001
-	cs_clock_autotx = %00000101
+enable_cs .macro
+	; lda #1
+	; sta VERA_SPI_CTRL
+	stz VIA2_ORB
+	.endmacro
+
+enable_cs_autotx .macro
+	; lda #%00000101
+	; sta VERA_SPI_CTRL
+	stz VIA2_ORB
+	lda #%00000100
+	sta VERA_SPI_CTRL
+	.endmacro
+
+disable_autotx .macro
+	; lda #%00000001
+	; sta VERA_SPI_CTRL
+	stz VERA_SPI_CTRL
+	.endmacro
+
+disable_cs .macro
+	lda #1
+	sta VIA2_ORB
+	stz VERA_SPI_CTRL
+	.endmacro
 
 wait_busy .macro
 	.endmacro
@@ -19,8 +43,7 @@ wait_busy_or_nop .macro
 
 spi_start_request .macro
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 
 -	; CMD = Rd_BUF
 	lda #2
@@ -41,12 +64,11 @@ spi_start_request .macro
 	ldx VERA_SPI_DATA
 
 	; Toggle CS
-	stz VERA_SPI_CTRL
+	#disable_cs
 	nop
 	nop
 	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 
 	cpx #1
 	bne -
@@ -67,12 +89,11 @@ spi_start_request .macro
         .endmacro
 
 spi_end_request .macro
-	stz VERA_SPI_CTRL
-	lda #cs_clock
+	#disable_cs
 	nop
 	nop
 	nop
-	sta VERA_SPI_CTRL
+	#enable_cs
 
 	; CMD = WR_DONE
 	lda #7
@@ -92,13 +113,12 @@ spi_end_request .macro
 
 	; Disable CS
 	#wait_busy_or_nop
-	stz VERA_SPI_CTRL
+	#disable_cs
         .endmacro
 
 spi_start_response .macro
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 
 -	; CMD = Rd_BUF
 	lda #2
@@ -118,12 +138,11 @@ spi_start_response .macro
 
 	#wait_busy_or_nop
 	ldx VERA_SPI_DATA
-	stz VERA_SPI_CTRL
+	#disable_cs
 	nop
 	nop
 	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 	cpx #2
 	bne -
 
@@ -143,12 +162,11 @@ spi_start_response .macro
         .endmacro
 
 spi_end_response .macro
-	stz VERA_SPI_CTRL
+	#disable_cs
 	nop
 	nop
 	nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 
 	; CMD = CMD8
 	lda #8
@@ -167,7 +185,7 @@ spi_end_response .macro
 	stz VERA_SPI_DATA
 
 	#wait_busy_or_nop
-	stz VERA_SPI_CTRL
+	#disable_cs
         .endmacro
 
 spi_send_cmd .macro

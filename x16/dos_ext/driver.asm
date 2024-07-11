@@ -21,6 +21,10 @@
         .section code
 spi_init:
 	pla
+	lda #1
+	sta $9f12
+	lda #1
+	sta $9f10
 .if i2c == 1
 	ldx #$11
 	ldy #$7f
@@ -35,8 +39,7 @@ spi_init:
 	sta spi_mutex
 
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 
 	; CMD = Rd_BUF
 	lda #2
@@ -55,8 +58,8 @@ spi_init:
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
+	#disable_cs
 	lda VERA_SPI_DATA
-	stz VERA_SPI_CTRL
 	stz spi_mutex
 	cmp #$42
 	beq +
@@ -327,8 +330,7 @@ spi_macptr: .block
 	#spi_start_response
 
 	; Enable auto-tx
-	lda #cs_clock_autotx
-	sta VERA_SPI_CTRL
+	#enable_cs_autotx
 
 	; Start auto-tx
 	ldx VERA_SPI_DATA
@@ -393,8 +395,7 @@ status:
 
 	; Disable auto-tx
 	#wait_busy_or_nop
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#disable_autotx
 
 	#wait_busy
 	; Receive status
@@ -499,8 +500,7 @@ pad:
 	#spi_start_response
 
 	; Enable auto-tx
-	lda #%00000101
-	sta VERA_SPI_CTRL
+	#enable_cs_autotx
 	lda VERA_SPI_DATA
 
 	; Receive length low
@@ -513,8 +513,7 @@ pad:
 
 	; Disable auto-tx
 	#wait_busy_or_nop
-	lda #1
-	sta VERA_SPI_CTRL
+	#disable_autotx
 
 	; Receive status
 	lda VERA_SPI_DATA
@@ -534,8 +533,7 @@ pad:
 
 spi_get_keyboard .block
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 	; CMD = Rd_BUF
 	lda #2
 	sta VERA_SPI_DATA
@@ -558,11 +556,10 @@ spi_get_keyboard .block
 	sta $afff
 
 	; Disable CS
-	stz VERA_SPI_CTRL
+	#disable_cs
 	#wait_busy_or_nop
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 	; CMD = CMD9
 	lda #9
 	sta VERA_SPI_DATA
@@ -577,14 +574,13 @@ spi_get_keyboard .block
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	; Disable CS
-	stz VERA_SPI_CTRL
+	#disable_cs
 	rts
 	.endblock
 
 spi_get_mouse .block
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 	; CMD = Rd_BUF
 	lda #2
 	sta VERA_SPI_DATA
@@ -622,13 +618,12 @@ spi_get_mouse .block
 	sta $af06
 
 	; Disable CS
-	stz VERA_SPI_CTRL
+	#disable_cs
 	nop
 	nop
 	nop
 	; Enable CS
-	lda #cs_clock
-	sta VERA_SPI_CTRL
+	#enable_cs
 	; CMD = CMDA
 	lda #$A
 	sta VERA_SPI_DATA
@@ -643,7 +638,7 @@ spi_get_mouse .block
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	; Disable CS
-	stz VERA_SPI_CTRL
+	#disable_cs
 	rts
 	.endblock
         .endsection

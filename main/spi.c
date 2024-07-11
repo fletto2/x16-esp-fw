@@ -99,6 +99,8 @@ void spi_start()
         .mosi_io_num = CONFIG_X_GPIO_FPGA_MOSI,
         .miso_io_num = CONFIG_X_GPIO_FPGA_MISO,
         .sclk_io_num = CONFIG_X_GPIO_FPGA_SCLK,
+        .quadwp_io_num = -1,
+        .quadhd_io_num = -1,
         .isr_cpu_id = ESP_INTR_CPU_AFFINITY_0,
         .max_transfer_sz = SPIBUF_SIZE
     };

@@ -49,17 +49,17 @@ static void pinit()
 #endif
 
 #if CONFIG_X_SPI_DEV_ENABLE
-    g.pin_bit_mask = (1 << CONFIG_X_GPIO_CDONE)
-        | (1ULL << CONFIG_X_GPIO_FPGA_MOSI) | (1ULL << CONFIG_X_GPIO_FPGA_MISO)
+    g.pin_bit_mask = (1ULL << CONFIG_X_GPIO_FPGA_MOSI) | (1ULL << CONFIG_X_GPIO_FPGA_MISO)
         | (1ULL << CONFIG_X_GPIO_FPGA_SCLK) | (1ULL << CONFIG_X_GPIO_FPGA_CS);
     g.mode = GPIO_MODE_INPUT;
     gpio_config(&g);
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_CS, GPIO_PULLUP_ONLY);
 #endif
 
-    g.pin_bit_mask = 1ULL << CONFIG_X_GPIO_RESET;
+    g.pin_bit_mask = (1ULL << CONFIG_X_GPIO_RESET) | (1ULL << CONFIG_X_GPIO_CDONE);
     g.mode = GPIO_MODE_INPUT_OUTPUT_OD;
     gpio_config(&g);
+    gpio_set_level(CONFIG_X_GPIO_CDONE, 1);
 }
 
 void app_main(void)
