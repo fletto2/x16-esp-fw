@@ -144,6 +144,7 @@ void dos_iface_start(struct device_iface *i)
     strcpy(dos->cwd, "/");
     dos->cwd_len = 1;
     dos->pos = 0;
+    dos->listing.done = true;
 
     LOG_IF(dos1, "started");
 }
@@ -260,7 +261,12 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
             }
         } else {
             dos_chan_free(dos);
-            data[1] = DOS_STATUS_EOF;
+            if (dos->chan->file != NULL || dos->listing.done == false) {
+                dos->listing.done = true;
+                data[1] = DOS_STATUS_EOF;
+            } else {
+                data[1] = 0x42;
+            }
             error = true;
         }
         break;
@@ -300,7 +306,12 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
             dos_chan_free(dos);
             data[len] = 0;
             data[len + 1] = 0;
-            data[len + 2] = DOS_STATUS_EOF;
+            if (dos->chan->file != NULL || dos->listing.done == false) {
+                dos->listing.done = true;
+                data[len + 2] = DOS_STATUS_EOF;
+            } else {
+                data[len + 2] = 0x42;
+            }
             error = true;
         }
         break;
