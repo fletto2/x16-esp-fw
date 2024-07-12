@@ -96,7 +96,7 @@ net_send .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	ldx #0
-	ldy VERA_SPI_DATA 
+	ldy VERA_SPI_DATA
 
 	; Receive return values
 -	beq +
@@ -144,7 +144,7 @@ net_recv .proc
         stz VERA_SPI_DATA
 	#wait_busy_or_nop
         ldx #0
-	ldy VERA_SPI_DATA 
+	ldy VERA_SPI_DATA
 
 	; Receive return values
 -	beq +
@@ -157,8 +157,7 @@ net_recv .proc
 	bra -
 
 +       ; Enable auto-tx
-        lda #cs_clock_autotx
-        sta VERA_SPI_CTRL
+	#enable_cs_autotx
         ; Start auto-tx
         lda VERA_SPI_DATA
 
@@ -193,8 +192,7 @@ net_recv .proc
 	sta net.recv.recv_sz
 
         ; Disable auto-tx
-	lda #cs_clock
-        sta VERA_SPI_CTRL
+	#disable_autotx
 
         #spi_end_response
 	stz spi_mutex
@@ -219,7 +217,7 @@ net_poll .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	ldx #0
-	ldy VERA_SPI_DATA 
+	ldy VERA_SPI_DATA
 
 	; Receive return values
 -	beq +
@@ -303,7 +301,7 @@ spi_txrx_zp .proc
 	pha
 	pha
 
-	; Send 4 byte request 
+	; Send 4 byte request
 	ldx #4
 	#wait_busy
 -	pla
@@ -331,7 +329,7 @@ spi_txrx_zp .proc
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	ldx #0
-	ldy VERA_SPI_DATA 
+	ldy VERA_SPI_DATA
 
 	; Receive return values
 -	beq +

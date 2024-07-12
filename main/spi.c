@@ -102,7 +102,8 @@ void spi_start()
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
         .isr_cpu_id = ESP_INTR_CPU_AFFINITY_0,
-        .max_transfer_sz = SPIBUF_SIZE
+        .max_transfer_sz = SPIBUF_SIZE,
+        .flags = SPICOMMON_BUSFLAG_GPIO_PINS
     };
     spi_slave_hd_slot_config_t slvcfg = {
         .mode = 0,
@@ -143,6 +144,9 @@ void spi_start()
     spi_slave_hd_init(SPI2_HOST, &buscfg, &slvcfg);
     gpio_new_pin_glitch_filter(&glitch_cfg, &s_glitch);
     // ESP_ERROR_CHECK(gpio_glitch_filter_enable(s_glitch));
+
+    // Set GPIO_FUNC110_IN_INV_SEL = 1
+    *(uint32_t *)(0x60004000 + 0x154 + 0x4 * 110) |= (1 << 6);
 
     s_xfer.len = SPIBUF_SIZE;
     s_xfer.data = s_spibuf;

@@ -21,10 +21,11 @@
         .section code
 spi_init:
 	pla
-	lda #1
-	sta $9f12
-	lda #1
-	sta $9f10
+	;lda #1
+	;sta VIA1_DDRB
+	;lda #1
+	;sta VIA1_ORB
+	#disable_cs
 .if i2c == 1
 	ldx #$11
 	ldy #$7f

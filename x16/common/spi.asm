@@ -1,19 +1,27 @@
 	VERA_SPI_DATA = $9F3E
         VERA_SPI_CTRL = $9F3F
-	VIA2_ORB = $9F10
+	VIA1_DDRB = $9F02
+	VIA1_ORB = $9F00
         krn_ptr1 = $91
         spi_mutex = $2b4
 
 enable_cs .macro
 	; lda #1
 	; sta VERA_SPI_CTRL
-	stz VIA2_ORB
+
+	; stz VIA1_ORB
+
+	stz VERA_SPI_CTRL
 	.endmacro
 
 enable_cs_autotx .macro
 	; lda #%00000101
 	; sta VERA_SPI_CTRL
-	stz VIA2_ORB
+
+	;stz VIA1_ORB
+	;lda #%00000100
+	;sta VERA_SPI_CTRL
+
 	lda #%00000100
 	sta VERA_SPI_CTRL
 	.endmacro
@@ -21,13 +29,17 @@ enable_cs_autotx .macro
 disable_autotx .macro
 	; lda #%00000001
 	; sta VERA_SPI_CTRL
+
 	stz VERA_SPI_CTRL
 	.endmacro
 
 disable_cs .macro
+	;lda #1
+	;sta VIA1_ORB
+	;stz VERA_SPI_CTRL
+
 	lda #1
-	sta VIA2_ORB
-	stz VERA_SPI_CTRL
+	sta VERA_SPI_CTRL
 	.endmacro
 
 wait_busy .macro
