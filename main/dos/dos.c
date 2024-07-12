@@ -26,7 +26,6 @@ dirent_t    *dos_cwd_dir_next(dir_t *);
 void         dos_cwd_dir_close(dir_t *);
 static void  dos_handle_command(dos_t *);
 static void  dos_parse_path(dos_t *dos, char *path_in, char **rem);
-static void  dos_complete_path(dos_t *dos);
 static void  dos_set_status(dos_t *, dos_status_t);
 static void  dos_cmd_mount(dos_t *);
 static void  dos_cmd_unmount(dos_t *);
@@ -662,9 +661,9 @@ static void dos_stop(dos_t *dos)
             file->close(file);
         if (i != 15) {
             free(dos->chans[i].data);
-        dos->chan->data = NULL;
-        dos->chan->len = 0;
-        dos->chan->file = NULL;
+            dos->chan->data = NULL;
+            dos->chan->len = 0;
+            dos->chan->file = NULL;
         }
     }
     dos_cmd_unmount(dos);
@@ -789,9 +788,22 @@ static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
     }
 
     if (!has_path) {
-        memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
-        memcpy(dos->pathbuf + dos->cwd_len, path_in, path_len);
-        dos->pathbuf[dos->cwd_len + path_len] = 0;
+        if (strcmp(path_in, "..") == 0) {
+            if (dos->cwd_len > 1) {
+                uint8_t i = dos->cwd_len - 2;
+                dos->cwd_len -= 1;
+                while (dos->cwd[i] != '/') {
+                    dos->cwd_len -= 1;
+                    i--;
+                }
+            }
+            memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
+            dos->pathbuf[dos->cwd_len] = 0;
+        } else {
+            memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
+            memcpy(dos->pathbuf + dos->cwd_len, path_in, path_len);
+            dos->pathbuf[dos->cwd_len + path_len] = 0;
+        }
     } else if (relative) {
         memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
         memcpy(dos->pathbuf + dos->cwd_len, prefix, prefix_len);
