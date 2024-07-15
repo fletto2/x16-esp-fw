@@ -50,6 +50,8 @@ const httpd_uri_t RUN_POST = {
 
 static esp_flash_t *s_chip;
 static httpd_req_t *s_req;
+static uint8_t     *s_vera_fw_dat;
+static size_t       s_vera_fw_len;
 
 static void flash_vera_begin()
 {
@@ -121,7 +123,31 @@ static void flash_vera_end()
 
 esp_err_t vera_post(httpd_req_t *req)
 {
+    size_t left = req->content_len, addr = 0;
+    int    res;
+
     LOG_IF(flash, "POST vera.bin");
+    s_vera_fw_len = req->content_len;
+    if (s_vera_fw_len % 4096 != 0) {
+        s_vera_fw_len += 4096 - s_vera_fw_len % 4096;
+    }
+    s_vera_fw_dat = malloc(s_vera_fw_len);
+    if (s_vera_fw_dat == NULL) {
+        LOG(flash, "failed to allocate buffer for firmware file");
+        httpd_resp_sendstr(req, "VERA flash failed");
+    }
+
+    while (left != 0) {
+        res = httpd_req_recv(req, (char *)s_vera_fw_dat + addr, left);
+        if (res <= 0) {
+            LOG(flash, "failed to receive firwmare data");
+            httpd_resp_sendstr(req, "VERA flash failed");
+            return ESP_OK;
+        }
+        left -= res;
+        addr += res;
+    }
+
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
         g_flash_task,
@@ -316,7 +342,7 @@ void flash_task(void *arg)
         case FLASH_MSG_START_WRITE_VERA: {
             flash_vera_begin();
 
-            fw_bin = heap_caps_malloc(8192, MALLOC_CAP_DMA);
+            fw_bin = heap_caps_malloc(4096, MALLOC_CAP_DMA);
             if (fw_bin == NULL) {
                 LOG(flash, "failed to allocate memory for writing flash");
                 flash_vera_end();
@@ -325,17 +351,23 @@ void flash_task(void *arg)
             }
 
             addr = 0;
-            left = 104156;
+            left = s_vera_fw_len;
+            cnt = 4096;
             while (left != 0) {
-                res = httpd_req_recv(s_req, fw_bin, 8192);
-                if (res <= 0)
-                    break;
-                esp_flash_erase_region(s_chip, addr, res);
-                esp_flash_write(s_chip, fw_bin, addr, res);
-                addr += res;
-                if (res > left)
-                    break;
-                left -= res;
+                memcpy(fw_bin, s_vera_fw_dat + addr, cnt);
+
+                res = esp_flash_erase_region(s_chip, addr, cnt);
+                if (res != ESP_OK) {
+                    ESP_LOGE("flash", "esp_flash_erase_region fail: %s", esp_err_to_name(res));
+                }
+
+                esp_flash_write(s_chip, fw_bin, addr, cnt);
+                if (res != ESP_OK) {
+                    ESP_LOGE("flash", "esp_flash_write fail: %s", esp_err_to_name(res));
+                }
+
+                addr += cnt;
+                left -= cnt;
             }
             flash_vera_end();
 
