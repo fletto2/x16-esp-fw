@@ -9,9 +9,11 @@
 #include <driver/gpio.h>
 #include <esp_log.h>
 
+#include "config.h"
 #include "defs.h"
 #include "sd.h"
 #include "wifi.h"
+#include "spi.h"
 
 void do_reset();
 void reset_loop();
@@ -95,6 +97,7 @@ void reset_task(void *arg)
     gpio_isr_handler_add(CONFIG_X_GPIO_CDONE, cdone_isr, NULL);
     gpio_intr_enable(CONFIG_X_GPIO_CDONE);
 
+    spi_start();
     do_reset();
     reset_loop();
 }
@@ -106,15 +109,19 @@ void reset_loop()
         uint32_t msg = ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY);
         switch (msg) {
         case RESET_MSG_START:
+            spi_start();
             stopped = false;
             break;
 #if CONFIG_X_VERA_FLASH_ENABLE
         case RESET_MSG_STOP_FLASH:
+            spi_end();
             xTaskNotifyIndexed(g_flash_task, FLASH_MAILBOX, FLASH_MSG_ACK, eSetValueWithOverwrite);
             stopped = true;
             continue;
 #endif
         case RESET_MSG_RESET:
+            spi_end();
+            spi_start();
             if (!stopped)
                 break;
         default:
