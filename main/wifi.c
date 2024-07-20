@@ -12,7 +12,7 @@
 #include "defs.h"
 #include "wifi.h"
 
-static int  s_retry_num = 0;
+static int s_retry_num = 0;
 
 static void event_handler(void *arg, esp_event_base_t event_base,
     int32_t event_id, void *event_data)
@@ -22,7 +22,9 @@ static void event_handler(void *arg, esp_event_base_t event_base,
         esp_wifi_connect();
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
         xTaskNotifyIndexed(g_config_task, CONFIG_MAILBOX, CONFIG_MSG_WIFI_SUCC, eSetValueWithOverwrite);
+        g_config.cur_ap = 0;
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        g_config.cur_ap = 0xFF;
         if (!g_wifi_started) {
 
         } else if (s_retry_num < 1) {
@@ -46,6 +48,7 @@ static void event_handler(void *arg, esp_event_base_t event_base,
                 .data = buf
             };
             snprintf(buf, 16, IPSTR, IP2STR(&event->ip_info.ip));
+            memcpy(&g_config.ip, &event->ip_info.ip, sizeof(esp_ip4_addr_t));
             xQueueSend(g_scr_dat_queue, &d, 0);
         }
 #endif

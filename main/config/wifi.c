@@ -28,8 +28,16 @@ wifi_ap_record_t *wifi_scan(struct cli *cli, uint16_t *ap_num)
         return NULL;
     }
 
-    esp_wifi_scan_stop();
-    esp_wifi_scan_get_ap_num(ap_num);
+    res = esp_wifi_scan_stop();
+    if (res != ESP_OK)
+        LOG(config, "failed to stop WiFi scan: %s", esp_err_to_name(res));
+
+    res = esp_wifi_scan_get_ap_num(ap_num);
+    if (res != ESP_OK)
+        LOG(config, "failed to get ap_num: %s", esp_err_to_name(res));
+
+    if (*ap_num == 0)
+        LOG(config, "wifi_scan ap_num = 0");
 
     ap_found = calloc(*ap_num, sizeof(wifi_ap_record_t));
     if (ap_found == NULL) {

@@ -16,6 +16,8 @@ char *main_menu_opts[] = {
 
 static void draw_main_menu(struct cli *cli)
 {
+    char buf[24];
+
     cli_reverse_off(cli);
     cli_cls(cli);
 
@@ -29,7 +31,8 @@ static void draw_main_menu(struct cli *cli)
     cli_print(cli, g_config.known_aps[g_config.cur_ap].ssid);
     cli_putc(cli, '\n');
 
-    cli_println(cli, "IP: 192.168.1.112");
+    snprintf(buf, 24, "IP: " IPSTR, IP2STR(&g_config.ip));
+    cli_println(cli, buf);
 
     cli_print(cli, "Hostname: ");
     cli_print(cli, g_config.hostname);

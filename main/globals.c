@@ -36,4 +36,7 @@ uint8_t  g_should_reset = 0;
 
 bool g_wifi_started = false;
 
-struct config g_config;
+struct config g_config = {
+    .log.val = 0,
+    .cur_ap = 0xFF
+};

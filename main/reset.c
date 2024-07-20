@@ -126,10 +126,10 @@ void do_reset()
     LOG_IF(reset, "resetting");
     s_cdone = false;
 #if CONFIG_X_DOS_ENABLE
-    if (g_dos_task != NULL) {
-        xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
-        assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
-    }
+    while (g_dos_task == NULL)
+        vTaskDelay(1);
+    xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
+    assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
 #endif
 
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);

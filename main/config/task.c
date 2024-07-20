@@ -210,17 +210,14 @@ void config_nvs_load(nvs_handle_t nvs)
             res = nvs_get_str(nvs, buf, ap->ssid, &len);
             if (res != ESP_OK)
                 LOG(config, "config_nvs_load nvs_get_str(ssid) fail: %s", esp_err_to_name(res));
-            LOG(config, "ssid = %s", ap->ssid);
 
             strcpy(buf + 9, "pass");
             len = 64;
             nvs_get_str(nvs, buf, ap->password, &len);
-            LOG(config, "pass = %s", ap->password);
 
             strcpy(buf + 9, "mac");
             len = 6;
             nvs_get_blob(nvs, buf, ap->mac, &len);
-            LOG(config, "mac = %s", ap->mac);
 
             ap->valid = true;
 
