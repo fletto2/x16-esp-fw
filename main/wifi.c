@@ -12,7 +12,6 @@
 #include "defs.h"
 #include "wifi.h"
 
-static bool s_wifi_started = false;
 static int  s_retry_num = 0;
 
 static void event_handler(void *arg, esp_event_base_t event_base,
@@ -21,14 +20,17 @@ static void event_handler(void *arg, esp_event_base_t event_base,
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         LOG_IF(wifi, "wifi starting");
         esp_wifi_connect();
+    } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
+        xTaskNotifyIndexed(g_config_task, CONFIG_MAILBOX, CONFIG_MSG_WIFI_SUCC, eSetValueWithOverwrite);
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
-        if (!s_wifi_started) {
+        if (!g_wifi_started) {
 
-        } else if (s_retry_num < 10) {
+        } else if (s_retry_num < 1) {
             esp_wifi_connect();
             s_retry_num++;
         } else {
             LOG(wifi, "failed to connect");
+            xTaskNotifyIndexed(g_config_task, CONFIG_MAILBOX, CONFIG_MSG_WIFI_FAIL, eSetValueWithOverwrite);
         }
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         char              *buf;
@@ -116,8 +118,8 @@ void wifi_configure(char *ssid, char *password)
     memcpy(wifi_config.sta.password, password, len);
     wifi_config.sta.password[len] = 0;
 
-    if (s_wifi_started) {
-        s_wifi_started = false;
+    if (g_wifi_started) {
+        g_wifi_started = false;
         esp_wifi_stop();
     }
 
@@ -131,7 +133,7 @@ void wifi_configure(char *ssid, char *password)
     if (res != ESP_OK)
         goto fail;
 
-    s_wifi_started = true;
+    g_wifi_started = true;
 
 #if CONFIG_X_SCREEN_ENABLE
     struct screen_data d = {

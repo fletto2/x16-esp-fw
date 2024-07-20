@@ -137,7 +137,6 @@ void dos_iface_start(struct device_iface *i)
 {
     dos_t *dos = (dos_t *)i;
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
-    sd_mount();
     sd_fs_mount(&dos->fs);
 
     strcpy(dos->cwd, "/");
@@ -153,7 +152,6 @@ void dos_iface_stop(struct device_iface *i)
     dos_t *dos = (dos_t *)i;
 
     dos_stop(dos);
-    sd_unmount();
     LOG_IF(dos1, "stopped");
 }
 

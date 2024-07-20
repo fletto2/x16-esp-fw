@@ -19,10 +19,12 @@
 #include "sd.h"
 #include "spi.h"
 #include "wifi.h"
+#include "config.h"
 
 extern void webdav_init();
 extern void snake_task(void *);
 extern void screen_task(void *);
+extern void config_task(void *);
 
 QueueHandle_t g_scr_dat_queue;
 
@@ -80,10 +82,12 @@ void app_main(void)
     wifi_init_sta();
 
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
-    xTaskCreatePinnedToCore(reset_task, "Reset task", 8192, NULL, 1, &g_reset_task, 0);
 
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
-    ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_hostname_set(CONFIG_X_NET_NAME));
+
+    sd_mount();
+    xTaskCreatePinnedToCore(reset_task, "Reset task", 8192, NULL, 1, &g_reset_task, 0);
+    xTaskCreatePinnedToCore(config_task, "Config task", 8192, NULL, 4, &g_config_task, 1);
 
 #if CONFIG_X_SCREEN_ENABLE
     g_scr_dat_queue = xQueueCreate(8, sizeof(struct screen_data));

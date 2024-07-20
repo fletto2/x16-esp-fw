@@ -1,4 +1,7 @@
 menu "Firmware Options"
+    config X_FW_VERSION
+        string "Firmware Version"
+
     config X_SD_ENABLE
         bool "SD Card"
         help

@@ -10,7 +10,9 @@
 
 #include <usb/hid_host.h>
 
-#define TAG "x16_esp_fw"
+#include "config.h"
+
+#define TAG     "x16_esp_fw"
 #define DOS_TAG "dos"
 
 #define DOS_MAILBOX        0
@@ -21,10 +23,10 @@
 #define DOS_MSG_STOP_RESET 5
 #define DOS_MSG_SPI        6
 
-#define FLASH_MAILBOX               0
-#define FLASH_MSG_START_READ_VERA   1
-#define FLASH_MSG_START_WRITE_VERA  2
-#define FLASH_MSG_ACK               4
+#define FLASH_MAILBOX              0
+#define FLASH_MSG_START_READ_VERA  1
+#define FLASH_MSG_START_WRITE_VERA 2
+#define FLASH_MSG_ACK              4
 
 #define RESET_MAILBOX        0
 #define RESET_MSG_RESET      1
@@ -32,15 +34,21 @@
 #define RESET_MSG_STOP_FLASH 3
 #define RESET_MSG_START      4
 
+#define CONFIG_MAILBOX       0
+#define CONFIG_MSG_WIFI_SUCC 1
+#define CONFIG_MSG_WIFI_FAIL 2
+
+struct config;
+
 #if CONFIG_X_LOG_ENABLE
 
 #define LOG_IF(a, ...)                                        \
-    if (g_log_options.a) {                                    \
+    if (g_config.log.a) {                                    \
         ESP_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__); \
     }
 
 #define DRAM_LOG_IF(a, ...)                                        \
-    if (g_log_options.a) {                                         \
+    if (g_config.log.a) {                                         \
         ESP_DRAM_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__); \
     }
 
@@ -72,6 +80,8 @@ extern TaskHandle_t g_dos_task;
 extern TaskHandle_t g_i2c_task;
 #endif
 
+extern TaskHandle_t g_config_task;
+
 #if CONFIG_X_USB_HOST_ENABLE
 struct hid_cb_event {
     hid_host_device_handle_t handle;
@@ -91,24 +101,11 @@ extern uint8_t            g_cur_mouse_evt;
 extern struct mouse_event g_mouse_evt[2];
 #endif
 
-extern struct log_options {
-    bool dos0, dos1;
-    bool webdav;
-    bool flash;
-    bool i2c;
-    bool usb;
-    bool sd;
-    bool reset;
-    bool net;
-
-    // Keep wifi at the end so the memset(..., sizeof(struct log_options) - 1)
-    // in reset_cfg_log works as intended
-    bool wifi;
-} g_log_options;
-
 extern uint8_t *g_autoboot_prg;
 extern uint64_t g_autoboot_size;
-extern uint8_t g_should_reset;
+extern uint8_t  g_should_reset;
+
+extern bool g_wifi_started;
 
 #if CONFIG_X_SCREEN_ENABLE
 #define SCR_WIFI_SSID    0
@@ -121,4 +118,6 @@ struct screen_data {
 };
 
 extern QueueHandle_t g_scr_dat_queue;
+
+extern struct config g_config;
 #endif

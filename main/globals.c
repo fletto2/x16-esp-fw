@@ -3,6 +3,7 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 
+#include "config.h"
 #include "defs.h"
 
 TaskHandle_t g_reset_task = NULL;
@@ -19,6 +20,8 @@ TaskHandle_t g_dos_task = NULL;
 TaskHandle_t g_i2c_task = NULL;
 #endif
 
+TaskHandle_t g_config_task = NULL;
+
 #if CONFIG_X_USB_HOST_ENABLE
 QueueHandle_t g_key_queue = NULL;
 QueueHandle_t g_kb_light_queue = NULL;
@@ -27,8 +30,10 @@ uint8_t            g_cur_mouse_evt = 0;
 struct mouse_event g_mouse_evt[2];
 #endif
 
-struct log_options g_log_options;
-
 uint8_t *g_autoboot_prg = NULL;
 uint64_t g_autoboot_size = 0;
-uint8_t g_should_reset = 0;
+uint8_t  g_should_reset = 0;
+
+bool g_wifi_started = false;
+
+struct config g_config;
