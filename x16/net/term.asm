@@ -17,6 +17,14 @@
 
 	prog8 = 0
 
+vera	.block
+	addrl = $9f20
+	addrm = $9f21
+	addrh = $9f22
+	data0 = $9f23
+	ctrl = $9f25
+	.endblock
+
 kernal	.block
 GETIN = $ffe4
 CHROUT	= $ffd2
@@ -28,6 +36,7 @@ SETLFS = $ffba
 LOAD = $ffd5
 enter_basic = $ff47
 kbdbuf_get_modifiers = $fec0
+screen_set_charset = $ff62
 	.endblock
 
 x16	.block
@@ -103,7 +112,7 @@ main
 	stz net.open.ip + 2
 	lda #1
 	sta net.open.ip + 3
-	lda #2
+	lda #23
 	sta net.open.socket_arg0
 	stz net.open.socket_arg0 + 1
 .else
@@ -132,12 +141,15 @@ main
 	and #net.SOCK_STAT_CONNECTED
 	beq -
 
+.if cfg==1
+	jmp ansi_term
+.endif
+
 .if cfg==0
 	#xy16
 	ldx #connected_str
 	jsr printstr
 	.xs
-.endif
 
 	lda #$93
 	jsr kernal.CHROUT
@@ -201,6 +213,7 @@ _quit
 	sec
 	xce
 	jmp kernal.enter_basic
+.endif
 	.endsection
 
 	.section code
@@ -501,6 +514,7 @@ invalid_port_str
 	.text $0d, "INVALID PORT", $0d
 enter_port_str
 	.null "ENTER PORT: "
+chrbuf
 tmp_str
 	.fill 50, 0
 tmp_str_end

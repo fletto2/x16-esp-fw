@@ -5,7 +5,7 @@ P8 = prog8c
 P8FLAGS = -target cx16 -out $(BUILD) -asmlist
 PING_SRC = ping.p8
 TCPTEST_SRC = tcptest.asm api.asm
-TERM_SRC = term.asm api.asm
+TERM_SRC = term.asm api.asm ansi.asm
 NET_SRC = ../common/spi.asm api.asm net.asm
 
 all: $(BUILD)/net.bin $(BUILD)/term.prg $(BUILD)/tcptest.prg $(BUILD)/ping.prg
