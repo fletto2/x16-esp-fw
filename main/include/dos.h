@@ -23,9 +23,10 @@
 #define DOS_CHANNEL_SAVE 1
 #define DOS_CHANNEL_CMD  15
 
-#define DOS_OPEN_READ   0
-#define DOS_OPEN_WRITE  1
-#define DOS_OPEN_APPEND 2
+#define DOS_OPEN_READ     (1 << 0)
+#define DOS_OPEN_WRITE    (1 << 1)
+#define DOS_OPEN_APPEND   (1 << 2)
+#define DOS_OPEN_AUTOBOOT (1 << 3)
 
 // http://cini.classiccmp.org/pdf/Commodore/CBM%20DOS%20Quick%20Ref.pdf
 #define D_OK           0
@@ -58,10 +59,17 @@ typedef struct file_t file_t;
 typedef struct dir_t  dir_t;
 
 typedef struct {
-    char    *name;
-    uint8_t *data;
-    uint64_t len;
-    file_t  *file;
+    file_t *file;
+    char   *name;
+
+    uint8_t mode;
+
+    uint8_t *buf;
+    uint32_t bufpos;
+    uint32_t buflen;
+
+    uint32_t pos;
+    uint32_t len;
 } channel_t;
 
 typedef struct {
@@ -74,6 +82,8 @@ typedef struct file_t {
     dos_status_t (*close)(file_t *file);
     dos_status_t (*read)(file_t *file, channel_t *chan);
     dos_status_t (*write)(file_t *file, uint8_t *buf, size_t len);
+
+    uint32_t len;
 } file_t;
 
 #define DOS_DIRENT_FILE 0
@@ -92,7 +102,7 @@ typedef struct dir_t {
 } dir_t;
 
 typedef struct fs_t {
-    dos_status_t (*open)(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
+    dos_status_t (*open)(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len);
     dos_status_t (*opendir)(fs_t *fs, char *name, dir_t **out);
     void (*unmount)(fs_t *fs);
     const char *(*name)(fs_t *fs);
@@ -131,8 +141,7 @@ typedef struct {
     bool                listening;
     bool                opening;
 
-    uint8_t  addr;
-    uint32_t pos;
+    uint8_t addr;
 
     channel_t *chans;
     channel_t *chan;
