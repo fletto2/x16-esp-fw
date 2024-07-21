@@ -428,10 +428,9 @@ static void dos_chan_open(dos_t *dos)
                 g_autoboot_prg = NULL;
                 dos_set_status(dos, DOS_OK);
             } else {
-                dos->chan->mode = mode;
-                dos_set_status(
-                    dos,
-                    dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file, &dos->chan->len));
+                dos_status_t status = dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file, &dos->chan->len);
+                if (status.code == D_OK)
+                    dos->chan->mode = mode;
             }
         }
     }
