@@ -64,11 +64,9 @@ static bool IRAM_ATTR cb_recv_dma_ready(void *arg, spi_slave_hd_event_t *event, 
 
 static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    uint8_t buf[2] = { 0, 0 };
-    xQueueReceiveFromISR(g_key_queue, buf, NULL);
-    buf[1] = g_should_reset;
-    g_should_reset = 0;
-    spi_slave_hd_write_buffer(SPI2_HOST, 1, buf, 2);
+    uint8_t buf = 0;
+    xQueueReceiveFromISR(g_key_queue, &buf, NULL);
+    spi_slave_hd_write_buffer(SPI2_HOST, 1, &buf, 1);
 
     return true;
 }
@@ -84,7 +82,7 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
         g_cur_mouse_evt = 0;
     }
 
-    spi_slave_hd_write_buffer(SPI2_HOST, 3, (uint8_t *)evt, sizeof(struct mouse_event));
+    spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)evt, sizeof(struct mouse_event));
 
     evt->bt = 0;
     evt->x = 0;

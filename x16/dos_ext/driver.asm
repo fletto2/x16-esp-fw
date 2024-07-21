@@ -107,13 +107,7 @@ af07_get_keyboard:
 	sta spi_mutex
 	plp
 	jsr spi_get_keyboard
-	lda $afff
-	cmp #1
-	bne af07_done
-	sec
-	.byte $fb	; xce
-	stz rom_bank
-	jmp ($fffc)
+	bra af07_done
 af07_get_mouse:
 	lda rom_bank
 	pha
@@ -147,7 +141,6 @@ af07_done:
 	pla
 	sta rom_bank
 	rts
-.cerror * >= $afff, "af07_data too long"
 	.endlogical
 af07_data_len = * - af07_data
 .endif
@@ -550,12 +543,6 @@ spi_get_keyboard .block
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
 	sta $af01
-
-	stz VERA_SPI_DATA
-	#wait_busy_or_nop
-	lda VERA_SPI_DATA
-	sta $afff
-
 	; Disable CS
 	#disable_cs
 	#wait_busy_or_nop
@@ -585,8 +572,8 @@ spi_get_mouse .block
 	; CMD = Rd_BUF
 	lda #2
 	sta VERA_SPI_DATA
-	; ADDR = 3
-	lda #3
+	; ADDR = 2
+	lda #2
 	sta VERA_SPI_DATA
 	; DUMMY = 0
 	#wait_busy_or_nop

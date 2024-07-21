@@ -103,7 +103,6 @@ extern struct mouse_event g_mouse_evt[2];
 
 extern uint8_t *g_autoboot_prg;
 extern uint64_t g_autoboot_size;
-extern uint8_t  g_should_reset;
 
 extern bool g_wifi_started;
 
