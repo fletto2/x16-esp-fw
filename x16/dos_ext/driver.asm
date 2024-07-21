@@ -107,6 +107,13 @@ af07_get_keyboard:
 	sta spi_mutex
 	plp
 	jsr spi_get_keyboard
+	lda $afff
+	cmp #1
+	bne af07_done
+	sec
+	.byte $fb	; xce
+	stz rom_bank
+	jmp ($fffc)
 	bra af07_done
 af07_get_mouse:
 	lda rom_bank
@@ -543,6 +550,12 @@ spi_get_keyboard .block
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
 	sta $af01
+
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta $afff
+
 	; Disable CS
 	#disable_cs
 	#wait_busy_or_nop
@@ -563,6 +576,55 @@ spi_get_keyboard .block
 	#wait_busy_or_nop
 	; Disable CS
 	#disable_cs
+
+	lda $afff
+	bne spi_wait_reset
+	rts
+	.endblock
+
+spi_wait_reset .block
+	; Enable CS
+	#enable_cs
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+	; ADDR = 2
+	lda #2
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	cmp #2
+	beq +
+	; Disable CS
+	#disable_cs
+	bra spi_wait_reset
+
++	; Disable CS
+	#disable_cs
+	; Enable CS
+	#enable_cs
+	; CMD = CMD9
+	lda #9
+	sta VERA_SPI_DATA
+	; ADDR = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; Disable CS
+	#disable_cs
+
 	rts
 	.endblock
 
@@ -572,8 +634,8 @@ spi_get_mouse .block
 	; CMD = Rd_BUF
 	lda #2
 	sta VERA_SPI_DATA
-	; ADDR = 2
-	lda #2
+	; ADDR = 3
+	lda #3
 	sta VERA_SPI_DATA
 	; DUMMY = 0
 	#wait_busy_or_nop

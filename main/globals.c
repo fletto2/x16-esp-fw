@@ -30,8 +30,9 @@ uint8_t            g_cur_mouse_evt = 0;
 struct mouse_event g_mouse_evt[2];
 #endif
 
-uint8_t *g_autoboot_prg = NULL;
-uint64_t g_autoboot_size = 0;
+uint8_t         *g_autoboot_prg = NULL;
+uint64_t         g_autoboot_size = 0;
+volatile uint8_t g_reset_byte = 0;
 
 bool g_wifi_started = false;
 

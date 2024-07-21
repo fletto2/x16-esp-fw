@@ -26,7 +26,9 @@
 #define FLASH_MAILBOX              0
 #define FLASH_MSG_START_READ_VERA  1
 #define FLASH_MSG_START_WRITE_VERA 2
-#define FLASH_MSG_ACK              4
+#define FLASH_MSG_START_SOFT_RESET 3
+#define FLASH_MSG_CONT_SOFT_RESET  4
+#define FLASH_MSG_ACK              5
 
 #define RESET_MAILBOX        0
 #define RESET_MSG_RESET      1
@@ -43,12 +45,12 @@ struct config;
 #if CONFIG_X_LOG_ENABLE
 
 #define LOG_IF(a, ...)                                        \
-    if (g_config.log.a) {                                    \
+    if (g_config.log.a) {                                     \
         ESP_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__); \
     }
 
 #define DRAM_LOG_IF(a, ...)                                        \
-    if (g_config.log.a) {                                         \
+    if (g_config.log.a) {                                          \
         ESP_DRAM_LOGE(CONFIG_X_NET_NAME " [" #a "]", __VA_ARGS__); \
     }
 
@@ -101,8 +103,9 @@ extern uint8_t            g_cur_mouse_evt;
 extern struct mouse_event g_mouse_evt[2];
 #endif
 
-extern uint8_t *g_autoboot_prg;
-extern uint64_t g_autoboot_size;
+extern uint8_t         *g_autoboot_prg;
+extern uint64_t         g_autoboot_size;
+extern volatile uint8_t g_reset_byte;
 
 extern bool g_wifi_started;
 

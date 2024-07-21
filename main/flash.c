@@ -12,6 +12,7 @@
 
 #include "defs.h"
 #include "flash.h"
+#include "spi.h"
 
 #define SPI_HOST SPI3_HOST
 
@@ -19,6 +20,7 @@ esp_err_t vera_post(httpd_req_t *req);
 esp_err_t vera_get(httpd_req_t *req);
 esp_err_t esp32_post(httpd_req_t *req);
 esp_err_t run_post(httpd_req_t *req);
+esp_err_t runh_post(httpd_req_t *req);
 
 const httpd_uri_t VERA_POST = {
     .uri = "/vera.bin",
@@ -45,6 +47,13 @@ const httpd_uri_t RUN_POST = {
     .uri = "/run.prg",
     .method = HTTP_POST,
     .handler = run_post,
+    .user_ctx = NULL
+};
+
+const httpd_uri_t RUNH_POST = {
+    .uri = "/runh.prg",
+    .method = HTTP_POST,
+    .handler = runh_post,
     .user_ctx = NULL
 };
 
@@ -246,7 +255,7 @@ flash_esp32_fail2:
     return ESP_OK;
 }
 
-esp_err_t run_post(httpd_req_t *req)
+static void run_post_base(httpd_req_t *req)
 {
     size_t len = req->content_len, left = len, pos = 0;
     char  *buf = malloc(len);
@@ -254,7 +263,7 @@ esp_err_t run_post(httpd_req_t *req)
 
     if (buf == NULL) {
         httpd_resp_sendstr(req, "Upload failed: out of memory");
-        return ESP_OK;
+        return;
     }
 
     while (left != 0) {
@@ -262,7 +271,7 @@ esp_err_t run_post(httpd_req_t *req)
         if (res < 0) {
             free(buf);
             httpd_resp_sendstr(req, "Upload failed: HTTP server error");
-            return ESP_OK;
+            return;
         }
 
         left -= res;
@@ -273,8 +282,34 @@ esp_err_t run_post(httpd_req_t *req)
     g_autoboot_size = len;
 
     httpd_resp_sendstr(req, "Upload succeeded\n");
-    gpio_set_level(CONFIG_X_GPIO_RESET, 0);
+}
 
+// Soft reset sequence:
+//  1. [HTTP task]   send FLASH_MSG_START_SOFT_RESET
+//  2. [flash task]  set g_reset_byte = 1
+//  3. [X16]         keyboard handler sees reset byte == 1,
+//                   sends cmd9, waits for reset byte == 2
+//  4. [cmd9 irq]    send FLASH_MSG_CONT_SOFT_RESET
+//  5. [flash task]  send DOS_MSG_STOP_FLASH, wait for FLASH_MSG_ACK
+//  6. [flash task]  spi_end(), spi_start() to clear transactions
+//  7. [flash task]  send DOS_MSG_START
+//  8. [flash task]  set g_reset_byte = 2
+//  9. [X16]         sees reset byte == 2, exits native mode,
+//                   jumps to reset vector
+esp_err_t run_post(httpd_req_t *req)
+{
+    run_post_base(req);
+    xTaskNotifyIndexed(
+        g_flash_task,
+        FLASH_MAILBOX,
+        FLASH_MSG_START_SOFT_RESET, eSetValueWithOverwrite);
+    return ESP_OK;
+}
+
+esp_err_t runh_post(httpd_req_t *req)
+{
+    run_post_base(req);
+    gpio_set_level(CONFIG_X_GPIO_RESET, 0);
     return ESP_OK;
 }
 
@@ -297,19 +332,22 @@ void flash_task(void *arg)
     httpd_register_uri_handler(server, &VERA_GET);
     httpd_register_uri_handler(server, &ESP32_POST);
     httpd_register_uri_handler(server, &RUN_POST);
+    httpd_register_uri_handler(server, &RUNH_POST);
 
     while (1) {
         msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
-        xTaskNotifyIndexed(g_dos_task,
-            DOS_MAILBOX,
-            DOS_MSG_STOP_FLASH,
-            eSetValueWithOverwrite);
-        assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
-        xTaskNotifyIndexed(g_reset_task,
-            RESET_MAILBOX,
-            RESET_MSG_STOP_FLASH,
-            eSetValueWithOverwrite);
-        assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
+        if (msg != FLASH_MSG_START_SOFT_RESET) {
+            xTaskNotifyIndexed(g_dos_task,
+                DOS_MAILBOX,
+                DOS_MSG_STOP_FLASH,
+                eSetValueWithOverwrite);
+            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
+            xTaskNotifyIndexed(g_reset_task,
+                RESET_MAILBOX,
+                RESET_MSG_STOP_FLASH,
+                eSetValueWithOverwrite);
+            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
+        }
 
         switch (msg) {
         case FLASH_MSG_START_READ_VERA: {
@@ -375,6 +413,30 @@ void flash_task(void *arg)
             free(fw_bin);
             break;
         }
+        case FLASH_MSG_START_SOFT_RESET:
+            g_reset_byte = 1;
+            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY)
+                == FLASH_MSG_CONT_SOFT_RESET);
+
+            xTaskNotifyIndexed(g_dos_task,
+                DOS_MAILBOX,
+                DOS_MSG_STOP_FLASH,
+                eSetValueWithOverwrite);
+            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY)
+                == FLASH_MSG_ACK);
+
+            spi_end();
+            spi_start();
+
+            xTaskNotifyIndexed(g_dos_task,
+                DOS_MAILBOX,
+                DOS_MSG_START,
+                eSetValueWithOverwrite);
+
+            g_reset_byte = 2;
+            spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)&g_reset_byte, 1);
+
+            continue;
         default:
             break;
         }

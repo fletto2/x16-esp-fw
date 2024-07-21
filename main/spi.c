@@ -64,9 +64,23 @@ static bool IRAM_ATTR cb_recv_dma_ready(void *arg, spi_slave_hd_event_t *event, 
 
 static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    uint8_t buf = 0;
+    static uint8_t buf[2] = { 0, 0 };
+    if (buf[1] == 1) {
+        xTaskNotifyIndexedFromISR(
+            g_flash_task,
+            FLASH_MAILBOX,
+            FLASH_MSG_CONT_SOFT_RESET,
+            eSetValueWithOverwrite,
+            awoken);
+        g_reset_byte = 0;
+    } else if (g_reset_byte == 2) {
+        g_reset_byte = 0;
+    }
+
+    buf[0] = 0;
+    buf[1] = g_reset_byte;
     xQueueReceiveFromISR(g_key_queue, &buf, NULL);
-    spi_slave_hd_write_buffer(SPI2_HOST, 1, &buf, 1);
+    spi_slave_hd_write_buffer(SPI2_HOST, 1, buf, 2);
 
     return true;
 }
@@ -82,7 +96,7 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
         g_cur_mouse_evt = 0;
     }
 
-    spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)evt, sizeof(struct mouse_event));
+    spi_slave_hd_write_buffer(SPI2_HOST, 3, (uint8_t *)evt, sizeof(struct mouse_event));
 
     evt->bt = 0;
     evt->x = 0;
