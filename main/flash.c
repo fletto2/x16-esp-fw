@@ -14,7 +14,7 @@
 #include "flash.h"
 #include "spi.h"
 
-#define SPI_HOST SPI3_HOST
+#define SPI_HOST SPI2_HOST
 
 esp_err_t vera_post(httpd_req_t *req);
 esp_err_t vera_get(httpd_req_t *req);
