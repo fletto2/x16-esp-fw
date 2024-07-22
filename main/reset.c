@@ -107,10 +107,11 @@ void reset_loop()
             continue;
 #endif
         case RESET_MSG_RESET:
-            spi_end();
-            spi_start();
-            if (!stopped)
+            if (!stopped) {
+                spi_end();
+                spi_start();
                 break;
+            }
         default:
             continue;
         }
