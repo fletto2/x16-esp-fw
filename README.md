@@ -20,6 +20,11 @@ For example, to run the program `TEST.PRG`, run:
 curl -X POST --data-binary @TEST.PRG http://calypso.local:8080/run.prg
 ```
 
+You can also use the `runh.prg` endpoint, which performs a hard reset of the X16. This may be needed if your program has used `stp` or has the default IRQ handler disabled:
+```
+curl -X POST --data-binary @TEST.PRG http://calypso.local:8080/runh.prg
+```
+
 #### ESP32 OTA updates
 The ESP32 can be updated over WiFi with an HTTP POST to http://calypso.local:8080/esp32.bin
 
@@ -28,3 +33,16 @@ For example, to update the firmware with the file `build/x16_esp_fw.bin`, run:
 curl -X POST --data-binary @build/x16_esp_fw.bin http://calypso.local:8080/esp32.bin
 ```
 
+#### VERA updates
+VERA can be flashed using the following command (assuming `VERA.BIN` contains the VERA bitstream release you want to install):
+```
+curl -X POST --data-binary @VERA.BIN http://calypso.local:8080/vera.bin
+```
+
+You can also dump the existing VERA firmware using:
+```
+curl -O http://calypso.local:8080/vera.bin
+```
+
+#### Interactive config
+Provided on the [Releases page](https://codeberg.org/smrobtzz/x16-esp-fw/releases) is `cfg.prg` program which can be used to configure WiFi, hostname, logging options, etc. `net.bin` must also be placed in the same directory as `cfg.prg`.
