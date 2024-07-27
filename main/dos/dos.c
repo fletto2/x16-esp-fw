@@ -16,21 +16,21 @@
 #include "sd.h"
 #include "spi.h"
 
-static void  dos_chan_open(dos_t *);
-static void  dos_chan_close(dos_t *dos);
-static void  dos_chan_read(dos_t *);
-static void  dos_chan_free(dos_t *);
-static void  dos_listing_open(dos_t *, file_t **);
-dos_status_t dos_listing_close(file_t *);
-dos_status_t dos_listing_read(file_t *, channel_t *);
-dirent_t    *dos_cwd_dir_next(dir_t *);
-void         dos_cwd_dir_close(dir_t *);
-static void  dos_handle_command(dos_t *);
-static void  dos_parse_path(dos_t *dos, char *path_in, char **rem);
-static void  dos_set_status(dos_t *, dos_status_t);
-static void  dos_cmd_mount(dos_t *);
-static void  dos_cmd_unmount(dos_t *);
-static void  dos_stop(dos_t *);
+static void         dos_chan_open(dos_t *);
+static void         dos_chan_close(dos_t *dos);
+static void         dos_chan_read(dos_t *);
+static void         dos_chan_free(dos_t *);
+static dos_status_t dos_listing_open(dos_t *, file_t **);
+static dos_status_t dos_listing_close(file_t *);
+static dos_status_t dos_listing_read(file_t *, channel_t *);
+static dirent_t    *dos_cwd_dir_next(dir_t *);
+static void         dos_cwd_dir_close(dir_t *);
+static void         dos_handle_command(dos_t *);
+static void         dos_parse_path(dos_t *dos, char *path_in, char **rem);
+static void         dos_set_status(dos_t *, dos_status_t);
+static void         dos_cmd_mount(dos_t *);
+static void         dos_cmd_unmount(dos_t *);
+static void         dos_stop(dos_t *);
 
 void dos_iface_start(struct device_iface *i);
 void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
@@ -360,11 +360,12 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
 
 static void dos_chan_open(dos_t *dos)
 {
-    bool    overwrite = false;
-    uint8_t mode = DOS_OPEN_READ;
-    char   *modestr;
-    char   *name = dos->chan->name;
-    size_t  name_len = dos->chan->pos;
+    bool         overwrite = false;
+    uint8_t      mode = DOS_OPEN_READ;
+    char        *modestr;
+    char        *name = dos->chan->name;
+    size_t       name_len = dos->chan->pos;
+    dos_status_t status;
 
     LOG_IF(dos1, "open \"%s\", %u", dos->chan->name, (unsigned)dos->nchan);
 
@@ -375,9 +376,10 @@ static void dos_chan_open(dos_t *dos)
         dos_handle_command(dos);
     } else {
         if (name_len > 0 && dos->chan->name[0] == '$') {
-            dos_listing_open(dos, &dos->chan->file);
-            dos_set_status(dos, DOS_OK);
-            dos->chan->mode = DOS_OPEN_READ;
+            status = dos_listing_open(dos, &dos->chan->file);
+            dos_set_status(dos, status);
+            if (status.code == D_OK)
+                dos->chan->mode = DOS_OPEN_READ;
             return;
         }
 
@@ -467,7 +469,7 @@ static void dos_chan_free(dos_t *dos)
     dos->chan->buflen = 0;
 }
 
-void dos_listing_open(dos_t *dos, file_t **file)
+static dos_status_t dos_listing_open(dos_t *dos, file_t **file)
 {
     dir_t       *dir = NULL;
     dos_status_t status;
@@ -512,8 +514,7 @@ void dos_listing_open(dos_t *dos, file_t **file)
     }
     if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
-        dos_set_status(dos, status);
-        return;
+        return status;
     }
 
     // 2 byte load address
@@ -532,9 +533,11 @@ void dos_listing_open(dos_t *dos, file_t **file)
 
     dos->listing.dir = dir;
     *file = (file_t *)&dos->listing;
+
+    return DOS_OK;
 }
 
-dos_status_t dos_listing_read(file_t *file, channel_t *chan)
+static dos_status_t dos_listing_read(file_t *file, channel_t *chan)
 {
     listing_file_t *listing = (listing_file_t *)file;
     struct tm      *time;
@@ -676,7 +679,7 @@ line:
     return DOS_OK;
 }
 
-dos_status_t dos_listing_close(file_t *file)
+static dos_status_t dos_listing_close(file_t *file)
 {
     listing_file_t *listing = (listing_file_t *)file;
 
@@ -685,7 +688,7 @@ dos_status_t dos_listing_close(file_t *file)
     return DOS_OK;
 }
 
-dirent_t *dos_cwd_dir_next(dir_t *dir)
+static dirent_t *dos_cwd_dir_next(dir_t *dir)
 {
     cwd_dir_t *cwd_dir = (cwd_dir_t *)dir;
     if (cwd_dir->done) {
