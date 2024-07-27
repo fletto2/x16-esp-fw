@@ -1,6 +1,14 @@
 # How to setup Calypso
 See [here](./doc/how2.md) for information on first-time setup of Calypso.
 
+## How to build
+Install esp-idf, then:
+```
+git clone --recursive https://codeberg.org/smrobtzz/x16-esp-fw
+
+idf.py build
+```
+
 ## Features
 These features are available after setting up Calypso.
 
