@@ -163,8 +163,10 @@ dos_status_t sd_fs_opendir(fs_t *fs, char *name, dir_t **out)
     dir->d = opendir(sd_get_name(name));
     dir->cwd = name;
 
-    if (dir->d == NULL)
+    if (dir->d == NULL) {
+        free(dir);
         return dos_from_errno(errno);
+    }
 
     *out = (dir_t *)dir;
     return DOS_OK;
