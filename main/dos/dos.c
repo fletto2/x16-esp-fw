@@ -64,6 +64,11 @@ static const char *DOS_CMD_NAMES[] = {
 };
 #endif
 
+extern const uint8_t net_bin_start[] asm("_binary_net_bin_start");
+extern const uint8_t net_bin_end[] asm("_binary_net_bin_end");
+extern const uint8_t cfg_prg_start[] asm("_binary_cfg_prg_start");
+extern const uint8_t cfg_prg_end[] asm("_binary_cfg_prg_end");
+
 struct device_iface *dos_init()
 {
     dos_t           *dos;
@@ -250,7 +255,8 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
             } else if (dos->chan->mode & DOS_OPEN_READ
                 && (dos->chan->file != NULL
                     || !dos->listing.done
-                    || dos->chan->mode & DOS_OPEN_AUTOBOOT)) {
+                    || dos->chan->mode & DOS_OPEN_RAM
+                    || dos->chan->mode & DOS_OPEN_FW)) {
                 //  End of buffer, so read more data
                 if (dos->chan->bufpos == dos->chan->buflen)
                     dos_chan_read(dos);
@@ -432,10 +438,20 @@ static void dos_chan_open(dos_t *dos)
                 dos->chan->buf = g_autoboot_prg;
                 dos->chan->buflen = g_autoboot_size;
                 dos->chan->len = g_autoboot_size;
-                dos->chan->mode = DOS_OPEN_READ | DOS_OPEN_AUTOBOOT;
+                dos->chan->mode = DOS_OPEN_READ | DOS_OPEN_RAM;
 
                 g_autoboot_prg = NULL;
                 dos_set_status(dos, DOS_OK);
+            } else if (strcasecmp(dos->pathbuf, "/CFG.PRG") == 0) {
+                dos->chan->buf = (uint8_t *)cfg_prg_start;
+                dos->chan->buflen = cfg_prg_end - cfg_prg_start;
+                dos->chan->len = cfg_prg_end - cfg_prg_start;
+                dos->chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
+            } else if (strcasecmp(dos->pathbuf, "/NET.BIN") == 0) {
+                dos->chan->buf = (uint8_t *)net_bin_start;
+                dos->chan->buflen = net_bin_end - net_bin_start;
+                dos->chan->len = net_bin_end - net_bin_start;
+                dos->chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
             } else {
                 dos_status_t status = dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file, &dos->chan->len);
                 if (status.code == D_OK)
@@ -452,8 +468,8 @@ static void dos_chan_close(dos_t *dos)
         dos->chan->file = NULL;
         dos->chan->name[0] = 0;
     }
-    dos->chan->mode = 0;
     dos_chan_free(dos);
+    dos->chan->mode = 0;
 }
 
 static void dos_chan_read(dos_t *dos)
@@ -471,7 +487,8 @@ static void dos_chan_free(dos_t *dos)
     if (dos->nchan == 15)
         return;
 
-    free(dos->chan->buf);
+    if (!(dos->chan->mode & DOS_OPEN_FW))
+        free((void *)dos->chan->buf);
     dos->chan->buf = 0;
     dos->chan->buflen = 0;
 }

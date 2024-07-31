@@ -45,4 +45,5 @@ endif()
 idf_component_register(
     SRCS "${srcs}"
     INCLUDE_DIRS include
+    EMBED_FILES ../x16/net/build/net.bin ../x16/net/build/cfg.prg
 )

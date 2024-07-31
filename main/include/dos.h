@@ -23,10 +23,15 @@
 #define DOS_CHANNEL_SAVE 1
 #define DOS_CHANNEL_CMD  15
 
-#define DOS_OPEN_READ     (1 << 0)
-#define DOS_OPEN_WRITE    (1 << 1)
-#define DOS_OPEN_APPEND   (1 << 2)
-#define DOS_OPEN_AUTOBOOT (1 << 3)
+#define DOS_OPEN_READ   (1 << 0)
+#define DOS_OPEN_WRITE  (1 << 1)
+#define DOS_OPEN_APPEND (1 << 2)
+// File is stored entirely in RAM and may
+// not exist in any filesystem
+#define DOS_OPEN_RAM (1 << 3)
+// File is included with the firmware and
+// may not exist on any filesystem
+#define DOS_OPEN_FW (1 << 4)
 
 // http://cini.classiccmp.org/pdf/Commodore/CBM%20DOS%20Quick%20Ref.pdf
 #define D_OK           0
