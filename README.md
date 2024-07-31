@@ -2,10 +2,11 @@
 See [here](./doc/how2.md) for information on first-time setup of Calypso.
 
 ## How to build
-Install esp-idf, then:
+Install esp-idf & 64tass, then:
 ```
 git clone --recursive https://codeberg.org/smrobtzz/x16-esp-fw
 
+make -C x16/net
 idf.py build
 ```
 

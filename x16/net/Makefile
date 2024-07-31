@@ -8,7 +8,7 @@ TCPTEST_SRC = tcptest.asm api.asm
 TERM_SRC = term.asm api.asm ansi.asm
 NET_SRC = ../common/spi.asm api.asm net.asm
 
-all: $(BUILD)/net.bin $(BUILD)/term.prg $(BUILD)/tcptest.prg $(BUILD)/ping.prg
+all: $(BUILD)/net.bin $(BUILD)/cfg.prg
 
 $(BUILD):
 	@mkdir build

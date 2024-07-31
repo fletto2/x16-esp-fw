@@ -202,10 +202,10 @@ yzero	jmp goto_pos
 	cmp #100
 	bcc colr2
 	sbc #92
-bg	asl
-	asl
-	asl
-	asl
+bg	asl a
+	asl a
+	asl a
+	asl a
 	pha
 	lda color
 	and #$0f
