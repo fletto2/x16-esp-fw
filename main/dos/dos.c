@@ -26,7 +26,7 @@ static dos_status_t dos_listing_read(file_t *, channel_t *);
 static dirent_t    *dos_cwd_dir_next(dir_t *);
 static void         dos_cwd_dir_close(dir_t *);
 static void         dos_handle_command(dos_t *);
-static void         dos_parse_path(dos_t *dos, char *path_in, char **rem);
+static char        *dos_resolve_path(dos_t *dos, char *path);
 static void         dos_set_status(dos_t *, dos_status_t);
 static void         dos_cmd_mount(dos_t *);
 static void         dos_cmd_unmount(dos_t *);
@@ -389,7 +389,14 @@ static void dos_chan_open(dos_t *dos)
             name_len -= 2;
         }
 
-        dos_parse_path(dos, name, &modestr);
+        modestr = strchr(name, ',');
+        if (modestr != NULL)
+            *modestr = 0;
+
+        if (dos_resolve_path(dos, name) == NULL) {
+            dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
+            return;
+        }
 
         if (dos->nchan == DOS_CHANNEL_SAVE) {
             mode = DOS_OPEN_WRITE;
@@ -726,28 +733,36 @@ static void dos_stop(dos_t *dos)
 
 static void dos_handle_command(dos_t *dos)
 {
-    size_t len;
-    char  *rem = NULL;
+    dirent_t     dent;
+    size_t       len;
+    dos_status_t res;
 
     if (strncmp(dos->chan->name, "X-M:", 4) == 0) {
         dos_cmd_mount(dos);
     } else if (strncmp(dos->chan->name, "X-U", 3) == 0) {
         dos_cmd_unmount(dos);
-    } else if (strncmp(dos->chan->name, "S:", 2) == 0 && dos->chan->name[2] != 0) {
-        LOG_IF(dos1, "delete \"%s\"", dos->chan->name + 2);
+    } else if (strncmp(dos->chan->name, "S", 2) == 0 && dos->chan->name[1] != 0) {
+        LOG_IF(dos1, "delete \"%s\"", dos->chan->name + 1);
 
-        dos_parse_path(dos, dos->chan->name + 2, &rem);
+        dos_resolve_path(dos, dos->chan->name + 1);
         dos_set_status(dos, dos->fs->delete (dos->fs, dos->pathbuf));
     } else if (strncmp(dos->chan->name, "CD", 2) == 0 && dos->chan->name[2] != 0) {
         LOG_IF(dos1, "cd \"%s\"", dos->chan->name + 2);
 
-        dos_parse_path(dos, dos->chan->name + 2, &rem);
-        if (rem != NULL) {
-            dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
+        dos_resolve_path(dos, dos->chan->name + 2);
+        res = dos->fs->stat(dos->fs, dos->pathbuf, &dent);
+        if (res.code != D_OK) {
+            dos_set_status(dos, res);
             return;
         }
+
+        if (dent.type != DOS_DIRENT_DIR) {
+            dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
+        }
+
         len = strlen(dos->pathbuf);
-        if (dos->pathbuf[len - 1] != '/') {
+        // Add trailing / if one can fit
+        if (len <= sizeof(dos->pathbuf) - 2) {
             dos->pathbuf[len] = '/';
             dos->pathbuf[len + 1] = 0;
         }
@@ -809,81 +824,187 @@ dos_status_t dos_from_errno(int errn)
     }
 }
 
-static void dos_parse_path(dos_t *dos, char *path_in, char **rem)
+// Parse & resolve a path, putting the result in dos->pathbuf
+//
+// Path parsing is very lenient, so there are numerous paths
+// that will resolve to the same place
+// Examples:
+// From Directory       Path                   Resolves To
+//                      //foo/bar/:abcdefg     /foo/bar/abcdefg
+//                      //foo/bar/:abc*        /foo/bar/abcdefg
+// /foo                 /bar/:abcdefg          /foo/bar/abcdefg
+// /foo                 /bar/:abc*             /foo/bar/abcdefg
+//                      /foo/bar/abc*          /foo/bar/abcdefg
+//                      /foo/bar/abcdefg       /foo/bar/abcdefg
+// /foo                 ./bar/abc*             /foo/bar/abcdefg
+// /foo                 ./bar/abcdefg          /foo/bar/abcdefg
+// /foo                 bar/abcdefg            /foo/bar/abcdefg
+// /foo                 bar/abc*               /foo/bar/abcdefg
+// /foo/baz             ../bar/abcdefg         /foo/bar/abcdefg
+// /foo/baz             ../bar/abc*            /foo/bar/abcdefg
+static char *dos_resolve_path(dos_t *dos, char *path)
 {
-    bool   relative = true, has_path = false;
-    size_t path_len = strlen(path_in), prefix_len = path_len;
-    char  *file, *prefix;
+    char  *in;
+    char  *out = dos->pathbuf;
+    size_t out_len = 0;
+    size_t left = sizeof(dos->pathbuf) - 1;
+    // path format: [[/relative prefix | //absolute prefix]:]<name>[*]
+    char     *prefix = path;
+    size_t    prefix_len;
+    char     *name;
+    size_t    name_len;
+    dir_t    *dir;
+    dirent_t *dent;
 
-    *rem = NULL;
-    if ((*rem = strchr(path_in, '=')) || (*rem = strchr(path_in, ','))) {
-        path_len = (*rem - path_in);
+    LOG_IF(dos1, "dos_resolve_path in: %s", path);
+
+    // If no FS is mounted, the path definitely cannot be resolved
+    if (dos->fs == NULL)
+        return NULL;
+
+    // 1. Handle the section before :
+    if ((name = strchr(path, ':')) != NULL) {
+        do {
+            // `path` contains a path before :
+            *name = 0;
+            // Set `name` to next character after :
+            name++;
+            prefix_len = strlen(prefix);
+
+            // Path starts with :
+            if (prefix_len == 0)
+                break;
+
+            // Must start & end with /
+            if (prefix[0] != '/' || prefix[prefix_len - 1] != '/')
+                return NULL;
+
+            // Prefix too long?
+            if (prefix_len > left)
+                return NULL;
+
+            // Copy path starting at character after /
+            //     For absolute paths, this character is /
+            //     For relative paths, this character is not /
+            memcpy(out, prefix + 1, prefix_len - 1);
+            out += prefix_len - 1;
+            out_len += prefix_len - 1;
+            left -= prefix_len - 1;
+
+            // `out` is guranteed to look like
+            // /path/to/something/
+            // or
+            // path/to/something/
+        } while (0);
+    } else {
+        name = path;
     }
 
-    if (path_len > 0 && path_in[0] == '/') {
-        has_path = true;
-        if (path_len > 1 && path_in[1] == '/') {
-            relative = false;
-            path_in++;
-            path_len--;
-        }
-        prefix = path_in;
-        file = strchr(path_in, ':');
-        if (file == NULL) {
-            prefix_len = 0;
-            file = prefix;
-        } else {
-            prefix_len = file - prefix;
-            path_len -= prefix_len + 1;
-            *file = 0;
-            file++;
-        }
-    } else if (path_len > 0 && path_in[0] == ':') {
-        path_len--;
-        path_in++;
-    }
+    // 2. Handle the section after :
+    name_len = strlen(name);
 
-    if (!has_path) {
-        if (strcmp(path_in, "..") == 0) {
-            if (dos->cwd_len > 1) {
-                uint8_t i = dos->cwd_len - 2;
-                dos->cwd_len -= 1;
-                while (dos->cwd[i] != '/') {
-                    dos->cwd_len -= 1;
-                    i--;
-                }
-            }
-            memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
-            dos->pathbuf[dos->cwd_len] = 0;
-        } else {
-            memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
-            memcpy(dos->pathbuf + dos->cwd_len, path_in, path_len);
-            dos->pathbuf[dos->cwd_len + path_len] = 0;
-        }
-    } else if (relative) {
+    // `name` must not be blank, exceed the output buffer size, or end with /
+    if (name_len == 0 || name_len > left)
+        return NULL;
+
+    // Remove trailing / from file name
+    if (name[name_len - 1] == '/')
+        name_len--;
+
+    // `name` will either be appended to an empty
+    // `out`, or after a /
+    memcpy(out, name, name_len);
+    out_len += name_len;
+    left -= name_len;
+
+    // 3. If relative, prepend current directory to output
+    //    Current directory always ends with /
+    if (dos->pathbuf[0] != '/') {
+        // Must be able to fit `dos->cwd`
+        if (dos->cwd_len > left)
+            return NULL;
+
+        memmove(dos->pathbuf + dos->cwd_len, dos->pathbuf, out_len);
         memcpy(dos->pathbuf, dos->cwd, dos->cwd_len);
-        memcpy(dos->pathbuf + dos->cwd_len, prefix, prefix_len);
-        memcpy(dos->pathbuf + dos->cwd_len + prefix_len, file, path_len + 1);
-        dos->pathbuf[dos->cwd_len + prefix_len + path_len] = 0;
-    } else {
-        memcpy(dos->pathbuf, prefix, prefix_len);
-        memcpy(dos->pathbuf + prefix_len, file, path_len);
-        dos->pathbuf[prefix_len + path_len] = 0;
+        out_len += dos->cwd_len;
     }
 
-    if (has_path && *rem != NULL) {
-        if (*rem != NULL) {
-            LOG_IF(dos1, "parsed path \"%s\", \"%s\" -> \"%s\" (\"%s\"/\"%s\"), %s",
-                dos->cwd, path_in, dos->pathbuf, prefix, file, *rem);
-        } else {
-            LOG_IF(dos1, "parsed path \"%s\", \"%s\" -> \"%s\" (\"%s\"/\"%s\")",
-                dos->cwd, path_in, dos->pathbuf, prefix, file);
+    // 4. Modify path to remove .. & . components
+    // The path can only get shorter here, so it is
+    // safe to reuse `left`
+    left = out_len;
+    in = dos->pathbuf;
+    out = in;
+    out[out_len] = 0;
+    while (left != 0) {
+        if (in[0] == '/') {
+            if (left >= 2 && in[1] == '/') {
+                // Cannot have consecutive /
+                return NULL;
+            } else if (left >= 2 && in[1] == '.' && (in[2] == '/' || in[2] == 0)) {
+                // Directory = ./ so do nothing
+                in += 2;
+                left -= 2;
+                continue;
+            } else if (left >= 3 && in[1] == '.' && in[2] == '.' && (in[3] == '/' || in[3] == 0)) {
+                // Directory = ../ so rewind `out` to the last /
+                if (*out == '/' && out != dos->pathbuf)
+                    out--;
+                while ((out == in || *out != '/') && out != dos->pathbuf)
+                    out--;
+                in += 3;
+                left -= 3;
+                continue;
+            }
         }
-    } else {
-        if (*rem != NULL) {
-            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\", \"%s\"", path_in, dos->pathbuf, *rem);
-        } else {
-            LOG_IF(dos1, "parsed path \"%s\" -> \"%s\"", path_in, dos->pathbuf);
-        }
+        *(out++) = *(in++);
+        left--;
     }
+    *out = 0;
+    out = dos->pathbuf;
+    out_len = strlen(out);
+    left = sizeof(dos->pathbuf) - out_len - 1;
+
+    // 5. This path ends with a glob
+    if (out[out_len - 1] == '*') {
+        out[out_len - 1] = 0;
+        // Set `name` to the end of the output path
+        name = out + (out_len - 1);
+        // Rewind `name` to the the last /
+        while (*name != '/') {
+            name--;
+            assert(name != dos->pathbuf);
+        }
+
+        *name = 0;
+        out_len = strlen(out);
+        // Need to iterate the directory contents to
+        // resolve the glob
+        if ((dos->fs->opendir(dos->fs, dos->pathbuf, &dir)).code != D_OK)
+            return NULL;
+        *name = '/';
+        name++;
+        name_len = strlen(name);
+
+        while ((dent = dir->next(dir)) != NULL) {
+            // Check every directory entry for a match starting
+            // with `name`
+            if (strncasecmp(name, dent->name, name_len) == 0) {
+                name_len = strlen(dent->name);
+                if (out_len + name_len > left) {
+                    dir->close(dir);
+                    return NULL;
+                }
+                memcpy(name, dent->name, name_len);
+                name[name_len] = 0;
+                break;
+            }
+        }
+
+        dir->close(dir);
+    }
+
+    LOG_IF(dos1, "dos_resolve_path out: %s", out);
+
+    return out;
 }

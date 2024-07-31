@@ -31,6 +31,7 @@ void         sd_fs_unmount(fs_t *fs);
 const char  *sd_fs_name(fs_t *fs);
 const char  *sd_fs_type(fs_t *fs);
 dos_status_t sd_fs_delete(fs_t *fs, char *name);
+dos_status_t sd_fs_stat(fs_t *fs, char *path, dirent_t *out);
 dos_status_t sd_file_close(file_t *file);
 dos_status_t sd_file_read(file_t *file, channel_t *chan);
 dos_status_t sd_file_write(file_t *file, uint8_t *buf, size_t len);
@@ -45,7 +46,8 @@ static fs_t s_sd_fs = {
     .unmount = sd_fs_unmount,
     .name = sd_fs_name,
     .type = sd_fs_type,
-    .delete = sd_fs_delete
+    .delete = sd_fs_delete,
+    .stat = sd_fs_stat
 };
 
 static char path_tmp[260] = "/sd/";
@@ -184,6 +186,19 @@ dos_status_t sd_fs_delete(fs_t *fs, char *name)
     ESP_LOGE("sd", "delete %s", name);
     if (res == -1)
         return dos_from_errno(errno);
+    return DOS_OK;
+}
+
+dos_status_t sd_fs_stat(fs_t *fs, char *path, dirent_t *out)
+{
+    struct stat st;
+    if (stat(sd_get_name(path), &st) != 0)
+        return DOS_ERR(FILE_NOT_FOUND);
+
+    out->sz = st.st_size;
+    out->type = (st.st_mode & S_IFDIR) ? DOS_DIRENT_DIR : DOS_DIRENT_FILE;
+    out->mtime = st.st_mtim;
+
     return DOS_OK;
 }
 

@@ -108,6 +108,7 @@ typedef struct fs_t {
     const char *(*name)(fs_t *fs);
     const char *(*type)(fs_t *fs);
     dos_status_t (*delete)(fs_t *fs, char *name);
+    dos_status_t (*stat)(fs_t *fs, char *path, dirent_t *out);
 } fs_t;
 
 #define LISTING_REG  0
@@ -159,7 +160,7 @@ typedef struct {
     gptimer_handle_t timer;
     listing_file_t   listing;
     cwd_dir_t        cwd_dir;
-    char             pathbuf[255];
+    char             pathbuf[256];
 } dos_t;
 
 struct device_iface *dos_init();
