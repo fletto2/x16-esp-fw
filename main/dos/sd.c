@@ -230,7 +230,7 @@ dos_status_t sd_file_read(file_t *file, channel_t *chan)
 
     res = read(sd_file->fd, chan->buf, cnt);
     if (res < 0) {
-        LOG(sd, "failed to read file");
+        LOG(sd, "failed to read file: %d", errno);
         return DOS_ERR(NOT_READY);
     }
     sd_file->read += res;
