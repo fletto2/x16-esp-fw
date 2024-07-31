@@ -484,7 +484,7 @@ static dos_status_t dos_listing_open(dos_t *dos, file_t **file)
     uint8_t      kind = LISTING_REG;
     uint8_t      filter = FILTER_ANY;
 
-    if (dos->chan->bufpos > 3) {
+    if (dos->chan->pos >= 3) {
         if (dos->chan->name[1] == '=') {
             switch (dos->chan->name[2]) {
             case 'T':
