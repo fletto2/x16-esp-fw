@@ -758,7 +758,7 @@ static void dos_handle_command(dos_t *dos)
         dos_cmd_mount(dos);
     } else if (strncmp(dos->chan->name, "X-U", 3) == 0) {
         dos_cmd_unmount(dos);
-    } else if (strncmp(dos->chan->name, "S", 2) == 0 && dos->chan->name[1] != 0) {
+    } else if (dos->chan->name[0] == 'S' || dos->chan->name[0] == 's') {
         LOG_IF(dos1, "delete \"%s\"", dos->chan->name + 1);
 
         dos_resolve_path(dos, dos->chan->name + 1);
