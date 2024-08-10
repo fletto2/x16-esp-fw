@@ -409,6 +409,7 @@ static void dos_chan_open(dos_t *dos)
         }
 
         if (modestr != NULL) {
+            *modestr = ',';
             if (strlen(modestr) != 4 || modestr[2] != ',') {
                 dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
             } else {
