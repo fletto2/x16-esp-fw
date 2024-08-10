@@ -123,7 +123,7 @@ again:
                 connect_to(cli, ap_found + k_sel);
                 draw_avail_networks(cli, ap_found, ap_num);
                 draw_available_aps(
-                    cli, ap_found, ap_num, first, first, k_sel, k_sel);
+                    cli, ap_found, ap_num, 9999, first, k_sel, k_sel);
             }
             break;
         case 's':
