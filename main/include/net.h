@@ -45,6 +45,7 @@ struct net_socket {
         struct raw_pcb *raw_pcb;
         struct tcp_pcb *tcp_pcb;
     };
+    uint8_t           id;
     uint8_t           type;
     uint8_t           status;
     struct net_ip     ip;

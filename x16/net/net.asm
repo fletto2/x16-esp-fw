@@ -200,36 +200,42 @@ net_recv .proc
 	.endproc
 
 net_poll .proc
-        pha
-        lda #net.CMD_POLL
-        pha
+	ldx #$10
+	ldy #$0
+-	nop
+	dey
+	bne -
+	dex
+	bne -
+
 	lda #1
 	sta spi_mutex
-        #spi_start_request
+	#enable_cs
 
-        #spi_send_cmd
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
 
-	#spi_end_request
-	#spi_start_response
-
+	; ADDR = 10
 	#wait_busy_or_nop
-	; Receive length
+	lda #10
+	sta VERA_SPI_DATA
+
+	; DUMMY = 0
+	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-	#wait_busy_or_nop
+
 	ldx #0
-	ldy VERA_SPI_DATA
-
-	; Receive return values
--	beq +
-	stz VERA_SPI_DATA
-	#wait_busy_or_nop
+	ldy #4
+-	#wait_busy_or_nop
 	lda VERA_SPI_DATA
 	sta net.zp_args, x
 	inx
 	dey
-	bra -
+	bne -
 
-+	#spi_end_response
+	#disable_cs
+
 	stz spi_mutex
 	rts
 	.endproc

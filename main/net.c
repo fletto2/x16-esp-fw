@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
+#include <driver/spi_slave_hd.h>
 #include <esp_log.h>
 
 #include <lwip/dns.h>
@@ -28,11 +29,11 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
 uint8_t net_close(struct net_iface *net, uint8_t socket);
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
-void    net_poll(struct net_iface *net, uint8_t *sockets_out);
 uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out);
 uint8_t net_sock_dbg_send(uint8_t *data, uint16_t size);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
+void net_sock_update_status(struct net_socket *s);
 
 err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
 void  net_tcp_err_fn(void *arg, err_t err);
@@ -69,7 +70,13 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         s->bhead = buf;
 
     s->status |= SOCK_STAT_HAS_DATA;
+    net_sock_update_status(s);
     xSemaphoreGive(s->socklock);
+}
+
+void net_sock_update_status(struct net_socket *s)
+{
+    spi_slave_hd_write_buffer(SPI2_HOST, 10 + s->id, &s->status, 1);
 }
 
 uint8_t net_raw_recv_fn(void *arg, struct raw_pcb *pcb, struct pbuf *pb, const ip_addr_t *addr)
@@ -87,6 +94,7 @@ err_t net_tcp_connected_fn(void *arg, struct tcp_pcb *pcb, err_t err)
     struct net_socket *s = (struct net_socket *)arg;
 
     s->status |= SOCK_STAT_CONNECTED;
+    net_sock_update_status(s);
 
     return ERR_OK;
 }
@@ -125,12 +133,16 @@ struct device_iface *net_init()
             .cmd_end = NET_CMD_END }
     };
     memset(net_iface->s, 0, sizeof(struct net_socket) * 4);
+    net_iface->s[0].id = 0;
     net_iface->s[0].type = SOCK_INVALID;
     net_iface->s[0].socklock = xSemaphoreCreateMutex();
+    net_iface->s[1].id = 1;
     net_iface->s[1].type = SOCK_INVALID;
     net_iface->s[1].socklock = xSemaphoreCreateMutex();
+    net_iface->s[2].id = 2;
     net_iface->s[2].type = SOCK_INVALID;
     net_iface->s[2].socklock = xSemaphoreCreateMutex();
+    net_iface->s[3].id = 3;
     net_iface->s[3].type = SOCK_INVALID;
     net_iface->s[3].socklock = xSemaphoreCreateMutex();
 
@@ -179,10 +191,6 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         data[0] = 3;
         data[1] = net_recv(net, args.socket, data + 4, args.size, (uint16_t *)(data + 2));
     } break;
-    case NET_CMD_POLL:
-        data[0] = 4;
-        net_poll(net, data + 1);
-        break;
     case NET_CMD_GETHOSTBYNAME:
         data[0] = 18;
         data[19] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
@@ -445,6 +453,7 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
             if (s->bhead == NULL) {
                 s->btail = NULL;
                 s->status &= ~SOCK_STAT_HAS_DATA;
+                net_sock_update_status(s);
             }
             xSemaphoreGive(s->socklock);
 
@@ -454,17 +463,6 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     }
 
     return 0;
-}
-
-void net_poll(struct net_iface *net, uint8_t *sockets_out)
-{
-    for (int i = 0; i < 4; i++) {
-        struct net_socket *s = &net->s[i];
-        sockets_out[i] = s->status;
-    }
-
-    LOG_IF(net, "net_poll() -> [0] = %u, [1] = %u, [2] = %u, [3] = %u",
-        sockets_out[0], sockets_out[1], sockets_out[2], sockets_out[3]);
 }
 
 uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out)

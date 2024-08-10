@@ -7,8 +7,7 @@ CMD_OPEN           = 10
 CMD_CLOSE          = 11
 CMD_SEND           = 12
 CMD_RECV           = 13
-CMD_POLL           = 14
-CMD_GETHOSTBYNAME  = 15
+CMD_GETHOSTBYNAME  = 14
 
 IP_V4	      = 4
 IP_V6	      = 6
