@@ -323,7 +323,7 @@ void flash_task(void *arg)
     uint32_t       msg;
 
     config = (httpd_config_t)HTTPD_DEFAULT_CONFIG();
-    config.core_id = 1;
+    config.core_id = tskNO_AFFINITY;
     config.server_port = 8080;
     config.ctrl_port = 8081;
 

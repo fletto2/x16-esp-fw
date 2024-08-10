@@ -260,7 +260,7 @@ void usb_task(void *arg)
     if (g_key_queue == 0 || g_kb_light_queue == 0 || s_cb_queue == 0 || s_key_timer == NULL)
         goto fail1;
 
-    xTaskCreatePinnedToCore(usb_task2, "USB2", 8192, NULL, 2, NULL, 0);
+    xTaskCreate(usb_task2, "USB2", 8192, NULL, 2, NULL);
 
     usb_host_config_t usb_host_config = {
         .skip_phy_setup = false,
@@ -275,7 +275,7 @@ void usb_task(void *arg)
         .create_background_task = true,
         .task_priority = 3,
         .stack_size = 8192,
-        .core_id = 0,
+        .core_id = tskNO_AFFINITY,
         .callback = hid_driver_cb
     };
     res = hid_host_install(&hid_host_config);

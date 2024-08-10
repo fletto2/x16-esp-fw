@@ -86,8 +86,8 @@ void app_main(void)
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
 
     sd_mount();
-    xTaskCreatePinnedToCore(reset_task, "Reset task", 8192, NULL, 1, &g_reset_task, 0);
-    xTaskCreatePinnedToCore(config_task, "Config task", 8192, NULL, 4, &g_config_task, 1);
+    xTaskCreate(reset_task, "Reset task", 8192, NULL, 1, &g_reset_task);
+    xTaskCreate(config_task, "Config task", 8192, NULL, 4, &g_config_task);
 
 #if CONFIG_X_SCREEN_ENABLE
     g_scr_dat_queue = xQueueCreate(8, sizeof(struct screen_data));
@@ -98,19 +98,19 @@ void app_main(void)
 #endif
 
 #if CONFIG_X_DOS_ENABLE
-    xTaskCreatePinnedToCore(device_task, "Device task", 16384, NULL, 1, &g_dos_task, 0);
+    xTaskCreate(device_task, "Device task", 16384, NULL, 1, &g_dos_task);
 #endif
 
 #if CONFIG_X_I2C_ENABLE
-    xTaskCreatePinnedToCore(i2c_task, "I2C task", 16384, NULL, 1, &g_i2c_task, 1);
+    xTaskCreate(i2c_task, "I2C task", 16384, NULL, 1, &g_i2c_task);
 #endif
 
 #if CONFIG_X_VERA_FLASH_ENABLE
-    xTaskCreatePinnedToCore(flash_task, "Flash task", 16384, NULL, 1, &g_flash_task, 1);
+    xTaskCreate(flash_task, "Flash task", 16384, NULL, 1, &g_flash_task);
 #endif
 
 #if CONFIG_X_USB_HOST_ENABLE
-    xTaskCreatePinnedToCore(usb_task, "USB", 16384, NULL, 2, NULL, 1);
+    xTaskCreate(usb_task, "USB", 16384, NULL, 2, NULL);
 #endif
 
 #if CONFIG_X_SCREEN_ENABLE
