@@ -14,14 +14,26 @@ A WebDAV server is available at http://calypso.local. You can use it to move fil
 
 For automating file transfers, `curl`, which included by default on macOS and Windows, may also be used.
 
-To copy a file to X16, use:
+Some examples:
+
+Copy a file to X16:
 ```
-curl -X PUT --data-binary @file.txt http://calypso.local/file.txt
+curl -T "file.txt" http://calypso.local/
 ```
 
-To copy a file from X16, use:
+Copy a file from X16:
 ```
 curl -O http://calypso.local/file.txt
+```
+
+Delete a file:
+```
+curl -X DELETE http://calypso.local/file.txt
+```
+
+Create a directory:
+```
+curl -X MKCOL http://calypso.local/new_directory
 ```
 
 #### USB keyboard or mouse
