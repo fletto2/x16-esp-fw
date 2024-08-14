@@ -11,36 +11,14 @@ The microSD card used in Calypso must use MBR and have a single FAT32 partition.
 - If you just bought a microSD card it is probably formatted with exFAT.
 - Format it with FAT32.
 
-### 1. Connect Calypso to Wifi
-
-Create a file called `calypso.ini` on the root of your microSD card with the contents below and insert it into Calypso:
-```
-[wifi]
-ssid = <ssid>
-password = <password>
-```
-Replace `<ssid>` with the name of the WiFi network you want to connect to and `<password>` with the password.
-
-### 2. Update Calypso
-1. Download the latest firmware release from [here](https://codeberg.org/smrobtzz/x16-esp-fw/releases). The file you want is called `x16_esp_fw.bin`. Future updates will be posted here as well, so check back occasionally and follow this procedure again.
-
-![Releases page with x16_esp_fw.bin highlighted](fw.png)
-
-2. Connect Calypso to power using the USB Type-C port. Don't install Calypso on your X16 yet.
-
-3. Using a computer connected to the same network as Calypso, run this command from the directory you downloaded `x16_esp_fw.bin` to:
-```
-curl -X POST --data-binary @x16_esp_fw.bin http://calypso.local:8080/esp32.bin
-```
-
-### 3. Update X16
+### 1. Update X16 ROM
 1. Download the latest ROM release from [here](https://codeberg.org/smrobtzz/x16-rom/releases). The file you want is called `rom.bin`. Future updates will be posted here as well, so check back occasionally and follow this procedure again. Also download the X16 update utility from [here](https://github.com/FlightControl-User/x16-flash/releases/download/r3.0.0/CX16-UPDATE-R3.0.0.PRG). Place both on your X16's SD card.
 
 ![Releases page with rom.bin highlighted](rom.png)
 
 2. Ensure Calypso is _not_ installed on your X16 yet and power your X16 on. Run `CX16-UPDATE-R3.0.0.PRG` and follow the prompts to update the ROM.
 
-### 4. Enable Calypso
+### 2. Enable Calypso
 1. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. Calypso should have the microSD card containing `calypso.ini` from earlier. No SD card should be in the integrated SD card on VERA.
 2. Turn your X16 and run the MENU command
 
@@ -58,8 +36,14 @@ curl -X POST --data-binary @x16_esp_fw.bin http://calypso.local:8080/esp32.bin
 
 ![CONTROL PANEL DEVICES menu with CALYPSO next to #8](x16_4.png)
 
-6. Navigate to `SAVE SETTINGS` and press enter __three__ times to save your changes.
+6. Navigate to `SAVE SETTINGS` and press enter __three__ times to save your changes. Then reset your X16.
 
 ![X16 CONTROL PANEL with SAVE SETTINGS selected](x16_5.png)
 
-7. Reset your X16 and Calypso is now set up.
+### 3. Configure Calypso
+
+1. LOAD and RUN `cfg.prg`. This program is included with Calypso so you don't need to download anything.
+
+2. Use the `Configure WiFi` option to connect to a WiFi network.
+
+3. Select the `Save settings to flash` option when you are done, then reset your X16.

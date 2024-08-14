@@ -1,12 +1,7 @@
-# How to setup Calypso
-See [here](./doc/how2.md) for information on first-time setup of Calypso.
-
 ## How to build
-Install esp-idf & 64tass, then:
+Install esp-idf, then:
 ```
 git clone --recursive https://codeberg.org/smrobtzz/x16-esp-fw
-
-make -C x16/net
 idf.py build
 ```
 
@@ -16,6 +11,18 @@ These features are available after setting up Calypso.
 #### WebDAV
 
 A WebDAV server is available at http://calypso.local. You can use it to move files to and from your X16's SD card without removing the SD card and even while your X16 is in use.
+
+For automating file transfers, `curl`, which included by default on macOS and Windows, may also be used.
+
+To copy a file to X16, use:
+```
+curl -X PUT --data-binary @file.txt http://calypso.local/file.txt
+```
+
+To copy a file from X16, use:
+```
+curl -O http://calypso.local/file.txt
+```
 
 #### USB keyboard or mouse
 USB keyboards and mice can be connected to the built-in USB Type-A port on Calypso and will work just like PS/2 keyboards and mice do. Hubs are not currently supported, and some devices may not work.
@@ -52,6 +59,3 @@ You can also dump the existing VERA firmware using:
 ```
 curl -O http://calypso.local:8080/vera.bin
 ```
-
-#### Interactive config
-Provided on the [Releases page](https://codeberg.org/smrobtzz/x16-esp-fw/releases) is `cfg.prg` program which can be used to configure WiFi, hostname, logging options, etc. `net.bin` must also be placed in the same directory as `cfg.prg`.
