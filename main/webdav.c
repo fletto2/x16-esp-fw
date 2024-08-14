@@ -29,6 +29,8 @@ esp_err_t webdav_put(httpd_req_t *req);
 esp_err_t webdav_mkcol(httpd_req_t *req);
 esp_err_t webdav_lock(httpd_req_t *req);
 esp_err_t webdav_unlock(httpd_req_t *req);
+esp_err_t webdav_head(httpd_req_t *req);
+esp_err_t webdav_move(httpd_req_t *req);
 
 const struct http_hdlr HANDLERS[] = {
     { HTTP_GET, webdav_get },
@@ -41,12 +43,12 @@ const struct http_hdlr HANDLERS[] = {
     { HTTP_MKCOL, webdav_mkcol },
     { HTTP_LOCK, webdav_lock },
     { HTTP_UNLOCK, webdav_unlock },
+    { HTTP_HEAD, webdav_head },
+    { HTTP_MOVE, webdav_move },
 
-    { HTTP_HEAD, webdav_unimp },
     { HTTP_POST, webdav_unimp },
     { HTTP_CONNECT, webdav_unimp },
     { HTTP_COPY, webdav_unimp },
-    { HTTP_MOVE, webdav_unimp },
 };
 
 const char *MONTHS[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
@@ -136,7 +138,7 @@ esp_err_t webdav_get(httpd_req_t *req)
 
     LOG_IF(webdav, "GET \"%s\"", req->uri);
 
-    if (stat(webdav_path((char *)req->uri), &st) < 0)
+    if (stat(path, &st) < 0)
         return httpd_resp_send_404(req);
     if (S_ISDIR(st.st_mode))
         return httpd_resp_send(req, NULL, 0);
@@ -472,4 +474,71 @@ esp_err_t webdav_unlock(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Lock-Token", "<some:token_idk>");
 
     return httpd_resp_send(req, NULL, 0);
+}
+
+esp_err_t webdav_head(httpd_req_t *req)
+{
+    char        str[21];
+    struct stat st;
+    char       *path = webdav_path((char *)req->uri);
+
+    if (stat(path, &st) < 0)
+        return httpd_resp_send_404(req);
+
+    if (S_ISDIR(st.st_mode))
+        return httpd_resp_send(req, NULL, 0);
+
+    snprintf(str, 21, "%lu", st.st_size);
+    httpd_resp_set_hdr(req, "Content-Length", str);
+    return httpd_resp_send(req, NULL, 0);
+}
+
+esp_err_t webdav_move(httpd_req_t *req)
+{
+    char  *path = strdup(webdav_path((char *)req->uri));
+    char   dest_buf[255];
+    char  *dest_path = NULL;
+    size_t len, slashes = 0;
+
+    if (path == NULL)
+        goto fail;
+    if (httpd_req_get_hdr_value_str(req, "Destination", dest_buf, 255) != ESP_OK)
+        goto fail;
+
+    LOG_IF(webdav, "MOVE %s -> %s", path, dest_buf);
+
+    len = strlen(dest_buf);
+
+    // The Destination header contains a url instead of just a path,
+    // so skip to the third / and hope that is the path we're looking for
+    //
+    // Ex:
+    // http://calypso.local/something.txt   -->   /something.txt
+    for (size_t i = 0; i < len; i++) {
+        if (dest_buf[i] == '/') {
+            slashes++;
+            if (slashes == 3) {
+                dest_path = webdav_path(&dest_buf[i]);
+                break;
+            }
+        }
+    }
+
+    if (dest_path == NULL)
+        goto fail;
+
+    LOG_IF(webdav, "MOVE %s -> %s", path, dest_path);
+    if (rename(path, dest_path) != 0) {
+        LOG(webdav, "MOVE rename() failed: %d", errno);
+        goto fail;
+    }
+
+    free(path);
+    httpd_resp_set_hdr(req, "Location", dest_buf);
+    httpd_resp_set_status(req, "201 Created");
+    return httpd_resp_send(req, NULL, 0);
+
+fail:
+    free(path);
+    return httpd_resp_send_500(req);
 }
