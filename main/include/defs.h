@@ -121,5 +121,5 @@ struct screen_data {
 
 extern QueueHandle_t g_scr_dat_queue;
 
-extern struct config g_config;
 #endif
+extern struct config g_config;

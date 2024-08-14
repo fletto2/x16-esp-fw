@@ -185,10 +185,12 @@ esp_err_t esp32_post(httpd_req_t *req)
     size_t             left, cnt;
     char              *fw_bin;
     int                res;
+#if CONFIG_X_SCREEN_ENABLE
     struct screen_data dat = {
         .type = SCR_UPD_PROGRESS,
         .data = 0
     };
+#endif
     const esp_partition_t *part;
     esp_ota_handle_t       ota;
     size_t                 total = req->content_len;
@@ -217,8 +219,10 @@ esp_err_t esp32_post(httpd_req_t *req)
     }
 
     while (left != 0) {
+#if CONFIG_X_SCREEN_ENABLE
         dat.data = (void *)(unsigned int)((float)100.0 - ((float)left / (float)total) * (float)100.0);
         xQueueSend(g_scr_dat_queue, &dat, 0);
+#endif
         cnt = MIN(left, 4096);
 
         res = httpd_req_recv(req, fw_bin, cnt);
