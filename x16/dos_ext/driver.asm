@@ -107,6 +107,7 @@ af07_get_keyboard:
 	sta spi_mutex
 	plp
 	jsr spi_get_keyboard
+	; $afff = 1 -> reset X16
 	lda $afff
 	cmp #1
 	bne af07_done
@@ -137,7 +138,21 @@ af07_get_mouse:
 	jsr spi_get_mouse
 	bra af07_done
 af07_set_leds:
-	rts
+	; X = keyboard LEDs state
+	lda rom_bank
+	pha
+	lda #31
+	sta rom_bank
+	php
+	sei
+	lda spi_mutex
+	beq +
+	bra af07_nomutex
++	lda #$01
+	sta spi_mutex
+	plp
+	jsr spi_set_leds
+	bra af07_done
 af07_nomutex:
 	plp
 	pla
@@ -686,6 +701,28 @@ spi_get_mouse .block
 	; DATA = 0
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; Disable CS
+	#disable_cs
+	rts
+	.endblock
+
+spi_set_leds .block
+	; Enable CS
+	#enable_cs
+	; CMD = Wr_BUF
+	lda #1
+	sta VERA_SPI_DATA
+	; ADDR = 14
+	#wait_busy_or_nop
+	lda #14
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA (1 byte)
+	#wait_busy_or_nop
+	stx VERA_SPI_DATA
 	#wait_busy_or_nop
 	; Disable CS
 	#disable_cs

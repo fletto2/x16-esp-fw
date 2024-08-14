@@ -16,6 +16,15 @@
 #define SPI_STATUS_REQUEST  1
 #define SPI_STATUS_RESPONSE 2
 
+// SPI HD Shared buffer usage:
+// 0      - Ready for request = 1, ready for response = 2
+// 1      - Keyboard key
+// 2      - Wait = 1, Reset = 2
+// 3-8    - Mouse data
+// 9      - Always $42, used for detecting if Calypso is present
+// 10-13  - Socket statuses
+// 14     - Keyboard LEDS
+
 // cmd byte + padding      [    4 bytes]
 // net_send args + padding [    4 bytes]
 // max net_send size       [65536 bytes]
@@ -105,6 +114,17 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
     return true;
 }
 
+static bool IRAM_ATTR cb_buffer_rx(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
+{
+    // Only shared register writes are to Keyboard LEDs currently
+    uint8_t leds;
+
+    spi_slave_hd_read_buffer(SPI2_HOST, 14, &leds, 1);
+    xQueueSendFromISR(g_kb_light_queue, &leds, NULL);
+
+    return true;
+}
+
 void spi_start()
 {
     spi_bus_config_t buscfg = {
@@ -134,7 +154,7 @@ void spi_start()
             .cb_cmd9 = cb_cmd9,
             .cb_cmdA = cb_cmdA,
             .cb_buffer_tx = NULL,
-            .cb_buffer_rx = NULL }
+            .cb_buffer_rx = cb_buffer_rx }
     };
     gpio_pin_glitch_filter_config_t glitch_cfg = {
         .gpio_num = CONFIG_X_GPIO_FPGA_SCLK,

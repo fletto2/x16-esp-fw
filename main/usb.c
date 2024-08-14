@@ -214,16 +214,24 @@ static void hid_handle_cb(
     const hid_host_driver_event_t event,
     void                         *arg)
 {
+    hid_host_dev_params_t dev_params;
+    hid_host_device_get_params(hid_device_handle, &dev_params);
+
     switch (event) {
     case HID_HOST_DRIVER_EVENT_CONNECTED: {
-        LOG_IF(usb, "device connected");
-        hid_host_device_config_t dev_config = {
-            .callback = hid_iface_cb,
-        };
-        hid_host_device_open(hid_device_handle, &dev_config);
-        hid_class_request_set_protocol(hid_device_handle, HID_REPORT_PROTOCOL_BOOT);
-        hid_host_device_start(hid_device_handle);
-        s_kb_handle = hid_device_handle;
+        LOG_IF(usb, "device connected, interface %u, subclass %u, proto %u",
+            dev_params.iface_num, dev_params.sub_class, dev_params.proto);
+        if (dev_params.sub_class == HID_SUBCLASS_BOOT_INTERFACE) {
+            hid_host_device_config_t dev_config = {
+                .callback = hid_iface_cb,
+            };
+            hid_host_device_open(hid_device_handle, &dev_config);
+            hid_class_request_set_protocol(hid_device_handle, HID_REPORT_PROTOCOL_BOOT);
+            hid_host_device_start(hid_device_handle);
+
+            if (dev_params.proto == HID_PROTOCOL_KEYBOARD)
+                s_kb_handle = hid_device_handle;
+        }
         break;
     }
     default:
