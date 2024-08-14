@@ -13,8 +13,8 @@
 #define MENU_BOX_Y         (25 - MENU_BOX_HEIGHT) / 2
 
 static char *LOG_OPTIONS[] = {
-    "DOS (simple)",
     "DOS (advanced)",
+    "DOS (simple)",
     "WebDAV",
     "Flash",
     "I2C",
