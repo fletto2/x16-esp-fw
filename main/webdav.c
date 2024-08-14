@@ -95,6 +95,7 @@ void webdav_init()
     config.max_uri_handlers = 24;
     config.enable_so_linger = true;
     config.lru_purge_enable = true;
+    config.stack_size = 16384;
     httpd_handle_t server;
     httpd_uri_t    hdlr = {
            .uri = "*",
