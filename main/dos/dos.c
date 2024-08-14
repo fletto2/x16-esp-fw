@@ -448,15 +448,18 @@ static void dos_chan_open(dos_t *dos)
                 dos->chan->buflen = cfg_prg_end - cfg_prg_start;
                 dos->chan->len = cfg_prg_end - cfg_prg_start;
                 dos->chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
+                dos_set_status(dos, DOS_OK);
             } else if (strcasecmp(dos->pathbuf, "/NET.BIN") == 0) {
                 dos->chan->buf = (uint8_t *)net_bin_start;
                 dos->chan->buflen = net_bin_end - net_bin_start;
                 dos->chan->len = net_bin_end - net_bin_start;
                 dos->chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
+                dos_set_status(dos, DOS_OK);
             } else {
                 dos_status_t status = dos->fs->open(dos->fs, dos->pathbuf, mode, overwrite, &dos->chan->file, &dos->chan->len);
                 if (status.code == D_OK)
                     dos->chan->mode = mode;
+                dos_set_status(dos, status);
             }
         }
     }
