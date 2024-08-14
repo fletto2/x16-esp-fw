@@ -733,7 +733,8 @@ void dos_cwd_dir_close(dir_t *dir)
 static void dos_stop(dos_t *dos)
 {
     for (int i = 0; i < 16; i++) {
-        file_t *file = dos->chans[i].file;
+        dos->chan = &dos->chans[i];
+        file_t *file = dos->chan->file;
         if (file != NULL)
             file->close(file);
         if (i != 15) {
