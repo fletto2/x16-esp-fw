@@ -1,0 +1,10 @@
+main/build
+*.list
+*.sym
+rom.bin
+rom_i2c.bin
+build
+.cache
+.idea
+sdkconfig.old
+managed_components
