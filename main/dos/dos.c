@@ -359,7 +359,7 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
     }
 
     if (log_time) {
-        ESP_LOGE(DOS_TAG, "action took %llu us", dos->end_time - dos->start_time);
+        LOG_IF(dos1, "action took %llu us", dos->end_time - dos->start_time);
         log_time = false;
     }
 }
