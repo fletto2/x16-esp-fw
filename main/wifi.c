@@ -39,6 +39,7 @@ static void event_handler(void *arg, esp_event_base_t event_base,
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
         LOG_IF(wifi, "connected, got ip:" IPSTR, IP2STR(&event->ip_info.ip));
         s_retry_num = 0;
+        memcpy(&g_config.ip, &event->ip_info.ip, sizeof(esp_ip4_addr_t));
 
 #if CONFIG_X_SCREEN_ENABLE
         buf = malloc(16);
@@ -48,7 +49,6 @@ static void event_handler(void *arg, esp_event_base_t event_base,
                 .data = buf
             };
             snprintf(buf, 16, IPSTR, IP2STR(&event->ip_info.ip));
-            memcpy(&g_config.ip, &event->ip_info.ip, sizeof(esp_ip4_addr_t));
             xQueueSend(g_scr_dat_queue, &d, 0);
         }
 #endif
