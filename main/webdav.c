@@ -395,7 +395,7 @@ esp_err_t webdav_put(httpd_req_t *req)
     if (fd < 0)
         return httpd_resp_send_500(req);
 
-    buf = malloc(MIN(left, 4096));
+    buf = malloc(MIN(left, 8192));
     if (buf == NULL && left != 0) {
         close(fd);
         return httpd_resp_send_500(req);
@@ -405,7 +405,7 @@ esp_err_t webdav_put(httpd_req_t *req)
         goto done;
 
     while (left != 0) {
-        res = httpd_req_recv(req, (char *)buf, MIN(left, 4096));
+        res = httpd_req_recv(req, (char *)buf, MIN(left, 8192));
         if (res == 0) {
             break;
         } else if (res < 0) {
