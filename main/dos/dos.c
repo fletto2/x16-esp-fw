@@ -247,7 +247,11 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
                 data[0] = dos->chan->buf[dos->chan->bufpos];
                 dos->chan->bufpos++;
 
-                if (dos->chan->bufpos >= dos->chan->buflen) {
+                // BASIC complains about "OUT OF DATA" when it reads '\r'
+                // and EOI is set while doing INPUT#. I have no idea why.
+                // Having one character ('\0') available past the '\r' before
+                // setting EOI fixes the issue (??????).
+                if (dos->chan->bufpos > dos->chan->buflen) {
                     dos_set_status(dos, DOS_OK);
                     data[1] = 0x40;
                     error = true;
