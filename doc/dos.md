@@ -47,7 +47,7 @@ And this table shows which of the standard commands are supported:
 | GET PARTITION    | `G-P`[_num_]                                          | Get information about partition | ???   |
 | INITIALIZE       | `I`[_medium_]                                         | Re-mount filesystem             | never |
 | LOCK             | `L`[_path_]`:`_name_                                  | Toggle file write protect       | never |
-| MAKE DIRECTORY   | `MD`[_path_]`:`_name_                                 | Create a sub-directory          | not yet |
+| MAKE DIRECTORY   | `MD`[_path_]`:`_name_                                 | Create a sub-directory          | yes   |
 | MEMORY-EXECUTE   | `M-E` _addr_lo_ _addr_hi_                             | Execute code                    | never |
 | MEMORY-READ      | `M-R` _addr_lo_ _addr_hi_ [_count_]                   | Read RAM                        | never |
 | MEMORY-WRITE     | `M-W` _addr_lo_ _addr_hi_ _count_ _data_              | Write RAM                       | never |
@@ -55,7 +55,7 @@ And this table shows which of the standard commands are supported:
 | PARTITION        | `/`[_medium_][`:`_name_]                              | Select 1581 partition           | never |
 | PARTITION        | `/`[_medium_]`:`_name_`,`_track_ _sector_ _count_lo_ _count_hi_ `,C` | Create 1581 partition | never |
 | POSITION         | `P` _channel_ _record_lo_ _record_hi_ _offset_        | Set record index in REL file    | not yet |
-| REMOVE DIRECTORY | `RD`[_path_]`:`_name_                                 | Delete a sub-directory          | not yet |
+| REMOVE DIRECTORY | `RD`[_path_]`:`_name_                                 | Delete a sub-directory          | yes   |
 | RENAME           | `R`[_path_]`:`_new_name_`=`_old_name_                 | Rename file                     | not yet |
 | RENAME-HEADER    | `R-H`[_medium_]`:`_new_name_                          | Rename a filesystem             | not yet |
 | RENAME-PARTITION | `R-P:`_new_name_`=`_old_name_                         | Rename a partition              | not yet |

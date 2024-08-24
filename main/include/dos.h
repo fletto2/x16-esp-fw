@@ -114,6 +114,8 @@ typedef struct fs_t {
     const char *(*type)(fs_t *fs);
     dos_status_t (*delete)(fs_t *fs, char *name);
     dos_status_t (*stat)(fs_t *fs, char *path, dirent_t *out);
+    dos_status_t (*mkdir)(fs_t *fs, char *path);
+    dos_status_t (*rmdir)(fs_t *fs, char *path);
 } fs_t;
 
 #define LISTING_REG  0

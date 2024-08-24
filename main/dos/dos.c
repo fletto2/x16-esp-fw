@@ -30,6 +30,9 @@ static char        *dos_resolve_path(dos_t *dos, char *path);
 static void         dos_set_status(dos_t *, dos_status_t);
 static void         dos_cmd_mount(dos_t *);
 static void         dos_cmd_unmount(dos_t *);
+static void         dos_cmd_cd(dos_t *);
+static void         dos_cmd_md(dos_t *);
+static void         dos_cmd_rd(dos_t *);
 static void         dos_stop(dos_t *);
 
 void dos_iface_start(struct device_iface *i);
@@ -759,9 +762,6 @@ static void dos_stop(dos_t *dos)
 
 static void dos_handle_command(dos_t *dos)
 {
-    dirent_t     dent;
-    size_t       len;
-    dos_status_t res;
 
     if (strncmp(dos->chan->name, "X-M:", 4) == 0) {
         dos_cmd_mount(dos);
@@ -772,29 +772,12 @@ static void dos_handle_command(dos_t *dos)
 
         dos_resolve_path(dos, dos->chan->name + 1);
         dos_set_status(dos, dos->fs->delete (dos->fs, dos->pathbuf));
-    } else if (strncmp(dos->chan->name, "CD", 2) == 0 && dos->chan->name[2] != 0) {
-        LOG_IF(dos1, "cd \"%s\"", dos->chan->name + 2);
-
-        dos_resolve_path(dos, dos->chan->name + 2);
-        res = dos->fs->stat(dos->fs, dos->pathbuf, &dent);
-        if (res.code != D_OK) {
-            dos_set_status(dos, res);
-            return;
-        }
-
-        if (dent.type != DOS_DIRENT_DIR) {
-            dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
-        }
-
-        len = strlen(dos->pathbuf);
-        // Add trailing / if one can fit
-        if (len <= sizeof(dos->pathbuf) - 2) {
-            dos->pathbuf[len] = '/';
-            dos->pathbuf[len + 1] = 0;
-        }
-        strcpy(dos->cwd, dos->pathbuf);
-        dos->cwd_len = strlen(dos->cwd);
-        dos_set_status(dos, DOS_OK);
+    } else if (strncmp(dos->chan->name, "CD", 2) == 0) {
+        dos_cmd_cd(dos);
+    } else if (strncmp(dos->chan->name, "MD", 2) == 0) {
+        dos_cmd_md(dos);
+    } else if (strncmp(dos->chan->name, "RD", 2) == 0) {
+        dos_cmd_rd(dos);
     } else {
         LOG(dos, "unknown command: \"%s\"", dos->chan->name);
         dos_set_status(dos, DOS_ERR(SYNTAX_ERR));
@@ -812,6 +795,66 @@ static void dos_set_status(dos_t *dos, dos_status_t status)
     dos->chans[15].buflen = (uint32_t)len;
     dos->chans[15].bufpos = 0;
     LOG_IF(dos1, "set status %u", (unsigned)status.code);
+}
+
+static void dos_cmd_cd(dos_t *dos)
+{
+    size_t       len;
+    dirent_t     dent;
+    dos_status_t res;
+
+    LOG_IF(dos1, "cd \"%s\"", dos->chan->name + 2);
+
+    dos_resolve_path(dos, dos->chan->name + 2);
+    res = dos->fs->stat(dos->fs, dos->pathbuf, &dent);
+    if (res.code != D_OK) {
+        dos_set_status(dos, res);
+        return;
+    }
+
+    if (dent.type != DOS_DIRENT_DIR) {
+        dos_set_status(dos, DOS_ERR(FILE_NOT_FOUND));
+    }
+
+    len = strlen(dos->pathbuf);
+    // Add trailing / if one can fit
+    if (len <= sizeof(dos->pathbuf) - 2) {
+        dos->pathbuf[len] = '/';
+        dos->pathbuf[len + 1] = 0;
+    }
+    strcpy(dos->cwd, dos->pathbuf);
+    dos->cwd_len = strlen(dos->cwd);
+    dos_set_status(dos, DOS_OK);
+}
+
+static void dos_cmd_md(dos_t *dos)
+{
+    dirent_t     dent;
+    dos_status_t res;
+
+    LOG_IF(dos1, "md \"%s\"", dos->chan->name + 2);
+
+    dos_resolve_path(dos, dos->chan->name + 2);
+    res = dos->fs->stat(dos->fs, dos->pathbuf, &dent);
+    if (res.code == D_OK) {
+        dos_set_status(dos, DOS_ERR(FILE_EXISTS));
+        return;
+    }
+
+    res = dos->fs->mkdir(dos->fs, dos->pathbuf);
+    dos_set_status(dos, res);
+}
+
+static void dos_cmd_rd(dos_t *dos)
+{
+    dos_status_t res;
+
+    LOG_IF(dos1, "rd \"%s\"", dos->chan->name + 2);
+
+    dos_resolve_path(dos, dos->chan->name + 2);
+
+    res = dos->fs->rmdir(dos->fs, dos->pathbuf);
+    dos_set_status(dos, res);
 }
 
 static void dos_cmd_mount(dos_t *dos)
@@ -845,7 +888,14 @@ dos_status_t dos_from_errno(int errn)
         return DOS_ERR(FILE_NOT_FOUND);
     case ENAMETOOLONG:
         return DOS_ERR(SYNTAX_ERR);
+    case EEXIST:
+    case ENOTEMPTY:
+    // rmdir erroneously returns EACCES when
+    // the directory is not empty
+    case EACCES:
+        return DOS_ERR(FILE_EXISTS);
     default:
+        LOG(dos1, "not ready: %d", errn);
         return DOS_ERR(NOT_READY);
     }
 }

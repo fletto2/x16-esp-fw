@@ -32,6 +32,8 @@ const char  *sd_fs_name(fs_t *fs);
 const char  *sd_fs_type(fs_t *fs);
 dos_status_t sd_fs_delete(fs_t *fs, char *name);
 dos_status_t sd_fs_stat(fs_t *fs, char *path, dirent_t *out);
+dos_status_t sd_fs_mkdir(fs_t *fs, char *path);
+dos_status_t sd_fs_rmdir(fs_t *fs, char *path);
 dos_status_t sd_file_close(file_t *file);
 dos_status_t sd_file_read(file_t *file, channel_t *chan);
 dos_status_t sd_file_write(file_t *file, uint8_t *buf, size_t len);
@@ -47,7 +49,9 @@ static fs_t s_sd_fs = {
     .name = sd_fs_name,
     .type = sd_fs_type,
     .delete = sd_fs_delete,
-    .stat = sd_fs_stat
+    .stat = sd_fs_stat,
+    .mkdir = sd_fs_mkdir,
+    .rmdir = sd_fs_rmdir
 };
 
 static char path_tmp[260] = "/sd/";
@@ -202,6 +206,24 @@ dos_status_t sd_fs_stat(fs_t *fs, char *path, dirent_t *out)
     out->mtime = st.st_mtim;
 
     return DOS_OK;
+}
+
+dos_status_t sd_fs_mkdir(fs_t *fs, char *path)
+{
+    if (mkdir(sd_get_name(path), S_IRWXU | S_IRWXG | S_IRWXO) == -1) {
+        return dos_from_errno(errno);
+    } else {
+        return DOS_OK;
+    }
+}
+
+dos_status_t sd_fs_rmdir(fs_t *fs, char *path)
+{
+    if (rmdir(sd_get_name(path)) == -1) {
+        return dos_from_errno(errno);
+    } else {
+        return DOS_OK;
+    }
 }
 
 dos_status_t sd_file_close(file_t *file)
