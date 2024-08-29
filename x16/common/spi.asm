@@ -3,7 +3,7 @@
 	VIA1_DDRB = $9F02
 	VIA1_ORB = $9F00
         krn_ptr1 = $91
-        spi_mutex = $2b4
+        spi_mutex = $2b3
 
 enable_cs .macro
 	; lda #1
