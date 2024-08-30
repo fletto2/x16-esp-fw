@@ -1,7 +1,7 @@
-set(srcs main.c wifi.c reset.c globals.c device.c config/task.c config/wifi.c config/client.c config/wifi_menu.c config/hostname_menu.c config/log_menu.c config/ini.c config/main_menu.c)
+set(srcs main.c wifi.c reset.c globals.c device.c config/task.c config/wifi.c config/client.c config/wifi_menu.c config/hostname_menu.c config/log_menu.c config/ini.c config/main_menu.c hid/boot_kb.c hid/boot_mouse.c hid/hid.c)
 
 if (CONFIG_X_USB_HOST_ENABLE)
-    list(APPEND srcs usb.c)
+    list(APPEND srcs usb/hid.c usb/usb.c)
 endif()
 
 if (CONFIG_X_SD_ENABLE)

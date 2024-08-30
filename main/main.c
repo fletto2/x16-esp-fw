@@ -13,13 +13,14 @@
 #include <smb2/libsmb2.h>
 #include <smb2/smb2.h>
 
+#include "config.h"
 #include "defs.h"
 #include "dos.h"
 #include "flash.h"
+#include "hid.h"
 #include "sd.h"
 #include "spi.h"
 #include "wifi.h"
-#include "config.h"
 
 extern void webdav_init();
 extern void snake_task(void *);
@@ -96,6 +97,8 @@ void app_main(void)
 #if CONFIG_X_WEBDAV_ENABLE
     webdav_init();
 #endif
+
+    hid_init();
 
 #if CONFIG_X_DOS_ENABLE
     xTaskCreate(device_task, "Device task", 8192, NULL, 1, &g_dos_task);

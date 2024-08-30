@@ -12,6 +12,7 @@
 #include <soc/spi_struct.h>
 
 #include "defs.h"
+#include "hid.h"
 
 #define SPI_STATUS_REQUEST  1
 #define SPI_STATUS_RESPONSE 2
@@ -108,19 +109,20 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
     spi_slave_hd_write_buffer(SPI2_HOST, 3, (uint8_t *)evt, sizeof(struct mouse_event));
 
     evt->bt = 0;
-    evt->x = 0;
-    evt->y = 0;
-    evt->w = 0;
+    evt->dx = 0;
+    evt->dy = 0;
+    evt->dw = 0;
     return true;
 }
 
+// Only shared register writes are to Keyboard LEDs currently
 static bool IRAM_ATTR cb_buffer_rx(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    // Only shared register writes are to Keyboard LEDs currently
-    uint8_t leds;
-
-    spi_slave_hd_read_buffer(SPI2_HOST, 14, &leds, 1);
-    xQueueSendFromISR(g_kb_light_queue, &leds, NULL);
+    struct hid_event hid_event = {
+        .event = HID_EVENT_SET_LIGHTS,
+    };
+    spi_slave_hd_read_buffer(SPI2_HOST, 14, (uint8_t *)&hid_event.arg, 1);
+    xQueueSendFromISR(g_hid_event_queue, &hid_event, NULL);
 
     return true;
 }
