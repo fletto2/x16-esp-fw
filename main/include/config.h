@@ -35,6 +35,7 @@ bool config_main_menu(struct cli *cli);
 void config_wifi_menu(struct cli *cli);
 void config_hostname_menu(struct cli *cli);
 void config_log_menu(struct cli *cli);
+void config_key_repeat_menu(struct cli *cli);
 
 void config_ini_load();
 
@@ -107,4 +108,8 @@ struct config {
     unsigned char      cur_ap; // 255 = none, 0-3 = known_aps
     uint8_t            ap_cnt;
     char               hostname[65];
+
+    // Specified in FreeRTOS ticks
+    uint32_t repeat_delay;
+    uint32_t repeat_interval;
 };

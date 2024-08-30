@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "defs.h"
+#include "hid.h"
 #include "sd.h"
 #include "wifi.h"
 
@@ -176,7 +177,24 @@ void config_nvs_update_log(nvs_handle_t nvs)
 
     res = nvs_set_u32(nvs, "log", g_config.log.val);
     if (res != ESP_OK)
-        LOG(config, "nvs operation failed during config_nvs_update: %s", esp_err_to_name(res));
+        LOG(config, "nvs operation failed during config_nvs_update_log: %s", esp_err_to_name(res));
+}
+
+void config_nvs_update_repeat(nvs_handle_t nvs)
+{
+    esp_err_t res;
+
+    res = nvs_set_u32(nvs, "repeat_delay", pdTICKS_TO_MS(g_config.repeat_delay));
+    if (res != ESP_OK)
+        goto fail;
+
+    res = nvs_set_u32(nvs, "repeat_interval", pdTICKS_TO_MS(g_config.repeat_interval));
+    if (res != ESP_OK)
+        goto fail;
+
+    return;
+fail:
+    LOG(config, "nvs operation failed during config_nvs_update_repeat: %s", esp_err_to_name(res));
 }
 
 void config_nvs_update(nvs_handle_t nvs)
@@ -186,6 +204,7 @@ void config_nvs_update(nvs_handle_t nvs)
     config_nvs_update_wifi(nvs);
     config_nvs_update_hostname(nvs);
     config_nvs_update_log(nvs);
+    config_nvs_update_repeat(nvs);
 
     res = nvs_commit(nvs);
     if (res != ESP_OK)
@@ -195,6 +214,7 @@ void config_nvs_update(nvs_handle_t nvs)
 void config_nvs_load(nvs_handle_t nvs)
 {
     esp_err_t res;
+    uint32_t  tmp;
     size_t    len;
     char      buf[14];
     strcpy(buf, "wifi_ap0_");
@@ -235,6 +255,20 @@ void config_nvs_load(nvs_handle_t nvs)
     res = nvs_get_u32(nvs, "log", &g_config.log.val);
     if (res != ESP_OK)
         g_config.log.val = 0;
+
+    res = nvs_get_u32(nvs, "repeat_delay", &tmp);
+    if (res == ESP_OK) {
+        g_config.repeat_delay = pdMS_TO_TICKS(tmp);
+    } else {
+        g_config.repeat_delay = DEFAULT_REPEAT_DELAY;
+    }
+
+    res = nvs_get_u32(nvs, "repeat_interval", &tmp);
+    if (res == ESP_OK) {
+        g_config.repeat_interval = pdMS_TO_TICKS(tmp);
+    } else {
+        g_config.repeat_interval = DEFAULT_REPEAT_INTERVAL;
+    }
 }
 
 void config_load()

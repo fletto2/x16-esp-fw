@@ -18,8 +18,8 @@
 // A key is repeating
 #define REPEAT_STATE_REPEAT 2
 
-#define REPEAT_DELAY    pdMS_TO_TICKS(500)
-#define REPEAT_INTERVAL pdMS_TO_TICKS(100)
+#define DEFAULT_REPEAT_DELAY    pdMS_TO_TICKS(500)
+#define DEFAULT_REPEAT_INTERVAL pdMS_TO_TICKS(100)
 
 struct hid {
     // --- Provided by device driver ---

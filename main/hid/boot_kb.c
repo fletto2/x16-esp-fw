@@ -74,7 +74,7 @@ static void key_timer_callback(TimerHandle_t timer)
 
     if (dev->repeat_state == REPEAT_STATE_DELAY) {
         dev->repeat_state = REPEAT_STATE_REPEAT;
-        xTimerChangePeriod(dev->repeat_timer, REPEAT_INTERVAL, portMAX_DELAY);
+        xTimerChangePeriod(dev->repeat_timer, g_config.repeat_interval, portMAX_DELAY);
         xTimerStart(dev->repeat_timer, portMAX_DELAY);
     } else if (dev->repeat_state == REPEAT_STATE_REPEAT) {
         xTimerStart(dev->repeat_timer, portMAX_DELAY);
@@ -164,7 +164,7 @@ static void boot_kb_handle_report(
             bkd->repeat_key_idx = i;
             dev->repeat_key = key_new;
             dev->repeat_state = REPEAT_STATE_DELAY;
-            xTimerChangePeriod(dev->repeat_timer, REPEAT_DELAY, portMAX_DELAY);
+            xTimerChangePeriod(dev->repeat_timer, g_config.repeat_delay, portMAX_DELAY);
             xTimerStart(dev->repeat_timer, portMAX_DELAY);
             key_press(key_new);
         }
