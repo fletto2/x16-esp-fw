@@ -116,6 +116,4 @@ void app_main(void)
 #if CONFIG_X_SCREEN_ENABLE
     xTaskCreate(screen_task, "Screen", 8192, NULL, 5, NULL);
 #endif
-
-    // xTaskCreatePinnedToCore(snake_task, "Snake task", 16384, NULL, 1, NULL, 1);
 }
