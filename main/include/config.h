@@ -37,8 +37,6 @@ void config_hostname_menu(struct cli *cli);
 void config_log_menu(struct cli *cli);
 void config_key_repeat_menu(struct cli *cli);
 
-void config_ini_load();
-
 void config_nvs_update(nvs_handle_t nvs);
 
 void cli_println(struct cli *cli, char *str);

@@ -282,13 +282,6 @@ void config_load()
         return;
     }
 
-    if (access("/sd/calypso.ini", F_OK) == 0) {
-        config_ini_load();
-        strcpy(g_config.hostname, CONFIG_X_NET_NAME);
-        config_nvs_update(nvs);
-        remove("/sd/calypso.ini");
-    }
-
     config_nvs_load(nvs);
     nvs_close(nvs);
 
