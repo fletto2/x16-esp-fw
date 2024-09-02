@@ -44,7 +44,7 @@ static bool IRAM_ATTR cb_sent(void *arg, spi_slave_hd_event_t *event, BaseType_t
         DOS_MSG_SPI,
         eSetValueWithoutOverwrite,
         awoken);
-    return true;
+    return false;
 }
 
 static bool IRAM_ATTR cb_recv(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
@@ -55,7 +55,7 @@ static bool IRAM_ATTR cb_recv(void *arg, spi_slave_hd_event_t *event, BaseType_t
         DOS_MSG_SPI,
         eSetValueWithoutOverwrite,
         awoken);
-    return true;
+    return false;
 }
 
 static bool IRAM_ATTR cb_send_dma_ready(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)

@@ -104,11 +104,10 @@ void app_main(void)
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
 
     config_load();
-
-    xTaskCreate(reset_task, "Reset", 4096, NULL, 1, &g_reset_task);
-
     disk_init();
     sd_init();
+
+    xTaskCreate(reset_task, "Reset", 4096, NULL, 3, &g_reset_task);
 
     xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
     struct volume *vol = volume_by_device_name("sd0p0");
@@ -119,7 +118,7 @@ void app_main(void)
     }
     xSemaphoreGive(g_volumes_lock);
 
-    xTaskCreate(config_task, "Config", 4096, NULL, 4, &g_config_task);
+    xTaskCreate(config_task, "Config", 4096, NULL, 1, &g_config_task);
 
 #if CONFIG_X_SCREEN_ENABLE
     g_scr_dat_queue = xQueueCreate(8, sizeof(struct screen_data));
@@ -132,7 +131,7 @@ void app_main(void)
     hid_init();
 
 #if CONFIG_X_DOS_ENABLE
-    xTaskCreate(device_task, "Device", 8192, NULL, 1, &g_dos_task);
+    xTaskCreate(device_task, "Device", 8192, NULL, 3, &g_dos_task);
 #endif
 
 #if CONFIG_X_I2C_ENABLE
