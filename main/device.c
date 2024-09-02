@@ -129,13 +129,9 @@ uint32_t device_loop(struct device *dev)
 
 uint32_t device_spi_xfer(struct device *dev, spi_slave_chan_t chan)
 {
-    spi_slave_hd_data_t *xfer;
-    uint32_t             msg;
+    uint32_t msg;
 
     spi_slave_hd_queue_trans(SPI2_HOST, chan, &s_xfer, portMAX_DELAY);
     msg = ulTaskNotifyTakeIndexed(DOS_MAILBOX, pdTRUE, portMAX_DELAY);
-    if (msg == DOS_MSG_SPI) {
-        spi_slave_hd_get_trans_res(SPI2_HOST, chan, &xfer, portMAX_DELAY);
-    }
     return msg;
 }

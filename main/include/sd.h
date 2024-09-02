@@ -3,4 +3,3 @@
 
 void sd_init();
 void sd_mount();
-void sd_unmount();
