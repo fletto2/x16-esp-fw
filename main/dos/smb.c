@@ -8,6 +8,7 @@
 
 #include <smb2/libsmb2.h>
 #include <smb2/smb2.h>
+#include <sys/param.h>
 
 #include "defs.h"
 #include "dos.h"
@@ -33,13 +34,16 @@ typedef struct {
     struct smb2_context *ctx;
 } smb_dir_t;
 
-dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out);
+dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len);
 dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out);
 dos_status_t smb_fs_err(smb_fs_t *fs);
 void         smb_fs_unmount(fs_t *fs);
 const char  *smb_fs_name(fs_t *fs);
 const char  *smb_fs_type(fs_t *fs);
 dos_status_t smb_fs_delete(fs_t *fs, char *name);
+dos_status_t smb_fs_stat(fs_t *fs, char *path, dirent_t *out);
+dos_status_t smb_fs_mkdir(fs_t *fs, char *path);
+dos_status_t smb_fs_rmdir(fs_t *fs, char *path);
 dos_status_t smb_file_close(file_t *file);
 dos_status_t smb_file_read(file_t *file, channel_t *chan);
 dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len);
@@ -53,11 +57,13 @@ static smb_fs_t smb_fs = {
         .unmount = smb_fs_unmount,
         .name = smb_fs_name,
         .type = smb_fs_type,
-        .delete = smb_fs_delete
-    },
+        .delete = smb_fs_delete,
+        .stat = smb_fs_stat,
+        .mkdir = smb_fs_mkdir,
+        .rmdir = smb_fs_rmdir },
 };
 
-dos_status_t smb_fs_mount(char *uri, fs_t **fs)
+dos_status_t smb_fs_mount(fs_t **out_fs, char *uri)
 {
     // why
     uri[0] = 's';
@@ -67,6 +73,7 @@ dos_status_t smb_fs_mount(char *uri, fs_t **fs)
     smb_fs.ctx = smb2_init_context();
     smb_fs.url = smb2_parse_url(smb_fs.ctx, uri);
     if (smb_fs.url == NULL) {
+        LOG(smb, "failed to parse url");
         smb2_destroy_context(smb_fs.ctx);
         return DOS_ERR(INVALID_URL);
     }
@@ -80,12 +87,13 @@ dos_status_t smb_fs_mount(char *uri, fs_t **fs)
         != 0) {
         smb2_destroy_url(smb_fs.url);
         smb2_destroy_context(smb_fs.ctx);
+        LOG(smb, "failed to parse url");
         return DOS_ERR(CONNECT_FAIL);
     }
 
     smb2_set_timeout(smb_fs.ctx, 1);
 
-    *fs = (fs_t *)&smb_fs;
+    *out_fs = (fs_t *)&smb_fs;
     return DOS_OK;
 }
 
@@ -96,12 +104,13 @@ void smb_fs_unmount(fs_t *fs)
     smb2_destroy_context(smb_fs.ctx);
 }
 
-dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out)
+dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len)
 {
     int                 res, flags;
     struct smb2_stat_64 st;
     smb_fs_t           *smb_fs = (smb_fs_t *)fs;
     smb_file_t         *file = malloc(sizeof(smb_file_t));
+    name++;
 
     file->file = (file_t) {
         .close = smb_file_close,
@@ -127,13 +136,13 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
         break;
     }
 
-    if (mode == DOS_OPEN_WRITE && !overwrite) {
-        res = smb2_stat(smb_fs->ctx, name, &st);
-        if (res == 0) {
-            return DOS_ERR(FILE_EXISTS);
-        } else if (res != -ENOENT) {
-            // return dos_from_errno(ret);
-        }
+    res = smb2_stat(smb_fs->ctx, name, &st);
+    if (mode == DOS_OPEN_WRITE && !overwrite && res == 0) {
+        return DOS_ERR(FILE_EXISTS);
+    } else if (res == 0) {
+        *len = st.smb2_size;
+    } else {
+        *len = 0;
     }
 
     file->f = smb2_open(smb_fs->ctx, name, flags);
@@ -157,6 +166,7 @@ dos_status_t smb_fs_opendir(fs_t *fs, char *name, dir_t **out)
 {
     smb_fs_t  *smb_fs = (smb_fs_t *)fs;
     smb_dir_t *dir = malloc(sizeof(smb_dir_t));
+    name++;
 
     dir->dir = (dir_t) {
         .next = smb_dir_next,
@@ -184,10 +194,60 @@ const char *smb_fs_type(fs_t *fs)
     return "SMB";
 }
 
+dos_status_t smb_fs_stat(fs_t *fs, char *path, dirent_t *out)
+{
+    smb_fs_t           *smb_fs = (smb_fs_t *)fs;
+    struct smb2_stat_64 st;
+    path++;
+
+    if (smb2_stat(smb_fs->ctx, path, &st) != 0)
+        return DOS_ERR(FILE_NOT_FOUND);
+
+    out->sz = st.smb2_size;
+    out->type = (st.smb2_type == SMB2_TYPE_DIRECTORY) ? DOS_DIRENT_DIR : DOS_DIRENT_FILE;
+    out->mtime.tv_sec = st.smb2_mtime;
+    out->mtime.tv_nsec = st.smb2_mtime_nsec;
+
+    return DOS_OK;
+}
+
+dos_status_t smb_fs_mkdir(fs_t *fs, char *path)
+{
+    smb_fs_t *smb_fs = (smb_fs_t *)fs;
+    int       res;
+    path++;
+
+    if ((res = smb2_mkdir(smb_fs->ctx, path)) < 0) {
+        return dos_from_errno(-res);
+    } else {
+        return DOS_OK;
+    }
+}
+
+dos_status_t smb_fs_rmdir(fs_t *fs, char *path)
+{
+    smb_fs_t *smb_fs = (smb_fs_t *)fs;
+    int       res;
+    path++;
+
+    if ((res = smb2_rmdir(smb_fs->ctx, path)) < 0) {
+        return dos_from_errno(-res);
+    } else {
+        return DOS_OK;
+    }
+}
+
 dos_status_t smb_fs_delete(fs_t *fs, char *name)
 {
-    // FIXME
-    return DOS_OK;
+    smb_fs_t *smb_fs = (smb_fs_t *)fs;
+    int       res;
+    name++;
+
+    if ((res = smb2_unlink(smb_fs->ctx, name)) < 0) {
+        return dos_from_errno(-res);
+    } else {
+        return DOS_OK;
+    }
 }
 
 dos_status_t smb_file_close(file_t *file)
@@ -196,33 +256,33 @@ dos_status_t smb_file_close(file_t *file)
 
     smb2_close(smb_file->ctx, smb_file->f);
     free(file);
-    // FIXME;
+
     return DOS_OK;
 }
 
 dos_status_t smb_file_read(file_t *file, channel_t *chan)
 {
-    int                 res;
-    smb_file_t         *smb_file = (smb_file_t *)file;
-    struct smb2_stat_64 st;
+    int         res;
+    smb_file_t *smb_file = (smb_file_t *)file;
+    size_t      cnt;
 
-    // FIXME
-    if (smb_file->read != 0)
+    cnt = MIN(chan->len - smb_file->read, 32768);
+    if (cnt == 0)
         return DOS_OK;
 
-    res = smb2_fstat(smb_file->ctx, smb_file->f, &st);
-    // FIXME
-    if (res != 0)
-        return DOS_OK;
+    chan->buf = realloc(chan->buf, cnt);
+    if (chan->buf == NULL) {
+        LOG(smb, "failed to alloc channel buf");
+        return DOS_ERR(NOT_READY);
+    }
 
-    chan->data = realloc(chan->data, st.smb2_size);
-
-    res = smb2_read(smb_file->ctx, smb_file->f, chan->data, st.smb2_size - smb_file->read);
-    // FIXME
-    if (res < 0)
-        return DOS_OK;
+    res = smb2_read(smb_file->ctx, smb_file->f, chan->buf, cnt);
+    if (res < 0) {
+        LOG(smb, "failed to read file: %d", res);
+        return DOS_ERR(NOT_READY);
+    }
     smb_file->read += res;
-    chan->len = res;
+    chan->buflen = res;
     return DOS_OK;
 }
 
@@ -233,9 +293,8 @@ dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len)
 
     res = smb2_write(smb_file->ctx, smb_file->f, buf, len);
 
-    // FIXME
     if (res < 0)
-        return DOS_OK;
+        return dos_from_errno(-res);
     return DOS_OK;
 }
 

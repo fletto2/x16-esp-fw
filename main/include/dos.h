@@ -174,7 +174,7 @@ dos_status_t         dos_from_errno(int errn);
 void                 dos_cmd_mount(dos_t *, struct vdev *);
 void                 dos_cmd_unmount(dos_t *dos, struct vdev *vdev);
 
-dos_status_t smb_fs_mount(char *uri, fs_t **fs);
+dos_status_t smb_fs_mount(fs_t **out_fs, char *uri);
 dos_status_t vfs_fs_mount(fs_t **out_fs, char *vfs_name);
 
 struct vdev vdev_new(dos_t *dos);
