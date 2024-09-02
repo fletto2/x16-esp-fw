@@ -12,8 +12,6 @@
 #include "sd.h"
 #include "wifi.h"
 
-static void config_load();
-
 /*
  * NVS Contents
  * u32 log                - log options bitmap
@@ -33,7 +31,13 @@ void config_task(void *arg)
     int                utf8_serv_fd, cp437_serv_fd, max_fd;
     int                en = 1;
 
-    config_load();
+    // Loading configuration from NVS is done in `app_main`,
+    // but these functions may block for a while, so do them
+    // here.
+    if (g_config.known_aps[0].valid) {
+        wifi_configure(g_config.known_aps[0].ssid, g_config.known_aps[0].password);
+    }
+    mdns_hostname_set(g_config.hostname);
 
     utf8_serv_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     cp437_serv_fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -209,84 +213,4 @@ void config_nvs_update(nvs_handle_t nvs)
     res = nvs_commit(nvs);
     if (res != ESP_OK)
         LOG(config, "nvs_commit failed: %s", esp_err_to_name(res));
-}
-
-void config_nvs_load(nvs_handle_t nvs)
-{
-    esp_err_t res;
-    uint32_t  tmp;
-    size_t    len;
-    char      buf[14];
-    strcpy(buf, "wifi_ap0_");
-
-    res = nvs_get_u8(nvs, "wifi_ap_cnt", &g_config.ap_cnt);
-    if (res == ESP_OK) {
-        LOG(config, "wifi_ap_cnt = %u", g_config.ap_cnt);
-        for (int i = 0; i < g_config.ap_cnt; i++) {
-            struct wifi_ap *ap = &g_config.known_aps[i];
-
-            strcpy(buf + 9, "ssid");
-            len = 33;
-            res = nvs_get_str(nvs, buf, ap->ssid, &len);
-            if (res != ESP_OK)
-                LOG(config, "config_nvs_load nvs_get_str(ssid) fail: %s", esp_err_to_name(res));
-
-            strcpy(buf + 9, "pass");
-            len = 64;
-            nvs_get_str(nvs, buf, ap->password, &len);
-
-            strcpy(buf + 9, "mac");
-            len = 6;
-            nvs_get_blob(nvs, buf, ap->mac, &len);
-
-            ap->valid = true;
-
-            buf[7]++; // wifi_ap0 -> wifi_ap1
-        }
-    } else {
-        LOG(config, "nvs_get_u8 for wifi_ap_cnt failed: %s", esp_err_to_name(res));
-    }
-
-    len = 65;
-    res = nvs_get_str(nvs, "hostname", g_config.hostname, &len);
-    if (res != ESP_OK)
-        strcpy(g_config.hostname, CONFIG_X_NET_NAME);
-
-    res = nvs_get_u32(nvs, "log", &g_config.log.val);
-    if (res != ESP_OK)
-        g_config.log.val = 0;
-
-    res = nvs_get_u32(nvs, "repeat_delay", &tmp);
-    if (res == ESP_OK) {
-        g_config.repeat_delay = pdMS_TO_TICKS(tmp);
-    } else {
-        g_config.repeat_delay = DEFAULT_REPEAT_DELAY;
-    }
-
-    res = nvs_get_u32(nvs, "repeat_interval", &tmp);
-    if (res == ESP_OK) {
-        g_config.repeat_interval = pdMS_TO_TICKS(tmp);
-    } else {
-        g_config.repeat_interval = DEFAULT_REPEAT_INTERVAL;
-    }
-}
-
-void config_load()
-{
-    nvs_handle_t nvs;
-    esp_err_t    res;
-
-    res = nvs_open("calypso", NVS_READWRITE, &nvs);
-    if (res != ESP_OK) {
-        LOG(config, "nvs_open failed: %s", esp_err_to_name(res));
-        return;
-    }
-
-    config_nvs_load(nvs);
-    nvs_close(nvs);
-
-    if (g_config.known_aps[0].valid) {
-        wifi_configure(g_config.known_aps[0].ssid, g_config.known_aps[0].password);
-    }
-    mdns_hostname_set(g_config.hostname);
 }

@@ -7,6 +7,7 @@
 #include <freertos/event_groups.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include <freertos/semphr.h>
 
 #include <usb/hid_host.h>
 
@@ -112,3 +113,5 @@ extern QueueHandle_t g_scr_dat_queue;
 
 #endif
 extern struct config g_config;
+
+extern SemaphoreHandle_t g_volumes_lock;

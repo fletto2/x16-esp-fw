@@ -143,36 +143,44 @@ typedef struct {
     bool     done;
 } cwd_dir_t;
 
-typedef struct {
-    struct device_iface i;
-    bool                talking;
-    bool                listening;
-    bool                opening;
+typedef struct dos_t dos_t;
 
-    uint8_t addr;
-
+struct vdev {
     channel_t *chans;
-    channel_t *chan;
-    uint8_t    nchan;
+    channel_t *cur_chan;
+    uint8_t    cur_chan_idx;
 
-    uint64_t start_time;
-    uint64_t end_time;
+    dos_t *dos;
+    fs_t  *fs;
 
-    fs_t *fs;
-    fs_t *sd_fs;
+    char           cwd[255];
+    size_t         cwd_len;
+    listing_file_t listing;
+    cwd_dir_t      cwd_dir;
+    char           pathbuf[256];
+};
 
-    char   cwd[255];
-    size_t cwd_len;
-
-    gptimer_handle_t timer;
-    listing_file_t   listing;
-    cwd_dir_t        cwd_dir;
-    char             pathbuf[256];
+typedef struct dos_t {
+    struct device_iface i;
+    uint8_t             talking;
+    uint8_t             listening;
+    bool                opening;
+    struct vdev         devices[4];
 } dos_t;
 
 struct device_iface *dos_init();
 void                 dos_exec(dos_t *dos);
 dos_status_t         dos_from_errno(int errn);
+void                 dos_cmd_mount(dos_t *, struct vdev *);
+void                 dos_cmd_unmount(dos_t *dos, struct vdev *vdev);
 
 dos_status_t smb_fs_mount(char *uri, fs_t **fs);
-dos_status_t sd_fs_mount(fs_t **fs);
+dos_status_t vfs_fs_mount(fs_t **out_fs, char *vfs_name);
+
+struct vdev vdev_new(dos_t *dos);
+void        vdev_start(struct vdev *vdev);
+void        vdev_stop(struct vdev *vdev);
+void        vdev_chan_open(struct vdev *);
+void        vdev_chan_close(struct vdev *vdev);
+void        vdev_chan_read(struct vdev *vdev);
+void        vdev_set_status(struct vdev *, dos_status_t);

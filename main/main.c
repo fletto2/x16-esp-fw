@@ -5,8 +5,12 @@
 #include <mdns.h>
 #include <nvs_flash.h>
 
+#include "esp_vfs.h"
+#include "esp_vfs_fat.h"
+
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
+#include <freertos/semphr.h>
 #include <freertos/task.h>
 #include <sdkconfig.h>
 
@@ -15,12 +19,25 @@
 
 #include "config.h"
 #include "defs.h"
+#include "disk.h"
 #include "dos.h"
 #include "flash.h"
 #include "hid.h"
 #include "sd.h"
 #include "spi.h"
 #include "wifi.h"
+
+typedef struct {
+    char    fat_drive[8]; /* FAT drive name */
+    char    base_path[ESP_VFS_PATH_MAX]; /* base path in VFS where partition is registered */
+    size_t  max_files; /* max number of simultaneously open files; size of files[] array */
+    _lock_t lock; /* guard for access to this structure */
+    FATFS   fs; /* fatfs library FS structure */
+    char    tmp_path_buf[FILENAME_MAX + 3]; /* temporary buffer used to prepend drive name to the path */
+    char    tmp_path_buf2[FILENAME_MAX + 3]; /* as above; used in functions which take two path arguments */
+    bool   *o_append; /* O_APPEND is stored here for each max_files entries (because O_APPEND is not compatible with FA_OPEN_APPEND) */
+    FIL     files[0]; /* array with max_files entries; must be the final member of the structure */
+} vfs_fat_ctx_t;
 
 extern void webdav_init();
 extern void snake_task(void *);
@@ -86,9 +103,23 @@ void app_main(void)
 
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
 
-    sd_mount();
-    xTaskCreate(reset_task, "Reset task", 4096, NULL, 1, &g_reset_task);
-    xTaskCreate(config_task, "Config task", 4096, NULL, 4, &g_config_task);
+    config_load();
+
+    xTaskCreate(reset_task, "Reset", 4096, NULL, 1, &g_reset_task);
+
+    disk_init();
+    sd_init();
+
+    xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
+    struct volume *vol = volume_by_device_name("sd0p0");
+    if (vol != NULL) {
+        volume_mount(vol);
+    } else {
+        LOG(main, "vol == NULL");
+    }
+    xSemaphoreGive(g_volumes_lock);
+
+    xTaskCreate(config_task, "Config", 4096, NULL, 4, &g_config_task);
 
 #if CONFIG_X_SCREEN_ENABLE
     g_scr_dat_queue = xQueueCreate(8, sizeof(struct screen_data));
@@ -101,15 +132,15 @@ void app_main(void)
     hid_init();
 
 #if CONFIG_X_DOS_ENABLE
-    xTaskCreate(device_task, "Device task", 8192, NULL, 1, &g_dos_task);
+    xTaskCreate(device_task, "Device", 8192, NULL, 1, &g_dos_task);
 #endif
 
 #if CONFIG_X_I2C_ENABLE
-    xTaskCreate(i2c_task, "I2C task", 16384, NULL, 1, &g_i2c_task);
+    xTaskCreate(i2c_task, "I2C", 16384, NULL, 1, &g_i2c_task);
 #endif
 
 #if CONFIG_X_VERA_FLASH_ENABLE
-    xTaskCreate(flash_task, "Flash task", 4096, NULL, 1, &g_flash_task);
+    xTaskCreate(flash_task, "Flash", 4096, NULL, 1, &g_flash_task);
 #endif
 
 #if CONFIG_X_USB_HOST_ENABLE

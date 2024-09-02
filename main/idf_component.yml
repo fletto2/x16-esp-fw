@@ -1,5 +1,6 @@
 ## IDF Component Manager Manifest File
 dependencies:
+  espressif/usb_host_msc: "*"
   espressif/usb_host_hid: "*"
   espressif/mdns: "^1.2.5"
   ## Required IDF version

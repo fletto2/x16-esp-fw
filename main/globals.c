@@ -25,12 +25,10 @@ TaskHandle_t g_config_task = NULL;
 
 QueueHandle_t g_hid_event_queue;
 
-#if CONFIG_X_USB_HOST_ENABLE
 QueueHandle_t g_key_queue = NULL;
 
 uint8_t            g_cur_mouse_evt = 0;
 struct mouse_event g_mouse_evt[2];
-#endif
 
 uint8_t         *g_autoboot_prg = NULL;
 uint64_t         g_autoboot_size = 0;

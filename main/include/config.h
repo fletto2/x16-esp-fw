@@ -30,6 +30,7 @@
 
 struct cli;
 
+void config_load();
 void config_handle_client(struct cli *cli);
 bool config_main_menu(struct cli *cli);
 void config_wifi_menu(struct cli *cli);
@@ -110,4 +111,7 @@ struct config {
     // Specified in FreeRTOS ticks
     uint32_t repeat_delay;
     uint32_t repeat_interval;
+
+    char main_volume[32];
+    char dos_volumes[4][32];
 };
