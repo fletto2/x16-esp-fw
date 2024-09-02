@@ -37,4 +37,4 @@ esp_err_t      disk_register(struct disk *disk);
 void           disk_unregister(struct disk *disk);
 void           volume_mount(struct volume *vol);
 struct volume *volume_by_name(char *name);
-struct volume *volume_by_device_name(char *name);
+struct volume *volume_by_label(char *name);

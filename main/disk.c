@@ -228,7 +228,7 @@ static void volume_unmount(struct volume *vol, bool always)
 
 // `g_volumes_lock` must be locked
 // return value is valid until `g_volumes_lock` is unlocked
-struct volume *volume_by_name(char *name)
+struct volume *volume_by_label(char *name)
 {
     struct volume *vol;
 
@@ -244,7 +244,7 @@ struct volume *volume_by_name(char *name)
 
 // `g_volumes_lock` must be locked
 // return value is valid until `g_volumes_lock` is unlocked
-struct volume *volume_by_device_name(char *name)
+struct volume *volume_by_name(char *name)
 {
     struct volume *vol;
 

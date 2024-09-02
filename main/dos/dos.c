@@ -6,6 +6,7 @@
 #include <esp_log.h>
 
 #include "defs.h"
+#include "disk.h"
 #include "dos.h"
 
 void dos_iface_start(struct device_iface *i);
@@ -289,23 +290,43 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
     }
 }
 
+/*  Supported mount locations:
+ *    vol:sd0p<n>
+ *    vol:usb<n>p<m>
+ *    label:A DRIVE
+ *    smb://someurl.com
+ */
 void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
 {
-    xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
-    vfs_fs_mount(&vdev->fs, location);
-    xSemaphoreGive(g_volumes_lock);
+    struct volume *vol;
+
+    if (strncmp("vol:", location, 4) == 0) {
+        xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
+        vol = volume_by_name(location + 4);
+        if (vol != NULL) {
+            volume_mount(vol);
+            vfs_fs_mount(&vdev->fs, location + 4);
+        }
+        xSemaphoreGive(g_volumes_lock);
+    } else if (strncmp("label:", location, 6) == 0) {
+        xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
+        vol = volume_by_label(location + 6);
+        if (vol != NULL) {
+            volume_mount(vol);
+            vfs_fs_mount(&vdev->fs, location + 4);
+        }
+        xSemaphoreGive(g_volumes_lock);
+    } else if (strncasecmp("smb:", location, 4) == 0) {
+        smb_fs_mount(&vdev->fs, location);
+    }
 }
 
 void dos_cmd_mount(dos_t *dos, struct vdev *vdev)
 {
     dos_status_t status = DOS_ERR(SYNTAX_ERR);
-#if CONFIG_X_SMB_ENABLE
-    if (strncasecmp(dos->chan->name + 4, "SMB://", 6) == 0) {
-        status = smb_fs_mount(dos->chan->name + 4, &dos->fs);
-    }
-#endif
-    LOG_IF(dos1, "mount \"%s\"", vdev->cur_chan->name + 4);
-    vdev_set_status(vdev, status);
+    LOG(dos1, "mount \"%s\"", vdev->cur_chan->name + 4);
+    dos_mount(dos, vdev->cur_chan->name + 4, vdev);
+    vdev_set_status(vdev, DOS_OK);
 }
 
 void dos_cmd_unmount(dos_t *dos, struct vdev *vdev)

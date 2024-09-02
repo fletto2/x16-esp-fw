@@ -108,16 +108,6 @@ void app_main(void)
     sd_init();
 
     xTaskCreate(reset_task, "Reset", 4096, NULL, 3, &g_reset_task);
-
-    xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
-    struct volume *vol = volume_by_device_name("sd0p0");
-    if (vol != NULL) {
-        volume_mount(vol);
-    } else {
-        LOG(main, "vol == NULL");
-    }
-    xSemaphoreGive(g_volumes_lock);
-
     xTaskCreate(config_task, "Config", 4096, NULL, 1, &g_config_task);
 
 #if CONFIG_X_SCREEN_ENABLE
