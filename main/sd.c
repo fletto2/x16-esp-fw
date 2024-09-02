@@ -13,28 +13,11 @@
 #include "defs.h"
 #include "disk.h"
 
-DSTATUS ff_sdmbr_init(uint8_t);
-DSTATUS ff_sdmbr_status(uint8_t);
-DRESULT ff_sdmbr_read(uint8_t, uint8_t *, uint32_t, unsigned);
-DRESULT ff_sdmbr_write(uint8_t, const uint8_t *, uint32_t, unsigned);
-DRESULT ff_sdmbr_ioctl(uint8_t, uint8_t, void *);
-
 esp_err_t sd_disk_read(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
 esp_err_t sd_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
 
-static bool               s_sd_mounted = false;
-static uint32_t           s_part_offset;
-static uint32_t           s_part_len;
 static sdspi_dev_handle_t s_sdspi_handle;
 static sdmmc_card_t       s_sdmmc_card;
-static FATFS             *s_fs;
-static ff_diskio_impl_t   s_sdmbr_diskio = {
-      .init = ff_sdmbr_init,
-      .status = ff_sdmbr_status,
-      .read = ff_sdmbr_read,
-      .write = ff_sdmbr_write,
-      .ioctl = ff_sdmbr_ioctl
-};
 char fat_volume_label[12] = "";
 
 void sd_init()

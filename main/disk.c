@@ -87,15 +87,15 @@ esp_err_t disk_register(struct disk *disk)
             goto done;
         }
 
-        memcpy(volume->name, bpb + 0x47, 11);
-        volume->name[11] = 0;
-        snprintf(volume->device_name, 17, "%sp%u", disk->name, i);
+        memcpy(volume->label, bpb + 0x47, 11);
+        volume->label[11] = 0;
+        snprintf(volume->name, 17, "%sp%u", disk->name, i);
         volume->len = len;
         volume->offset = offset;
         volume->disk = disk;
         volume->next = NULL;
         volume->prev = disk->last_volume;
-        LOG(disk, "registered volume %s", volume->device_name);
+        LOG(disk, "registered volume %s", volume->name);
 
         if (disk->first_volume == NULL)
             disk->first_volume = volume;
@@ -178,7 +178,7 @@ void volume_mount(struct volume *vol)
     FATFS    *ff;
     char      fatfs_name[3] = "0:";
     char      vfs_path[18] = "/";
-    memcpy(vfs_path + 1, vol->device_name, 17);
+    memcpy(vfs_path + 1, vol->name, 17);
 
     if (vol->mounts++ != 0)
         return;
@@ -216,7 +216,7 @@ static void volume_unmount(struct volume *vol, bool always)
     char *fatfs_name = "0:";
     fatfs_name[0] = vol->drive + '0';
     char vfs_path[18] = "/";
-    memcpy(vfs_path + 1, vol->device_name, 17);
+    memcpy(vfs_path + 1, vol->name, 17);
 
     if ((vol->mounts == 0) || (--vol->mounts != 0 && !always))
         return;
@@ -234,7 +234,7 @@ struct volume *volume_by_name(char *name)
 
     vol = s_vol_list;
     while (vol != NULL) {
-        if (strcmp(vol->name, name) == 0)
+        if (strcmp(vol->label, name) == 0)
             break;
         vol = vol->next;
     }
@@ -250,7 +250,7 @@ struct volume *volume_by_device_name(char *name)
 
     vol = s_vol_list;
     while (vol != NULL) {
-        if (strcmp(vol->device_name, name) == 0)
+        if (strcmp(vol->name, name) == 0)
             break;
         vol = vol->next;
     }

@@ -20,8 +20,8 @@ struct disk {
 };
 
 struct volume {
+    char     label[17];
     char     name[17];
-    char     device_name[17];
     uint64_t len; // in sectors
     uint64_t offset; // in sectors
 
