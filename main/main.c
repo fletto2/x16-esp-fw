@@ -27,20 +27,7 @@
 #include "spi.h"
 #include "wifi.h"
 
-typedef struct {
-    char    fat_drive[8]; /* FAT drive name */
-    char    base_path[ESP_VFS_PATH_MAX]; /* base path in VFS where partition is registered */
-    size_t  max_files; /* max number of simultaneously open files; size of files[] array */
-    _lock_t lock; /* guard for access to this structure */
-    FATFS   fs; /* fatfs library FS structure */
-    char    tmp_path_buf[FILENAME_MAX + 3]; /* temporary buffer used to prepend drive name to the path */
-    char    tmp_path_buf2[FILENAME_MAX + 3]; /* as above; used in functions which take two path arguments */
-    bool   *o_append; /* O_APPEND is stored here for each max_files entries (because O_APPEND is not compatible with FA_OPEN_APPEND) */
-    FIL     files[0]; /* array with max_files entries; must be the final member of the structure */
-} vfs_fat_ctx_t;
-
 extern void webdav_init();
-extern void snake_task(void *);
 extern void screen_task(void *);
 extern void config_task(void *);
 
