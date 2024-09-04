@@ -46,6 +46,7 @@
 #define D_FILE_NOT_FOUND 62
 #define D_FILE_EXISTS    63
 #define D_NOT_READY      74
+#define D_NOT_MOUNTED    75
 
 #define DOS_OK                                 \
     (dos_status_t)                             \

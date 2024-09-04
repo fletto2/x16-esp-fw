@@ -26,6 +26,7 @@ static char        *vdev_resolve_path(struct vdev *vdev, char *path);
 static void         vdev_cmd_cd(struct vdev *);
 static void         vdev_cmd_md(struct vdev *);
 static void         vdev_cmd_rd(struct vdev *);
+static bool         vdev_ensure_fs_mounted(struct vdev *);
 
 // clang-format off
 static const char *STATUS[] = {
@@ -45,7 +46,19 @@ static const char *STATUS[] = {
     "FILE EXISTS",                                               // 63
     NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL,  // 64-73
     "DRIVE NOT READY",                                           // 74
+    "NOT MOUNTED",                                               // 75
 };
+
+static const char NO_MOUNT_MSG[] =
+    "\x01\x08"
+    "\x01\x01\x01\x00NO VOLUME IS MOUNTED TO THIS \x00"
+    "\x01\x01\x02\x00" "DEVICE NUMBER\x00"
+    "\x01\x01\x03\x00\x00"
+    "\x01\x01\x04\x00USE CFG.PRG TO SET THE DEFAULT\x00"
+    "\x01\x01\x05\x00VOLUME OR RUN THE FOLLOWING\x00"
+    "\x01\x01\x06\x00" "COMMAND TO MOUNT THE FIRST\x00"
+    "\x01\x01\x07\x00PARTITION ON THE SD CARD:\x00"
+    "\x01\x01\x08\x00@\"X-M:VOL:SD0P0\"\x00";
 // clang-format on
 
 extern const uint8_t net_bin_start[] asm("_binary_net_bin_start");
@@ -129,6 +142,15 @@ void vdev_chan_open(struct vdev *vdev)
         vdev_handle_command(vdev);
     } else {
         if (name_len > 0 && vdev->cur_chan->name[0] == '$') {
+            if (!vdev_ensure_fs_mounted(vdev)) {
+                vdev->cur_chan->buf = (uint8_t *)NO_MOUNT_MSG;
+                vdev->cur_chan->buflen = sizeof(NO_MOUNT_MSG);
+                vdev->cur_chan->len = sizeof(NO_MOUNT_MSG);
+                vdev->cur_chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
+                vdev_set_status(vdev, DOS_OK);
+                return;
+            }
+
             status = vdev_listing_open(vdev, &vdev->cur_chan->file);
             vdev_set_status(vdev, status);
             if (status.code == D_OK)
@@ -205,6 +227,9 @@ void vdev_chan_open(struct vdev *vdev)
                 chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
                 vdev_set_status(vdev, DOS_OK);
             } else {
+                if (!vdev_ensure_fs_mounted(vdev))
+                    return;
+
                 dos_status_t status = vdev->fs->open(vdev->fs, vdev->pathbuf, mode, overwrite, &chan->file, &chan->len);
                 if (status.code == D_OK)
                     chan->mode = mode;
@@ -507,9 +532,15 @@ static void vdev_handle_command(struct vdev *vdev)
     if (strncmp(vdev->cur_chan->name, "X-M:", 4) == 0) {
         dos_cmd_mount(vdev->dos, vdev);
     } else if (strncmp(vdev->cur_chan->name, "X-U", 3) == 0) {
+        if (!vdev_ensure_fs_mounted(vdev))
+            return;
+
         dos_cmd_unmount(vdev->dos, vdev);
     } else if (vdev->cur_chan->name[0] == 'S' || vdev->cur_chan->name[0] == 's') {
         LOG_IF(dos1, "delete \"%s\"", vdev->cur_chan->name + 1);
+
+        if (!vdev_ensure_fs_mounted(vdev))
+            return;
 
         vdev_resolve_path(vdev, vdev->cur_chan->name + 1);
         vdev_set_status(vdev, vdev->fs->delete (vdev->fs, vdev->pathbuf));
@@ -546,6 +577,9 @@ static void vdev_cmd_cd(struct vdev *vdev)
 
     LOG_IF(dos1, "cd \"%s\"", vdev->cur_chan->name + 2);
 
+    if (!vdev_ensure_fs_mounted(vdev))
+        return;
+
     vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
     res = vdev->fs->stat(vdev->fs, vdev->pathbuf, &dent);
     if (res.code != D_OK) {
@@ -575,6 +609,9 @@ static void vdev_cmd_md(struct vdev *vdev)
 
     LOG_IF(dos1, "md \"%s\"", vdev->cur_chan->name + 2);
 
+    if (!vdev_ensure_fs_mounted(vdev))
+        return;
+
     vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
     res = vdev->fs->stat(vdev->fs, vdev->pathbuf, &dent);
     if (res.code == D_OK) {
@@ -591,6 +628,9 @@ static void vdev_cmd_rd(struct vdev *vdev)
     dos_status_t res;
 
     LOG_IF(dos1, "rd \"%s\"", vdev->cur_chan->name + 2);
+
+    if (!vdev_ensure_fs_mounted(vdev))
+        return;
 
     vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
 
@@ -801,4 +841,14 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
     LOG_IF(dos1, "vdev_resolve_path out: %s", out);
 
     return out;
+}
+
+static bool vdev_ensure_fs_mounted(struct vdev *vdev)
+{
+    if (vdev->fs == NULL) {
+        vdev_set_status(vdev, DOS_ERR(NOT_MOUNTED));
+        return false;
+    } else {
+        return true;
+    }
 }

@@ -295,6 +295,8 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
  *    vol:usb<n>p<m>
  *    label:A DRIVE
  *    smb://someurl.com
+ *    auto
+ *    none
  */
 void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
 {
@@ -318,6 +320,8 @@ void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
         xSemaphoreGive(g_volumes_lock);
     } else if (strncasecmp("smb:", location, 4) == 0) {
         smb_fs_mount(&vdev->fs, location);
+    } else if (strncasecmp("none", location, 4) == 0) {
+        vdev->fs = NULL;
     }
 }
 
