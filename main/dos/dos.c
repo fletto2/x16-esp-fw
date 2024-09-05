@@ -341,5 +341,6 @@ void dos_cmd_unmount(dos_t *dos, struct vdev *vdev)
     }
     LOG_IF(dos1, "unmount");
     vdev->fs->unmount(vdev->fs);
+    vdev->fs = NULL;
     vdev_set_status(vdev, DOS_OK);
 }

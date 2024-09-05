@@ -94,6 +94,7 @@ esp_err_t disk_register(struct disk *disk)
         volume->offset = offset;
         volume->disk = disk;
         volume->next = NULL;
+        volume->mounts = 0;
         volume->prev = disk->last_volume;
         LOG(disk, "registered volume %s", volume->name);
 

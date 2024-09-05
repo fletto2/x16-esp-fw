@@ -6,10 +6,11 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 #include <freertos/queue.h>
-#include <freertos/task.h>
 #include <freertos/semphr.h>
+#include <freertos/task.h>
 
 #include <usb/hid_host.h>
+#include <usb/msc_host.h>
 
 #include "config.h"
 
@@ -86,10 +87,19 @@ extern TaskHandle_t g_i2c_task;
 extern TaskHandle_t g_config_task;
 
 #if CONFIG_X_USB_HOST_ENABLE
-struct hid_driver_event {
-    hid_host_device_handle_t handle;
-    hid_host_driver_event_t  event;
-    void                    *arg;
+struct usb_driver_event {
+    enum {
+        HID_DRIVER_EVENT,
+        MSC_DRIVER_EVENT,
+    } event;
+    union {
+        struct {
+            hid_host_device_handle_t handle;
+            hid_host_driver_event_t  event;
+        } hid;
+        const msc_host_event_t msc;
+    };
+    void *arg;
 };
 #endif
 

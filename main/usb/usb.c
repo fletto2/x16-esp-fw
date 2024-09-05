@@ -4,20 +4,26 @@
 
 #include <esp_log.h>
 #include <usb/hid_host.h>
+#include <usb/msc_host.h>
 #include <usb/usb_host.h>
 
 #include "defs.h"
 #include "hid.h"
 #include "usb.h"
 
-static QueueHandle_t s_hid_driver_event_queue = NULL;
+static QueueHandle_t s_usb_driver_event_queue = NULL;
 
 void usb_task2(void *arg)
 {
-    struct hid_driver_event driver_event;
+    struct usb_driver_event driver_event;
     while (true) {
-        if (xQueueReceive(s_hid_driver_event_queue, &driver_event, portMAX_DELAY) == pdTRUE)
-            usb_hid_handle_driver_event(driver_event.handle, driver_event.event, driver_event.arg);
+        if (xQueueReceive(s_usb_driver_event_queue, &driver_event, portMAX_DELAY) == pdTRUE) {
+            if (driver_event.event == HID_DRIVER_EVENT) {
+                usb_hid_handle_driver_event(driver_event.hid.handle, driver_event.hid.event, driver_event.arg);
+            } else if (driver_event.event == MSC_DRIVER_EVENT) {
+                usb_msc_handle_driver_event(driver_event.msc, arg);
+            }
+        }
     }
 }
 
@@ -26,20 +32,35 @@ static void hid_queue_driver_event(
     const hid_host_driver_event_t event,
     void                         *arg)
 {
-    struct hid_driver_event driver_event = {
-        .handle = hid_device_handle,
-        .event = event,
+    struct usb_driver_event driver_event = {
+        .event = HID_DRIVER_EVENT,
+        .hid = {
+            .handle = hid_device_handle,
+            .event = event,
+        },
         .arg = arg
     };
-    xQueueSend(s_hid_driver_event_queue, &driver_event, 0);
+    xQueueSend(s_usb_driver_event_queue, &driver_event, 0);
+}
+
+static void msc_queue_driver_event(
+    const msc_host_event_t *event,
+    void                   *arg)
+{
+    struct usb_driver_event driver_event = {
+        .event = MSC_DRIVER_EVENT,
+        .msc = *event,
+        .arg = arg
+    };
+    xQueueSend(s_usb_driver_event_queue, &driver_event, 0);
 }
 
 void usb_task(void *arg)
 {
     int res = ESP_ERR_NO_MEM;
-    s_hid_driver_event_queue = xQueueCreate(8, sizeof(struct hid_driver_event));
-    if (s_hid_driver_event_queue == NULL)
-        goto fail1;
+    s_usb_driver_event_queue = xQueueCreate(8, sizeof(struct usb_driver_event));
+    if (s_usb_driver_event_queue == NULL)
+        goto fail;
 
     xTaskCreate(usb_task2, "USB2", 8192, NULL, 2, NULL);
 
@@ -50,27 +71,37 @@ void usb_task(void *arg)
     };
     res = usb_host_install(&usb_host_config);
     if (res != ESP_OK)
-        goto fail1;
+        goto fail;
 
     hid_host_driver_config_t hid_host_config = {
         .create_background_task = true,
         .task_priority = 3,
-        .stack_size = 8192,
+        .stack_size = 4096,
         .core_id = tskNO_AFFINITY,
         .callback = hid_queue_driver_event
     };
     res = hid_host_install(&hid_host_config);
     if (res != ESP_OK)
-        goto fail2;
+        LOG(usb, "failed to initialize HID host: %s", esp_err_to_name(res));
+
+    msc_host_driver_config_t msc_host_config = {
+        // "backround"
+        .create_backround_task = true,
+        .task_priority = 2,
+        .stack_size = 4096,
+        .core_id = tskNO_AFFINITY,
+        .callback = msc_queue_driver_event
+    };
+    res = msc_host_install(&msc_host_config);
+    if (res != ESP_OK)
+        LOG(usb, "failed to initialize MSC host: %s", esp_err_to_name(res));
 
     while (true) {
         uint32_t event;
         usb_host_lib_handle_events(portMAX_DELAY, &event);
     }
 
-fail2:
-    usb_host_uninstall();
-fail1:
+fail:
     LOG(usb, "failed to initialize: %s", esp_err_to_name(res));
     vTaskDelete(NULL);
 }
