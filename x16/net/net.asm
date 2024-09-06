@@ -200,14 +200,6 @@ net_recv .proc
 	.endproc
 
 net_poll .proc
-	ldx #$10
-	ldy #$0
--	nop
-	dey
-	bne -
-	dex
-	bne -
-
 	lda #1
 	sta spi_mutex
 	#enable_cs
