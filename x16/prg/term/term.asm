@@ -333,7 +333,6 @@ valid	lda tmp_num
 	;   C - set if overflow or invalid
 	; Clobbers
 	;   X
-	; Mode
 str2bin16 .proc
 	sty num_str_end
 	; x - position in string
@@ -472,8 +471,6 @@ num_bad
 	.endsection
 
 	.section data
-c816_req_str
-	.null "65C816 REQUIRED", $0d
 term_str
 	.null "TERMINAL", $0d
 waiting_str
@@ -488,7 +485,6 @@ invalid_port_str
 	.text $0d, "INVALID PORT", $0d
 enter_port_str
 	.null "ENTER PORT: "
-chrbuf
 tmp_str
 	.fill 50, 0
 tmp_str_end
