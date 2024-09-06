@@ -24,7 +24,9 @@ ansi_term .proc
 	lda #%00010001
 	sta vera.addrh
 
-poll	jsr net.poll
+poll	sei
+	jsr net.poll
+	cli
 	lda net.poll.socket
 	and #net.SOCK_STAT_HAS_DATA
 	beq key
@@ -37,7 +39,9 @@ poll	jsr net.poll
 	sta net.recv.buf
 	lda #>chrbuf
 	sta net.recv.buf + 1
+	sei
 	jsr net.recv
+	cli
 
 	ldx #0
 -	cpx net.recv.recv_sz
