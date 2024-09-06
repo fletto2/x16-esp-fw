@@ -1,6 +1,4 @@
 ; vim: set syntax=64tass
-	.cpu "65816"
-
 *	= $0022
 	.dsection zp
 
@@ -43,41 +41,10 @@ x16	.block
 ram_bank = $00
 	.endblock
 
-.if cfg==0
-xy16	.macro
-	.xl
-	rep #$10
-	.endmacro
-
-xy8	.macro
-	.xs
-	sep #$10
-	.endmacro
-
-am16	.macro
-	.al
-	rep #$20
-	.endmacro
-
-am8	.macro
-	.as
-	sep #$20
-	.endmacro
-.endif
-
 strptr = $22
-
 	.section main
 main
-.if cfg==0
-	jsr cpu_check
-	bcs +
-	rts
-
-+	clc
-	xce
-.endif
-
+	; Load net.bin into RAM bank 1
 	lda #1
 	sta x16.ram_bank
 
@@ -96,32 +63,21 @@ main
 	lda #0
 	jsr kernal.LOAD
 
+	; Set text screen mode
 	jsr do_80x24
 
-.if cfg==0
-	#xy16
-	ldx #term_str
+	; Print TERMINAL
+	ldx #<term_str
+	ldy #>term_str
 	jsr printstr
-	.xs
-.endif
 
-.if cfg==1
-	lda #127
-	sta net.open.ip + 0
-	stz net.open.ip + 1
-	stz net.open.ip + 2
-	lda #1
-	sta net.open.ip + 3
-	lda #23
-	sta net.open.socket_arg0
-	stz net.open.socket_arg0 + 1
-.else
+	; Get address and port from user
 	jsr get_address
 	lda #$0d
 	jsr kernal.CHROUT
 	jsr get_port
-.endif
 
+	; Open socket
 	lda #net.IP_V4
 	sta net.open.ip_ty
 	stz net.open.socket
@@ -129,31 +85,26 @@ main
 	sta net.open.socket_ty
 	jsr net.open
 
-.if cfg==0
-	#xy16
-	ldx #waiting_str
+	; Print WAITING...
+	ldx #<waiting_str
+	ldy #>waiting_str
 	jsr printstr
-	.xs
-.endif
 
+	; Wait for connection
 -	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_CONNECTED
 	beq -
 
-.if cfg==1
-	jmp ansi_term
-.endif
-
-.if cfg==0
-	#xy16
-	ldx #connected_str
+	; Print SOCKET CONNECTED
+	ldx #<connected_str
+	ldy #>connected_str
 	jsr printstr
-	.xs
 
 	lda #$93
 	jsr kernal.CHROUT
 
+	; Main loop
 _poll	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_HAS_DATA
@@ -210,10 +161,7 @@ _keyalt	jsr kernal.GETIN
 _quit
 	stz net.close.socket
 	jsr net.close
-	sec
-	xce
 	jmp kernal.enter_basic
-.endif
 	.endsection
 
 	.section code
@@ -228,13 +176,10 @@ do_80x24 .proc
         rts
 	.endproc
 
-.if cfg==0
-	; x - pointer to null-terminated string
-	; enter Px = 0, exit Px = 1
+	; Y:X - pointer to null-terminated string
 printstr .proc
-	.xl
 	stx strptr
-	#xy8
+	sty strptr + 1
 	ldy #0
 -	lda (strptr), y
 	beq +
@@ -242,22 +187,6 @@ printstr .proc
 	iny
 	bra -
 +	rts
-	.endproc
-
-	; check for 65c816
-	; Pc set if 65c816
-cpu_check .proc
-	clc
-	sep #$01
-	bcs good
-	ldx #0
--	lda c816_req_str, x
-	beq bad
-	jsr kernal.CHROUT
-	inx
-	bra -
-bad	clc
-good	rts
 	.endproc
 
 	; input string from user
@@ -269,9 +198,6 @@ good	rts
 	;   A
 	;   X
 	;   Y
-	; Mode
-	;   Px = 1
-	;   Pm = 1
 get_str	.proc
 	sty strlen+1
 	ldy #0
@@ -304,10 +230,9 @@ enter	rts
 	.endproc
 
 get_address .proc
-	#xy16
-	ldx #enter_address_str
+	ldx #<enter_address_str
+	ldy #>enter_address_str
 	jsr printstr
-	.xs
 
 getstr	ldy #50
 	jsr get_str
@@ -352,10 +277,9 @@ notdot	sta num_str, y
 num	phx
 	jsr str2bin8
 	bcc valid
-	#xy16
-	ldx #invalid_address_str
+	ldx #<invalid_address_str
+	ldy #>invalid_address_str
 	jsr printstr
-	.xs
 	ldy #0
 	bra getstr
 valid	ldx ip_idx
@@ -374,10 +298,9 @@ done	plx
 	.endproc
 
 get_port .proc
-	#xy16
-	ldx #enter_port_str
+	ldx #<enter_port_str
+	ldy #>enter_port_str
 	jsr printstr
-	.xs
 getstr	ldy #5
 	jsr get_str
 	dey
@@ -386,53 +309,76 @@ cpystr	lda tmp_str, y
 	sta num_str, y
 	dey
 	bpl cpystr
-	#am16
+
 	ply
 	jsr str2bin16
 	bcc valid
-	#am8
-	#xy16
-	ldx #invalid_port_str
+	ldx #<invalid_port_str
+	ldy #>invalid_port_str
 	jsr printstr
-	.xs
 	bra getstr
-valid	sta net.open.socket_arg0
-	#am8
+valid	lda tmp_num
+	sta net.open.socket_arg0
+	lda tmp_num + 1
+	sta net.open.socket_arg0 + 1
 	rts
 	.endproc
 
-str2bin_ .macro
-	; convert string in num_str[0:num_str_end] to unsigned integer
+	; convert string in num_str[0:Y] to unsigned integer
 	; Args
 	;   num_str - number
-	;   num_str_end - last character of number
+	;   Y - index of last character of number
 	; Result
-	;   A - integer result
+	;   tmp_num - integer result
 	;   C - set if overflow or invalid
 	; Clobbers
 	;   X
 	; Mode
-	;   Pm = 0 - 16-bit result
-	;   Pm = 1 - 8-bit result
-	;   Px = 1
+str2bin16 .proc
 	sty num_str_end
+	; x - position in string
 	ldx #0
-	lda #0
-	pha
-digit
-	lda $01, s
+	; tmp_num - the result
+	stz tmp_num
+	stz tmp_num + 1
 	clc
-	rol a
+digit
+	; tmp_num2 = tmp_num
+	lda tmp_num
+	sta tmp_num2
+	lda tmp_num + 1
+	sta tmp_num2 + 1
+	; tmp_num *= 8
+	; any overflow = invalid number
+	rol tmp_num
+	rol tmp_num + 1
 	bcs num_bad
-	rol a
+	rol tmp_num
+	rol tmp_num + 1
 	bcs num_bad
-	rol a
+	rol tmp_num
+	rol tmp_num + 1
 	bcs num_bad
-	adc $01, s
+	; tmp_num += tmp_num2
+	; again fail on overflow
+	lda tmp_num
+	adc tmp_num2
+	sta tmp_num
+	lda tmp_num + 1
+	adc tmp_num2 + 1
+	sta tmp_num + 1
 	bcs num_bad
-	adc $01, s
+	; tmp_num += tmp_num2
+	; again fail on overflow
+	lda tmp_num
+	adc tmp_num2
+	sta tmp_num
+	lda tmp_num + 1
+	adc tmp_num2 + 1
+	sta tmp_num + 1
 	bcs num_bad
-	sta $01, s
+	; add next digit
+	; again fail on overflow
 	lda num_str, x
 	and #$ff
 	cmp #$30
@@ -442,58 +388,86 @@ digit
 	sec
 	sbc #$30
 	clc
-	adc $01, s
-	bcs num_bad
-	sta $01, s
+	adc tmp_num
+	sta tmp_num
+	lda tmp_num + 1
+	adc #0
+	sta tmp_num + 1
+	; at end of string?
 	cpx num_str_end
+	; yes, exit
 	beq num_good
+	; no, next digit
 	inx
 	bra digit
 num_good
 	clc
-	pla
 	rts
 num_bad
 	sec
-	pla
 	rts
-	.endmacro
-
-
-	; convert string in num_str[0:num_str_end] to unsigned integer
-	; Args
-	;   num_str - number
-	;   num_str_end - last character of number
-	; Result
-	;   A - integer result
-	;   C - set if overflow or invalid
-	; Clobbers
-	;   X
-	; Mode
-	;   Pm = 0
-	;   Px = 1
-str2bin16 .proc
-	.al
-	#str2bin_
 	.endproc
 
-	; convert string in num_str[0:num_str_end] to unsigned integer
+	; convert string in num_str[0:Y] to unsigned integer
 	; Args
 	;   num_str - number
-	;   num_str_end - last character of number
+	;   Y - index of last character of number
 	; Result
 	;   A - integer result
 	;   C - set if overflow or invalid
 	; Clobbers
 	;   X
-	; Mode
-	;   Pm = 1
-	;   Px = 1
 str2bin8 .proc
-	.as
-	#str2bin_
+	sty num_str_end
+	; x - position in string
+	ldx #0
+	; tmp_num - the result
+	stz tmp_num
+digit
+	; tmp_num *= 10
+	; any overflow = invalid number
+	lda tmp_num
+	clc
+	rol a
+	bcs num_bad
+	rol a
+	bcs num_bad
+	rol a
+	bcs num_bad
+	adc tmp_num
+	bcs num_bad
+	adc tmp_num
+	bcs num_bad
+	sta tmp_num
+	; add next digit
+	; again fail on overflow
+	lda num_str, x
+	and #$ff
+	cmp #$30
+	bmi num_bad
+	cmp #$3a
+	bpl num_bad
+	sec
+	sbc #$30
+	clc
+	adc tmp_num
+	bcs num_bad
+	sta tmp_num
+	; at end of string?
+	cpx num_str_end
+	; yes, exit
+	beq num_good
+	; no, next digit
+	inx
+	bra digit
+num_good
+	lda tmp_num
+	clc
+	rts
+num_bad
+	sec
+	rts
 	.endproc
-.endif
 
 	.endsection
 
@@ -525,5 +499,9 @@ num_str_end
 	.fill 1
 ip_idx
 	.fill 1, 0
+tmp_num
+	.fill 2
+tmp_num2
+	.fill 2
 net_bin_str .text "NET.BIN"
 	.endsection
