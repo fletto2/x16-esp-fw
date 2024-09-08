@@ -86,6 +86,7 @@ void usb_hid_handle_driver_event(
                 .callback_arg = dev,
             };
             hid_host_device_open(hid_device_handle, &dev_config);
+            hid_class_request_set_protocol(hid_device_handle, HID_REPORT_PROTOCOL_BOOT);
             hid_host_device_start(hid_device_handle);
 
             struct hid_event hid_event = {
