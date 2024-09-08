@@ -528,7 +528,6 @@ void vdev_stop(struct vdev *vdev)
 
 static void vdev_handle_command(struct vdev *vdev)
 {
-
     if (strncmp(vdev->cur_chan->name, "X-M:", 4) == 0) {
         dos_cmd_mount(vdev->dos, vdev);
     } else if (strncmp(vdev->cur_chan->name, "X-U", 3) == 0) {
@@ -551,8 +550,16 @@ static void vdev_handle_command(struct vdev *vdev)
     } else if (strncmp(vdev->cur_chan->name, "RD", 2) == 0) {
         vdev_cmd_rd(vdev);
     } else if (strncmp(vdev->cur_chan->name, "P", 1) == 0) {
-        channel_t *chan = vdev->chans + vdev->cur_chan->name[1];
-        uint32_t pos = *(uint32_t *)&vdev->cur_chan->name[2];
+        channel_t *chan;
+        uint32_t pos;
+
+        if (vdev->cur_chan->pos < 6) {
+            vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));
+            return;
+        }
+
+        chan = vdev->chans + vdev->cur_chan->name[1];
+        pos = *(uint32_t *)&vdev->cur_chan->name[2];
         if (!vdev_ensure_fs_mounted(vdev))
             return;
 
