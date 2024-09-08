@@ -550,6 +550,16 @@ static void vdev_handle_command(struct vdev *vdev)
         vdev_cmd_md(vdev);
     } else if (strncmp(vdev->cur_chan->name, "RD", 2) == 0) {
         vdev_cmd_rd(vdev);
+    } else if (strncmp(vdev->cur_chan->name, "P", 1) == 0) {
+        channel_t *chan = vdev->chans + vdev->cur_chan->name[1];
+        uint32_t pos = *(uint32_t *)&vdev->cur_chan->name[2];
+        if (!vdev_ensure_fs_mounted(vdev))
+            return;
+
+        if (chan->file != NULL && chan->mode != 0)
+            vdev_set_status(vdev, chan->file->seek(chan->file, pos));
+        else
+            vdev_set_status(vdev, DOS_ERR(NOT_READY));
     } else {
         LOG(dos, "unknown command: \"%s\"", vdev->cur_chan->name);
         vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));

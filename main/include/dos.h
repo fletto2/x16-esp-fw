@@ -88,6 +88,7 @@ typedef struct file_t {
     dos_status_t (*close)(file_t *file);
     dos_status_t (*read)(file_t *file, channel_t *chan);
     dos_status_t (*write)(file_t *file, uint8_t *buf, size_t len);
+    dos_status_t (*seek)(file_t *file, uint32_t pos);
 
     uint32_t len;
 } file_t;

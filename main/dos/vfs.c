@@ -45,6 +45,7 @@ dos_status_t vfs_fs_rmdir(fs_t *fs, char *path);
 dos_status_t vfs_file_close(file_t *file);
 dos_status_t vfs_file_read(file_t *file, channel_t *chan);
 dos_status_t vfs_file_write(file_t *file, uint8_t *buf, size_t len);
+dos_status_t vfs_file_seek(file_t *file, uint32_t pos);
 dirent_t    *vfs_dir_next(dir_t *dir);
 void         vfs_dir_close(dir_t *dir);
 
@@ -130,6 +131,7 @@ dos_status_t vfs_fs_open(fs_t *fs_in, char *name, uint8_t mode, bool overwrite, 
         .close = vfs_file_close,
         .read = vfs_file_read,
         .write = vfs_file_write,
+        .seek = vfs_file_seek,
     };
     *out = NULL;
 
@@ -291,6 +293,14 @@ dos_status_t vfs_file_write(file_t *file, uint8_t *buf, size_t len)
     res = write(vfs_file->fd, buf, len);
     if (res < 0)
         return dos_from_errno(errno);
+    return DOS_OK;
+}
+
+dos_status_t vfs_file_seek(file_t *file, uint32_t pos)
+{
+    vfs_file_t *vfs_file = (vfs_file_t *)file;
+
+    lseek(vfs_file->fd, pos, SEEK_SET);
     return DOS_OK;
 }
 

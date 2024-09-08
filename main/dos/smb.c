@@ -47,6 +47,7 @@ dos_status_t smb_fs_rmdir(fs_t *fs, char *path);
 dos_status_t smb_file_close(file_t *file);
 dos_status_t smb_file_read(file_t *file, channel_t *chan);
 dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len);
+dos_status_t smb_file_seek(file_t *file, uint32_t pos);
 dirent_t    *smb_dir_next(dir_t *dir);
 void         smb_dir_close(dir_t *dir);
 
@@ -116,6 +117,7 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
         .close = smb_file_close,
         .read = smb_file_read,
         .write = smb_file_write,
+        .seek = smb_file_seek,
     };
     file->ctx = smb_fs->ctx;
     file->read = 0;
@@ -295,6 +297,14 @@ dos_status_t smb_file_write(file_t *file, uint8_t *buf, size_t len)
 
     if (res < 0)
         return dos_from_errno(-res);
+    return DOS_OK;
+}
+
+dos_status_t smb_file_seek(file_t *file, uint32_t pos)
+{
+    smb_file_t *smb_file = (smb_file_t *)file;
+
+    smb2_lseek(smb_file->ctx, smb_file->f, pos, SEEK_SET, NULL);
     return DOS_OK;
 }
 
