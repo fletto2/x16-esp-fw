@@ -1,15 +1,18 @@
 ; vim: set syntax=64tass
-; SPDX-License-Identifier: GPL-3.0-only
+; SPDX-License-Identifier: MIT
 
-*       = $C000
+	.align $4000
+driver	.block
+	.logical $c000
 	.dsection hdr
         .dsection code
-*       = $FFD2
-        .dsection jmptab
+	.fill $ffd2 - *, ?
+	.dsection jmptab
+	.endlogical
 
 	.section hdr
 	.text "DOSXT"
-	.text "CALYPSO  "
+	.text "2ALYPS3  "
 	.endsection
 
         DOS_BANK = 2
@@ -25,20 +28,7 @@
         .section code
 spi_init:
 	pla
-	;lda #1
-	;sta VIA1_DDRB
-	;lda #1
-	;sta VIA1_ORB
 	#disable_cs
-.if i2c == 1
-	ldx #$11
-	ldy #$7f
-	lda #$00
-	jsr i2c_write_byte
-	; 0 = Device available
-	lda #0
-	pha
-.else
 	stz $af00
 	lda #1
 	sta spi_mutex
@@ -87,10 +77,8 @@ spi_init:
 	dex
 	bne -
 
-.endif
 	jmp ext_ret
 
-.if i2c == 0
 af01_data:
 	.logical $af01
 	jmp af01_get_keyboard
@@ -159,7 +147,6 @@ af01_done:
 	rts
 	.endlogical
 af01_data_len = * - af01_data
-.endif
 
 BANKING_START .macro
 	lda ram_bank
@@ -744,3 +731,4 @@ ext_ret:
 	.fill 6, 0
 
         .endsection
+	.endblock
