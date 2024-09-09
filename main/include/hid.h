@@ -75,7 +75,8 @@ struct mouse_event {
     uint8_t bt;
     int16_t dx, dy;
     int8_t  dw;
-} __attribute__((packed));
+    bool changed;
+};
 
 extern QueueHandle_t g_key_queue;
 extern QueueHandle_t g_hid_event_queue;

@@ -17,6 +17,10 @@
         ram_bank = 0
         rom_bank = 1
 	bank_save = $93
+	ps2data_kbd = $a871
+	ps2data_kbd_count = $a872
+	ps2data_mouse = $a873
+	ps2data_mouse_count = $a877
 
         .section code
 spi_init:
@@ -75,10 +79,10 @@ spi_init:
 
 	lda #3
 	sta $af00
-	ldx #af07_data_len
+	ldx #af01_data_len
 	ldy #0
--	lda af07_data, y
-	sta $af07, y
+-	lda af01_data, y
+	sta $af01, y
 	iny
 	dex
 	bne -
@@ -87,12 +91,12 @@ spi_init:
 	jmp ext_ret
 
 .if i2c == 0
-af07_data:
-	.logical $af07
-	jmp af07_get_keyboard
-	jmp af07_get_mouse
-	jmp af07_set_leds
-af07_get_keyboard:
+af01_data:
+	.logical $af01
+	jmp af01_get_keyboard
+	jmp af01_get_mouse
+	jmp af01_set_leds
+af01_get_keyboard:
 	lda rom_bank
 	pha
 	lda #31
@@ -100,23 +104,21 @@ af07_get_keyboard:
 	php
 	sei
 	lda spi_mutex
-	beq +
-	stz $af01
-	bra af07_nomutex
-+	lda #$01
+	bne af01_nomutex
+	lda #$01
 	sta spi_mutex
 	plp
 	jsr spi_get_keyboard
 	; $afff = 1 -> reset X16
 	lda $afff
 	cmp #1
-	bne af07_done
+	bne af01_done
 	sec
 	.byte $fb	; xce
 	stz rom_bank
 	jmp ($fffc)
-	bra af07_done
-af07_get_mouse:
+	bra af01_done
+af01_get_mouse:
 	lda rom_bank
 	pha
 	lda #31
@@ -124,20 +126,13 @@ af07_get_mouse:
 	php
 	sei
 	lda spi_mutex
-	beq +
-	stz $af01
-	stz $af02
-	stz $af03
-	stz $af04
-	stz $af05
-	stz $af06
-	bra af07_nomutex
-+	lda #$01
+	bne af01_nomutex
+	lda #$01
 	sta spi_mutex
 	plp
 	jsr spi_get_mouse
-	bra af07_done
-af07_set_leds:
+	bra af01_done
+af01_set_leds:
 	; X = keyboard LEDs state
 	lda rom_bank
 	pha
@@ -146,25 +141,24 @@ af07_set_leds:
 	php
 	sei
 	lda spi_mutex
-	beq +
-	bra af07_nomutex
-+	lda #$01
+	bne af01_nomutex
+	lda #$01
 	sta spi_mutex
 	plp
 	jsr spi_set_leds
-	bra af07_done
-af07_nomutex:
+	bra af01_done
+af01_nomutex:
 	plp
 	pla
 	sta rom_bank
 	rts
-af07_done:
+af01_done:
 	stz spi_mutex
 	pla
 	sta rom_bank
 	rts
 	.endlogical
-af07_data_len = * - af07_data
+af01_data_len = * - af01_data
 .endif
 
 BANKING_START .macro
@@ -564,9 +558,12 @@ spi_get_keyboard .block
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta $af01
+	sta ps2data_kbd
+	beq +
+	lda #1
+	sta ps2data_kbd_count
 
-	stz VERA_SPI_DATA
++	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
 	sta $afff
@@ -656,31 +653,27 @@ spi_get_mouse .block
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
-	; DATA (6 bytes)
+	; DATA (5 bytes)
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta $af01
+	sta ps2data_mouse
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta $af02
+	sta ps2data_mouse + 1
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta $af03
+	sta ps2data_mouse + 2
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta $af04
+	sta ps2data_mouse + 3
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta $af05
-	stz VERA_SPI_DATA
-	#wait_busy_or_nop
-	lda VERA_SPI_DATA
-	sta $af06
+	sta ps2data_mouse_count
 
 	; Disable CS
 	#disable_cs

@@ -98,20 +98,27 @@ static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t
 static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
     struct mouse_event *evt = g_mouse_evt + g_cur_mouse_evt;
-    if (g_cur_mouse_evt == 0) {
-        g_mouse_evt[1].bt = evt->bt;
-        g_cur_mouse_evt = 1;
-    } else {
-        g_mouse_evt[0].bt = evt->bt;
-        g_cur_mouse_evt = 0;
-    }
+    uint8_t ps2_mouse_packet[5] = { 0 };
 
-    spi_slave_hd_write_buffer(SPI2_HOST, 3, (uint8_t *)evt, sizeof(struct mouse_event));
+    ps2_mouse_packet[0] |= evt->bt | ((evt->dx >> 4) & 0b00010000)
+        | ((evt->dy >> 3) & 0b00100000) | 0b00001000;
+    ps2_mouse_packet[1] = (uint8_t)evt->dx;
+    ps2_mouse_packet[2] = (uint8_t)evt->dy;
+    ps2_mouse_packet[3] = (uint8_t)evt->dw;
 
-    evt->bt = 0;
     evt->dx = 0;
     evt->dy = 0;
     evt->dw = 0;
+
+    if (evt->changed) {
+        ps2_mouse_packet[4] = 4;
+        evt->changed = false;
+    } else {
+        ps2_mouse_packet[4] = 0;
+    }
+
+    spi_slave_hd_write_buffer(SPI2_HOST, 3, ps2_mouse_packet, 5);
+
     return true;
 }
 

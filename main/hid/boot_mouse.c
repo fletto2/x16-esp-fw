@@ -23,8 +23,9 @@ static void boot_mouse_handle_report(
 {
     g_mouse_evt[g_cur_mouse_evt].bt = dev->report_buf[0] | (1 << 3);
     g_mouse_evt[g_cur_mouse_evt].dx += (int8_t)dev->report_buf[1];
-    g_mouse_evt[g_cur_mouse_evt].dy += (int8_t)dev->report_buf[2];
+    g_mouse_evt[g_cur_mouse_evt].dy += -(int8_t)dev->report_buf[2];
     g_mouse_evt[g_cur_mouse_evt].dw += -(int8_t)dev->report_buf[3];
+    g_mouse_evt[g_cur_mouse_evt].changed = true;
 }
 
 bool boot_mouse_init(struct hid *dev)
