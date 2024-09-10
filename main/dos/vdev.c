@@ -363,7 +363,7 @@ static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
                 buf[1] = 1;
                 buf[2] = sz;
                 buf[3] = sz >> 8;
-                memcpy(buf + 4, "GB FREE", 8);
+                memcpy(buf + 4, "GB FREE.", 8);
                 buf[12] = 0;
                 buf[13] = 0;
                 chan->buflen = 14;
@@ -410,6 +410,9 @@ static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
         buf[3] = sz >> 8;
     } else {
         sz = ent->sz / 256 + ((ent->sz % 256 == 0) ? 0 : 1);
+        // Files >16MiB are listed as 65535 blocks
+        if (sz == 0 && ent->sz != 0)
+            sz = 65535;
         buf[2] = sz;
         buf[3] = sz >> 8;
 
