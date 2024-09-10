@@ -57,16 +57,16 @@ const char *DAYS[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 const char *ALLOW_FILE = "PROPFIND,OPTIONS,DELETE,COPY,MOVE,HEAD,POST,PUT,LOCK,UNLOCK";
 const char *ALLOW_DIR = "PROPFIND,OPTIONS,DELETE,COPY,MOVE";
 
-static char s_pathbuf[PATH_MAX + 1] = "/sd";
+static char s_pathbuf[PATH_MAX + 1] = "/sd0p0";
 
 char *webdav_path(char *path)
 {
     size_t path_len = strlen(path);
-    size_t off = 3;
+    size_t off = 6;
 
     if (path[0] != '/') {
-        s_pathbuf[3] = '/';
-        off = 4;
+        s_pathbuf[6] = '/';
+        off = 7;
     }
 
     assert(path_len + off < PATH_MAX);
