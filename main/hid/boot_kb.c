@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <stdint.h>
 
+#include <driver/gpio.h>
+
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
@@ -170,6 +172,10 @@ static void boot_kb_handle_report(
             xTimerChangePeriod(dev->repeat_timer, g_config.repeat_delay, portMAX_DELAY);
             xTimerStart(dev->repeat_timer, portMAX_DELAY);
             key_press(key);
+
+            // DEL && ALT && CTRL
+            if (key == 0x4c && ((dev->report_buf[0] & 0b01000100) != 0) && ((dev->report_buf[0] & 0b00010001) != 0))
+                gpio_set_level(CONFIG_X_GPIO_RESET, 0);
         }
     }
 
