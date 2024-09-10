@@ -16,7 +16,6 @@ static void boot_kb_set_lights(struct hid *dev, uint8_t lights);
 struct boot_keyboard_data {
     uint8_t keys[6];
     uint8_t mods;
-    uint8_t repeat_key_idx;
     uint8_t report_buf[8];
 };
 
@@ -149,27 +148,43 @@ static void boot_kb_handle_report(
         bkd->mods = dev->report_buf[0];
     }
 
+    // Check for (new) key presses
+    bool still_pressed[6] = { 0 };
     for (int i = 0; i < 6; i++) {
-        uint8_t *key_old = &bkd->keys[i];
-        uint8_t  key_new = dev->report_buf[2 + i];
-        if (key_new == 0) {
-            if (*key_old != 0) {
-                key_release(*key_old);
+        uint8_t key = dev->report_buf[2 + i];
+        bool    pressed = true;
+
+        if (key == 0)
+            continue;
+
+        for (int j = 0; j < 6; j++) {
+            if (key == bkd->keys[j]) {
+                pressed = false;
+                still_pressed[j] = true;
             }
-            if (bkd->repeat_key_idx == i) {
-                dev->repeat_state = REPEAT_STATE_NONE;
-                xTimerStop(dev->repeat_timer, portMAX_DELAY);
-            }
-        } else if (*key_old != key_new) {
-            bkd->repeat_key_idx = i;
-            dev->repeat_key = key_new;
+        }
+
+        if (pressed) {
+            dev->repeat_key = key;
             dev->repeat_state = REPEAT_STATE_DELAY;
             xTimerChangePeriod(dev->repeat_timer, g_config.repeat_delay, portMAX_DELAY);
             xTimerStart(dev->repeat_timer, portMAX_DELAY);
-            key_press(key_new);
+            key_press(key);
         }
-        *key_old = key_new;
     }
+
+    // Check for key releases
+    for (int i = 0; i < 6; i++) {
+        if (still_pressed[i] == false && bkd->keys[i] != 0) {
+            key_release(bkd->keys[i]);
+            if (dev->repeat_key == bkd->keys[i]) {
+                dev->repeat_state = REPEAT_STATE_NONE;
+                xTimerStop(dev->repeat_timer, portMAX_DELAY);
+            }
+        }
+    }
+
+    memcpy(bkd->keys, dev->report_buf + 2, 6);
 }
 
 static void boot_kb_set_lights(
