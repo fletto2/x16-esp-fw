@@ -12,7 +12,7 @@ driver	.block
 
 	.section hdr
 	.text "DOSXT"
-	.text "2ALYPS3  "
+	.text "CALYPSO  "
 	.endsection
 
         DOS_BANK = 2
@@ -20,10 +20,6 @@ driver	.block
         ram_bank = 0
         rom_bank = 1
 	bank_save = $93
-	ps2data_kbd = $a871
-	ps2data_kbd_count = $a872
-	ps2data_mouse = $a873
-	ps2data_mouse_count = $a877
 
         .section code
 spi_init:
@@ -69,22 +65,22 @@ spi_init:
 
 	lda #3
 	sta $af00
-	ldx #af01_data_len
+	ldx #af06_data_len
 	ldy #0
--	lda af01_data, y
-	sta $af01, y
+-	lda af06_data, y
+	sta $af06, y
 	iny
 	dex
 	bne -
 
 	jmp ext_ret
 
-af01_data:
-	.logical $af01
-	jmp af01_get_keyboard
-	jmp af01_get_mouse
-	jmp af01_set_leds
-af01_get_keyboard:
+af06_data:
+	.logical $af06
+	jmp af06_get_keyboard
+	jmp af06_get_mouse
+	jmp af06_set_leds
+af06_get_keyboard:
 	lda rom_bank
 	pha
 	lda #31
@@ -92,7 +88,7 @@ af01_get_keyboard:
 	php
 	sei
 	lda spi_mutex
-	bne af01_nomutex
+	bne af06_nomutex
 	lda #$01
 	sta spi_mutex
 	plp
@@ -100,13 +96,13 @@ af01_get_keyboard:
 	; $afff = 1 -> reset X16
 	lda $afff
 	cmp #1
-	bne af01_done
+	bne af06_done
 	sec
 	.byte $fb	; xce
 	stz rom_bank
 	jmp ($fffc)
-	bra af01_done
-af01_get_mouse:
+	bra af06_done
+af06_get_mouse:
 	lda rom_bank
 	pha
 	lda #31
@@ -114,13 +110,13 @@ af01_get_mouse:
 	php
 	sei
 	lda spi_mutex
-	bne af01_nomutex
+	bne af06_nomutex
 	lda #$01
 	sta spi_mutex
 	plp
 	jsr spi_get_mouse
-	bra af01_done
-af01_set_leds:
+	bra af06_done
+af06_set_leds:
 	; X = keyboard LEDs state
 	lda rom_bank
 	pha
@@ -129,24 +125,24 @@ af01_set_leds:
 	php
 	sei
 	lda spi_mutex
-	bne af01_nomutex
+	bne af06_nomutex
 	lda #$01
 	sta spi_mutex
 	plp
 	jsr spi_set_leds
-	bra af01_done
-af01_nomutex:
+	bra af06_done
+af06_nomutex:
 	plp
 	pla
 	sta rom_bank
 	rts
-af01_done:
+af06_done:
 	stz spi_mutex
 	pla
 	sta rom_bank
 	rts
 	.endlogical
-af01_data_len = * - af01_data
+af06_data_len = * - af06_data
 
 BANKING_START .macro
 	lda ram_bank
@@ -545,10 +541,10 @@ spi_get_keyboard .block
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta ps2data_kbd
+	sta $af01
 	beq +
 	lda #1
-	sta ps2data_kbd_count
+	sta $af05
 
 +	stz VERA_SPI_DATA
 	#wait_busy_or_nop
@@ -644,23 +640,27 @@ spi_get_mouse .block
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta ps2data_mouse
+	sta $af01
+
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta ps2data_mouse + 1
+	sta $af02
+
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta ps2data_mouse + 2
+	sta $af03
+
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta ps2data_mouse + 3
+	sta $af04
+
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	sta ps2data_mouse_count
+	sta $af05
 
 	; Disable CS
 	#disable_cs
