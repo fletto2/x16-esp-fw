@@ -62,3 +62,19 @@ You can also dump the existing VERA firmware using:
 ```
 caly vera --download VERA_OUT.BIN
 ```
+
+#### SMB Shares, USB Mass Storage, and Multiple DOS Devices
+
+If you assign Calypso to multiple device numbers in the X16 control panel,
+those devices can each map to a different volume (partition, network share, etc.)
+
+Using the "X-M" and "X-U" commands you can mount and unmount volumes to a device number.
+
+Some examples:
+| Syntax | Usage |
+|--------|-------|
+| `@"X-U"`            | Unmount the current volume |
+| `@"X-M:vol:sd0p0"`  | Mount the first partition on the SD card |
+| `@"X-M:vol:usb0p0"` | Mount the first partition on a USB mass storage device |
+| `@"X-M:vol:usb0p1"` | Mount the second partition on a USB mass storage device |
+| `@"X-M:smb://guest@192.168.123.234/guest_share` | As user `guest`, mount the SMB share `guest_share` located at `192.168.123.234` |
