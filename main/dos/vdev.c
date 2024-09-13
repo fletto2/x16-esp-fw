@@ -554,7 +554,7 @@ static void vdev_handle_command(struct vdev *vdev)
         vdev_cmd_rd(vdev);
     } else if (strncmp(vdev->cur_chan->name, "P", 1) == 0) {
         channel_t *chan;
-        uint32_t pos;
+        uint32_t   pos;
 
         if (vdev->cur_chan->pos < 6) {
             vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));

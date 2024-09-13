@@ -88,7 +88,7 @@ dos_status_t smb_fs_mount(fs_t **out_fs, char *uri)
         != 0) {
         smb2_destroy_url(smb_fs.url);
         smb2_destroy_context(smb_fs.ctx);
-        LOG(smb, "failed to parse url");
+        LOG(smb, "failed to connect");
         return DOS_ERR(CONNECT_FAIL);
     }
 

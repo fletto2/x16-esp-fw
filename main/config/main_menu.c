@@ -4,14 +4,14 @@
 #include "config.h"
 #include "defs.h"
 
-#define NUM_MENU_OPTS 6
+#define NUM_MENU_OPTS 5
 
 char *main_menu_opts[] = {
     "WiFi                  ",
     "Hostname              ",
     "Logging               ",
     "Key Repeat            ",
-    "DOS Devices           ",
+//    "DOS Devices           ",
     "Save Settings to Flash",
 };
 
