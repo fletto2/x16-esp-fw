@@ -103,7 +103,7 @@ The following added command channel features are from CMDR-DOS:
 
 | Feature               | Syntax      | Description                                                                    | Supported |
 |-----------------------|-------------|--------------------------------------------------------------------------------|-----------|
-| POSITION              | `P` _channel_ _p0_ _p1_ _p2_ _p3_  | Set position within file (like sd2iec); all args binary | not yet |
+| POSITION              | `P` _channel_ _p0_ _p1_ _p2_ _p3_  | Set position within file (like sd2iec); all args binary | yes |
 | TELL                  | `T` _channel_ | Return the current position within a file and the file's size; channel arg is binary | not yet |
 
 Most of this from [the CMDR-DOS guide](https://github.com/X16Community/x16-docs/blob/master/X16%20Reference%20-%2013%20-%20Working%20with%20CMDR-DOS.md)

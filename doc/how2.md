@@ -1,10 +1,13 @@
 ## How to setup Calypso
-### 1. Update X16 ROM
-1. Download the latest ROM release from [here](https://codeberg.org/smrobtzz/x16-rom/releases). The file you want is called `rom.bin`. Future updates will be posted here as well, so check back occasionally and follow this procedure again. Also download the X16 update utility from [here](https://github.com/FlightControl-User/x16-flash/releases/download/r3.0.0/CX16-UPDATE-R3.0.0.PRG). Place both on your X16's SD card.
-
-![Releases page with rom.bin highlighted](rom.png)
+### 1. Update X16 ROM & Calypso Driver
+1. Download the following files and put them on your X16's SD card:
+- The latest ROM release from [here](https://codeberg.org/smrobtzz/x16-rom/releases). The file you want is called `rom.bin`.
+- The Calypso driver [here](https://codeberg.org/smrobtzz/x16-esp-fw/releases). The file you want is called `drvinst.prg`.
+- X16 update utility from [here](https://github.com/FlightControl-User/x16-flash/releases/download/r3.0.0/CX16-UPDATE-R3.0.0.PRG).
 
 2. Ensure Calypso is _not_ installed on your X16 yet and power your X16 on. Run `CX16-UPDATE-R3.0.0.PRG` and follow the prompts to update the ROM.
+
+3. Run `drvinst.prg` & follow the instructions on screen to install the Calypso driver.
 
 ### 2. Format your microSD card & insert it into Calypso
 The microSD card used in Calypso must use MBR and have a single FAT32 partition. The partition can be any size.
