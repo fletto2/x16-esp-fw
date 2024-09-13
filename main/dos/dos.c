@@ -302,20 +302,20 @@ void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
 {
     struct volume *vol;
 
-    if (strncmp("vol:", location, 4) == 0) {
+    if (strncasecmp("vol:", location, 4) == 0) {
         xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
         vol = volume_by_name(location + 4);
         if (vol != NULL) {
             volume_mount(vol);
-            vfs_fs_mount(&vdev->fs, location + 4);
+            vfs_fs_mount(&vdev->fs, vol->name);
         }
         xSemaphoreGive(g_volumes_lock);
-    } else if (strncmp("label:", location, 6) == 0) {
+    } else if (strncasecmp("label:", location, 6) == 0) {
         xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
         vol = volume_by_label(location + 6);
         if (vol != NULL) {
             volume_mount(vol);
-            vfs_fs_mount(&vdev->fs, location + 4);
+            vfs_fs_mount(&vdev->fs, vol->label);
         }
         xSemaphoreGive(g_volumes_lock);
     } else if (strncasecmp("smb:", location, 4) == 0) {

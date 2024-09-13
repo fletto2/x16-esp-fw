@@ -251,7 +251,7 @@ struct volume *volume_by_name(char *name)
 
     vol = s_vol_list;
     while (vol != NULL) {
-        if (strcmp(vol->name, name) == 0)
+        if (strcasecmp(vol->name, name) == 0)
             break;
         vol = vol->next;
     }
