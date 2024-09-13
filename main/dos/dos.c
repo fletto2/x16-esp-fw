@@ -9,10 +9,10 @@
 #include "disk.h"
 #include "dos.h"
 
-void dos_iface_start(struct device_iface *i);
-void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
-void dos_iface_stop(struct device_iface *i);
-void dos_mount(dos_t *dos, char *location, struct vdev *vdev);
+void         dos_iface_start(struct device_iface *i);
+void         dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
+void         dos_iface_stop(struct device_iface *i);
+dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev);
 
 static const char *DOS_CMD_NAMES[] = {
     "TALK", "TKSA", "UNTLK", "LISTN", "SECND", "UNLSN", "CIOUT", "ACPTR",
@@ -298,8 +298,9 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
  *    auto
  *    none
  */
-void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
+dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
 {
+    dos_status_t   res;
     struct volume *vol;
 
     if (strncasecmp("vol:", location, 4) == 0) {
@@ -307,7 +308,9 @@ void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
         vol = volume_by_name(location + 4);
         if (vol != NULL) {
             volume_mount(vol);
-            vfs_fs_mount(&vdev->fs, vol->name);
+            res = vfs_fs_mount(&vdev->fs, vol->name);
+        } else {
+            res = DOS_ERR(SYNTAX_ERR);
         }
         xSemaphoreGive(g_volumes_lock);
     } else if (strncasecmp("label:", location, 6) == 0) {
@@ -315,22 +318,27 @@ void dos_mount(dos_t *dos, char *location, struct vdev *vdev)
         vol = volume_by_label(location + 6);
         if (vol != NULL) {
             volume_mount(vol);
-            vfs_fs_mount(&vdev->fs, vol->label);
+            res = vfs_fs_mount(&vdev->fs, vol->label);
+        } else {
+            res = DOS_ERR(SYNTAX_ERR);
         }
         xSemaphoreGive(g_volumes_lock);
     } else if (strncasecmp("smb:", location, 4) == 0) {
-        smb_fs_mount(&vdev->fs, location);
+        res = smb_fs_mount(&vdev->fs, location);
     } else if (strncasecmp("none", location, 4) == 0) {
         vdev->fs = NULL;
+        res = DOS_OK;
+    } else {
+        res = DOS_ERR(SYNTAX_ERR);
     }
+
+    return res;
 }
 
 void dos_cmd_mount(dos_t *dos, struct vdev *vdev)
 {
-    dos_status_t status = DOS_ERR(SYNTAX_ERR);
     LOG(dos1, "mount \"%s\"", vdev->cur_chan->name + 4);
-    dos_mount(dos, vdev->cur_chan->name + 4, vdev);
-    vdev_set_status(vdev, DOS_OK);
+    vdev_set_status(vdev, dos_mount(dos, vdev->cur_chan->name + 4, vdev));
 }
 
 void dos_cmd_unmount(dos_t *dos, struct vdev *vdev)
