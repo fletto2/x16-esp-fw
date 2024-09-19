@@ -89,7 +89,7 @@ bool config_main_menu(struct cli *cli)
             case 3:
                 config_key_repeat_menu(cli);
                 break;
-            case 5:
+            case 4:
                 if ((res = nvs_open("calypso", NVS_READWRITE, &nvs)) != ESP_OK) {
                     LOG(config, "nvs_open failed: %s", esp_err_to_name(res));
                     continue;
