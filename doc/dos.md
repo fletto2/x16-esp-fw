@@ -11,7 +11,7 @@ Of the core feature set, these are the supported functions:
 | Magic channels 0/1        |                               | yes       |         |
 | Channel 15 command        | _command_`:`_args_...         | yes       |         |
 | Channel 15 status         | _code_`,`_string_`,`_a_`,`_b_ | yes       |         |
-| CMD partition syntax      | `0:`/`1:`/...                 | not yet   |         |
+| CMD partition syntax      | `0:`/`1:`/...                 | never     |         |
 | CMD subdirectory syntax   | `//DIR/:`/`/DIR/:`            | yes       |         |
 | Directory listing         | `$`                           | yes       |         |
 | Dir with name filtering   | `$:FIL*`                      | not yet   |         |
@@ -36,7 +36,7 @@ And this table shows which of the standard commands are supported:
 | BUFFER-POINTER   | `B-P` _channel_ _index_                               | Set r/w pointer within buffer   | never |
 | CHANGE DIRECTORY | `CD`[_path_]`:`_name_                                 | Change the current sub-directory| yes   |
 | CHANGE DIRECTORY | `CD`[_medium_]`:←`                                    | Change sub-directory up         | not yet |
-| CHANGE PARTITION | `CP` _num_                                            | Make a partition the default    | not yet |
+| CHANGE PARTITION | `CP` _num_                                            | Make a partition the default    | never |
 | COPY             | `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...] | Copy/concatenate files | not yet |
 | COPY             | `C`_dst_medium_`=`_src_medium_                        | Copy all files between disk     | not yet |
 | DUPLICATE        | `D:`_dst_medium_``=``_src_medium_                     | Duplicate disk                  | not yet |
@@ -54,13 +54,14 @@ And this table shows which of the standard commands are supported:
 | NEW              | `N`[_medium_]`:`_name_`,`_id_`,FAT32`                 | File system creation            | not yet |
 | PARTITION        | `/`[_medium_][`:`_name_]                              | Select 1581 partition           | never |
 | PARTITION        | `/`[_medium_]`:`_name_`,`_track_ _sector_ _count_lo_ _count_hi_ `,C` | Create 1581 partition | never |
-| POSITION         | `P` _channel_ _record_lo_ _record_hi_ _offset_        | Set record index in REL file    | not yet |
+| POSITION         | `P` _channel_ _p0_ _p1_ _p2_ _p3_                     | Set position within file (like sd2iec); all args binary | yes |
 | REMOVE DIRECTORY | `RD`[_path_]`:`_name_                                 | Delete a sub-directory          | yes   |
 | RENAME           | `R`[_path_]`:`_new_name_`=`_old_name_                 | Rename file                     | not yet |
 | RENAME-HEADER    | `R-H`[_medium_]`:`_new_name_                          | Rename a filesystem             | not yet |
 | RENAME-PARTITION | `R-P:`_new_name_`=`_old_name_                         | Rename a partition              | not yet |
 | SCRATCH          | `S`[_path_]`:`_pattern_[`,`...]                       | Delete files                    | yes   |
 | SWAP             | `S-`{`8`&#x7c;`9`&#x7c;`D`}                           | Change primary address          | never |
+| TELL             | `T` _channel_                                         | Return the current position within a file and the file's size; channel arg is binary | not yet |
 | TIME READ ASCII  | `T-RA`                                                | Read Time/Date (ASCII)          | never |
 | TIME READ BCD    | `T-RB`                                                | Read Time/Date (BCD)            | never |
 | TIME READ DECIMAL| `T-RD`                                                | Read Time/Date (Decimal)        | never |
@@ -98,12 +99,5 @@ The following special file syntax and `OPEN` options are from CMDR-DOS:
 | Get current working directory | `$=C` | Produces a directory listing containing the name of the current working directory followed by all parent directory names all the way up to `/` | not yet |
 
 * <sup>1</sup>: once the EOF has been reached while reading, no further reads or writes are possible.
-
-The following added command channel features are from CMDR-DOS:
-
-| Feature               | Syntax      | Description                                                                    | Supported |
-|-----------------------|-------------|--------------------------------------------------------------------------------|-----------|
-| POSITION              | `P` _channel_ _p0_ _p1_ _p2_ _p3_  | Set position within file (like sd2iec); all args binary | yes |
-| TELL                  | `T` _channel_ | Return the current position within a file and the file's size; channel arg is binary | not yet |
 
 Most of this from [the CMDR-DOS guide](https://github.com/X16Community/x16-docs/blob/master/X16%20Reference%20-%2013%20-%20Working%20with%20CMDR-DOS.md)
