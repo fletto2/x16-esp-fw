@@ -13,6 +13,7 @@
 
 #include "defs.h"
 #include "hid.h"
+#include "net.h"
 
 #define SPI_STATUS_REQUEST  1
 #define SPI_STATUS_RESPONSE 2
@@ -26,11 +27,10 @@
 // 10-13  - Socket statuses
 // 14     - Keyboard LEDS
 
-// cmd byte + padding      [    4 bytes]
-// net_send args + padding [    4 bytes]
-// max net_send size       [65536 bytes]
-//                       = [65544 bytes]
-#define SPIBUF_SIZE 65544
+// cmd byte + padding      [               4 bytes]
+// net_send args + padding [               4 bytes]
+// max net_send size       [NET_MAX_BUF_SIZE bytes]
+#define SPIBUF_SIZE 8 + NET_MAX_BUF_SIZE
 
 static gpio_glitch_filter_handle_t s_glitch;
 spi_slave_hd_data_t                s_xfer;
@@ -98,7 +98,7 @@ static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t
 static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
     struct mouse_event *evt = g_mouse_evt + g_cur_mouse_evt;
-    uint8_t ps2_mouse_packet[5] = { 0 };
+    uint8_t             ps2_mouse_packet[5] = { 0 };
 
     ps2_mouse_packet[0] |= evt->bt | ((evt->dx >> 4) & 0b00010000)
         | ((evt->dy >> 3) & 0b00100000) | 0b00001000;

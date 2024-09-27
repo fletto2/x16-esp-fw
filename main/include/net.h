@@ -6,6 +6,8 @@
 
 #include "device.h"
 
+#define NET_MAX_BUF_SIZE 16384
+
 #define IP_V4 4
 #define IP_V6 6
 

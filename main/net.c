@@ -181,12 +181,18 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         struct net_send_args args;
         memcpy(&args, data + 4, sizeof(struct net_send_args));
 
+        if (args.size > NET_MAX_BUF_SIZE)
+            args.size = NET_MAX_BUF_SIZE;
+
         data[0] = 3;
         data[1] = net_send(net, args.socket, data + 4 + sizeof(struct net_send_args) + 1, args.size, (uint16_t *)(data + 2));
     } break;
     case NET_CMD_RECV: {
         struct net_recv_args args;
         memcpy(&args, data + 4, sizeof(struct net_recv_args));
+
+        if (args.size > NET_MAX_BUF_SIZE)
+            args.size = NET_MAX_BUF_SIZE;
 
         data[0] = 3;
         data[1] = net_recv(net, args.socket, data + 4, args.size, (uint16_t *)(data + 2));
