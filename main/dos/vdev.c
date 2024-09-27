@@ -600,7 +600,15 @@ static void vdev_cmd_cd(struct vdev *vdev)
     if (!vdev_ensure_fs_mounted(vdev))
         return;
 
-    vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
+    // Map :← to :..
+    if (strncmp(vdev->cur_chan->name + 2, ":\x5f", 2) == 0) {
+        char path[4];
+        strcpy(path, ":..");
+        vdev_resolve_path(vdev, path);
+    } else {
+        vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
+    }
+
     res = vdev->fs->stat(vdev->fs, vdev->pathbuf, &dent);
     if (res.code != D_OK) {
         vdev_set_status(vdev, res);

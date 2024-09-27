@@ -35,7 +35,7 @@ And this table shows which of the standard commands are supported:
 | BLOCK-WRITE      | `B-W` _channel_ _medium_ _track_ _sector_             | Write block                     | never |
 | BUFFER-POINTER   | `B-P` _channel_ _index_                               | Set r/w pointer within buffer   | never |
 | CHANGE DIRECTORY | `CD`[_path_]`:`_name_                                 | Change the current sub-directory| yes   |
-| CHANGE DIRECTORY | `CD`[_medium_]`:←`                                    | Change sub-directory up         | not yet |
+| CHANGE DIRECTORY | `CD`[_medium_]`:←`                                    | Change sub-directory up         | yes   |
 | CHANGE PARTITION | `CP` _num_                                            | Make a partition the default    | never |
 | COPY             | `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...] | Copy/concatenate files | not yet |
 | COPY             | `C`_dst_medium_`=`_src_medium_                        | Copy all files between disk     | not yet |
