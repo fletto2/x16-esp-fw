@@ -26,6 +26,7 @@ static char        *vdev_resolve_path(struct vdev *vdev, char *path);
 static void         vdev_cmd_cd(struct vdev *);
 static void         vdev_cmd_md(struct vdev *);
 static void         vdev_cmd_rd(struct vdev *);
+static void         vdev_cmd_c(struct vdev *);
 static bool         vdev_ensure_fs_mounted(struct vdev *);
 
 // clang-format off
@@ -531,14 +532,22 @@ void vdev_stop(struct vdev *vdev)
 
 static void vdev_handle_command(struct vdev *vdev)
 {
-    if (strncmp(vdev->cur_chan->name, "X-M:", 4) == 0) {
+#define CHECK_DOS_CMD(prefix, func)                                     \
+    if (strncmp(vdev->cur_chan->name, prefix, sizeof(prefix) - 1) == 0) \
+        func(vdev);
+#define CHECK_DOS_CMD_B(prefix) \
+    if (strncmp(vdev->cur_chan->name, prefix, sizeof(prefix) - 1) == 0)
+
+    // FIXME: all of this
+    // clang-format off
+    CHECK_DOS_CMD_B("X-M:") {
         dos_cmd_mount(vdev->dos, vdev);
-    } else if (strncmp(vdev->cur_chan->name, "X-U", 3) == 0) {
+    } else CHECK_DOS_CMD_B("X-U") {
         if (!vdev_ensure_fs_mounted(vdev))
             return;
 
         dos_cmd_unmount(vdev->dos, vdev);
-    } else if (vdev->cur_chan->name[0] == 'S' || vdev->cur_chan->name[0] == 's') {
+    } else CHECK_DOS_CMD_B("S") {
         LOG_IF(dos1, "delete \"%s\"", vdev->cur_chan->name + 1);
 
         if (!vdev_ensure_fs_mounted(vdev))
@@ -546,13 +555,11 @@ static void vdev_handle_command(struct vdev *vdev)
 
         vdev_resolve_path(vdev, vdev->cur_chan->name + 1);
         vdev_set_status(vdev, vdev->fs->delete (vdev->fs, vdev->pathbuf));
-    } else if (strncmp(vdev->cur_chan->name, "CD", 2) == 0) {
-        vdev_cmd_cd(vdev);
-    } else if (strncmp(vdev->cur_chan->name, "MD", 2) == 0) {
-        vdev_cmd_md(vdev);
-    } else if (strncmp(vdev->cur_chan->name, "RD", 2) == 0) {
-        vdev_cmd_rd(vdev);
-    } else if (strncmp(vdev->cur_chan->name, "P", 1) == 0) {
+    } else CHECK_DOS_CMD("CD", vdev_cmd_cd)
+    else CHECK_DOS_CMD("MD", vdev_cmd_md)
+    else CHECK_DOS_CMD("RD", vdev_cmd_rd)
+    else CHECK_DOS_CMD("C", vdev_cmd_c)
+    else CHECK_DOS_CMD_B("P") {
         channel_t *chan;
         uint32_t   pos;
 
@@ -575,6 +582,7 @@ static void vdev_handle_command(struct vdev *vdev)
         vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));
         return;
     }
+    // clang-format on
 }
 
 void vdev_set_status(struct vdev *vdev, dos_status_t status)
@@ -664,6 +672,101 @@ static void vdev_cmd_rd(struct vdev *vdev)
 
     res = vdev->fs->rmdir(vdev->fs, vdev->pathbuf);
     vdev_set_status(vdev, res);
+}
+
+// `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...]
+static void vdev_cmd_c(struct vdev *vdev)
+{
+    dos_status_t status;
+    char        *copy = vdev->cur_chan->name + 1;
+    char        *copy_end = strchr(copy, ',');
+    char        *dest_path;
+    char        *eq;
+    file_t      *src, *dest;
+    channel_t    chan;
+
+    if (!vdev_ensure_fs_mounted(vdev)) {
+        vdev_set_status(vdev, DOS_ERR(NOT_MOUNTED));
+        return;
+    }
+
+    dest_path = malloc(256);
+    if (dest_path == NULL) {
+        LOG(dos, "vdev_cmd_c: failed to allocate dest_path");
+        return;
+    }
+
+    while (true) {
+        // 1. Null terminate `copy`
+        if (copy_end != NULL)
+            *copy_end = 0;
+
+        // 2. Split `copy` into `src` and `dest`
+        eq = strchr(copy, '=');
+        // There must be an = separating
+        // source and destination paths
+        if (eq == NULL)
+            goto bad_syntax;
+
+        // Before the = is the source, so null terminate it resolve the path
+        *eq = 0;
+        if (vdev_resolve_path(vdev, copy) == NULL)
+            goto bad_syntax;
+        strcpy(dest_path, vdev->pathbuf);
+
+        // After the = is the destination, it was null terminated earlier by 1
+        if (vdev_resolve_path(vdev, eq + 1) == NULL)
+            goto bad_syntax;
+
+        // 3. Copy the file
+        // Open source and destination files
+        memset(&chan, 0, sizeof(channel_t));
+        status = vdev->fs->open(vdev->fs, vdev->pathbuf, DOS_OPEN_READ, false, &src, &chan.len);
+        if (status.code != D_OK) {
+            LOG(dos, "vdev_cmd_c: failed to open src: %s", vdev->pathbuf);
+            goto fail_status;
+        }
+
+        status = vdev->fs->open(vdev->fs, dest_path, DOS_OPEN_WRITE, false, &dest, NULL);
+        if (status.code != D_OK) {
+            LOG(dos, "vdev_cmd_c: failed to open dest: %s", dest_path);
+            goto fail_status;
+        }
+
+        // Copy data
+        do {
+            chan.buflen = 0;
+            status = src->read(src, &chan);
+            if (status.code != D_OK)
+                goto fail_status;
+            status = dest->write(dest, chan.buf, chan.buflen);
+            if (status.code != D_OK)
+                goto fail_status;
+        } while (chan.buflen != 0);
+
+        // Close the files
+        src->close(src);
+        dest->close(dest);
+
+        // 4. Advance to the next copy
+        if (copy_end != NULL) {
+            copy = copy_end + 1;
+            copy_end = strchr(copy, ',');
+        } else {
+            break;
+        }
+    }
+
+    free(chan.buf);
+    free(dest_path);
+    return;
+bad_syntax:
+    free(dest_path);
+    vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));
+    return;
+fail_status:
+    free(dest_path);
+    vdev_set_status(vdev, status);
 }
 
 dos_status_t dos_from_errno(int errn)

@@ -37,7 +37,7 @@ And this table shows which of the standard commands are supported:
 | CHANGE DIRECTORY | `CD`[_path_]`:`_name_                                 | Change the current sub-directory| yes   |
 | CHANGE DIRECTORY | `CD`[_medium_]`:←`                                    | Change sub-directory up         | yes   |
 | CHANGE PARTITION | `CP` _num_                                            | Make a partition the default    | never |
-| COPY             | `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...] | Copy/concatenate files | not yet |
+| COPY             | `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...] | Copy/concatenate files | yes   |
 | COPY             | `C`_dst_medium_`=`_src_medium_                        | Copy all files between disk     | not yet |
 | DUPLICATE        | `D:`_dst_medium_``=``_src_medium_                     | Duplicate disk                  | not yet |
 | FILE LOCK        | `F-L`[_path_]`:`_name_[`,`...]                        | Enable file write-protect       | never |
