@@ -141,10 +141,12 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
     res = smb2_stat(smb_fs->ctx, name, &st);
     if (mode == DOS_OPEN_WRITE && !overwrite && res == 0) {
         return DOS_ERR(FILE_EXISTS);
-    } else if (res == 0) {
-        *len = st.smb2_size;
-    } else {
-        *len = 0;
+    } else if (len != NULL) {
+        if (res == 0) {
+            *len = st.smb2_size;
+        } else {
+            *len = 0;
+        }
     }
 
     file->f = smb2_open(smb_fs->ctx, name, flags);

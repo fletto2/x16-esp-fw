@@ -158,7 +158,8 @@ dos_status_t vfs_fs_open(fs_t *fs_in, char *name, uint8_t mode, bool overwrite, 
             return dos_from_errno(errno);
         }
     }
-    *len = (uint32_t)st.st_size;
+    if (len != NULL)
+        *len = (uint32_t)st.st_size;
 
     file->fd = open(vfs_name, flags);
     if (file->fd == -1)
