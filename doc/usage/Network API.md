@@ -1,20 +1,20 @@
-# network api
-## About
-A high-level network api is available for X16 programs to access the internet without having to worry about hardware-specific details.
+## Network API
+### About
+A high-level network API is available for X16 programs to access the internet without having to worry about hardware-specific details.
 
-The api is distributed as NET.BIN, which should be placed in the root of the sd card, and will be loaded by compatible programs.
+The API is distributed as NET.BIN, which is compiled into the firmware. The API is designed to be replicated by other hardware / emulators, so other implementations may require placing NET.BIN on your SD card.
 
-## Usage
-To use the api, load NET.BIN into any RAM bank at $a000. Subroutines are implemented through a jump table at $a000. The current layout of the jump table is:
+### Usage
+To use the API, load NET.BIN into any RAM bank at $a000. Subroutines are implemented through a jump table at $a000. The current layout of the jump table is:
 
 | Address      | Subroutine                      |
 |--------------|---------------------------------|
-| $a000        | net\_open                       |
-| $a003        | net\_close                      |
-| $a006        | net\_send                       |
-| $a009        | net\_recv                       |
-| $a00c        | net\_poll                       |
-| $a00f        | net\_gethostbyname              |
+| $a000        | net_open                        |
+| $a003        | net_close                       |
+| $a006        | net_send                        |
+| $a009        | net_recv                        |
+| $a00c        | net_poll                        |
+| $a00f        | net_gethostbyname               |
 | $a010..$a0ff | reserved for future subroutines |
 
 Calling one of these functions can be done like:
@@ -23,7 +23,7 @@ Calling one of these functions can be done like:
 jsr $a000      ; call net_open
 ```
 
-All arguments are passed through direct page registers r0..r16, and the values of cpu registers after calls to the api should not be relied upon.
+All arguments are passed through direct page registers r0..r16, and the values of CPU registers after calls to the API should not be relied upon.
 
 To make code easier to read & write, headers are provided for 64tass and prog8 that name these subroutines and their arguments.
 
@@ -48,10 +48,13 @@ Types of sockets include:
 ##### SOCK_RAW  
 `SOCK_RAW` sockets are raw IP sockets. Data sent to a `SOCK_RAW` socket must not include the IP header. Data received from a `SOCK_RAW` socket will include the IP header, however.
 
+##### SOCK_TCP
+Bidirectional TCP sockets. Currently, these sockets always behave as if `TCP_NODELAY` was set, but athat may become a configurable option in the future.
+
 ##### SOCK_DBG  
 `SOCK_DBG` sockets are used to provide simple and extensible formatted output for debugging purposes.
 
-Data sent to a `SOCK_DBG` socket takes consists of a "tag", as well as data specific to that tag.
+Data sent to a `SOCK_DBG` socket takes consists of a one-byte "tag", followed by extra data specific to that tag.
 
 | Tag            | Value | Data |
 |----------------|-------|------|
@@ -70,7 +73,6 @@ Data sent to a `SOCK_DBG` socket takes consists of a "tag", as well as data spec
 TBD
 
 ## Subroutines
-
 
 ### net_open
 Opens a socket.

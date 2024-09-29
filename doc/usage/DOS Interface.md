@@ -1,3 +1,10 @@
+## DOS Interface
+### About
+The firmware contains a custom implementation of the Commodore DOS interface.
+
+These tables were borrowed from [the CMDR-DOS guide](https://github.com/X16Community/x16-docs/blob/master/X16%20Reference%20-%2013%20-%20Working%20with%20CMDR-DOS.md) and show what DOS syntax and commands are currently supported.
+
+### Feature Support
 Of the core feature set, these are the supported functions:
 
 | Feature                   | Syntax                        | Supported | Comment |
@@ -97,7 +104,3 @@ The following special file syntax and `OPEN` options are from CMDR-DOS:
 |-----------------------|-------------|--------------------------------------------------------------------------------|-----------|
 | Open for Read & Write | `,?,M`      | Allows arbitrarily reading, writing and setting the position (`P`)<sup>1</sup> | not yet |
 | Get current working directory | `$=C` | Produces a directory listing containing the name of the current working directory followed by all parent directory names all the way up to `/` | not yet |
-
-* <sup>1</sup>: once the EOF has been reached while reading, no further reads or writes are possible.
-
-Most of this from [the CMDR-DOS guide](https://github.com/X16Community/x16-docs/blob/master/X16%20Reference%20-%2013%20-%20Working%20with%20CMDR-DOS.md)
