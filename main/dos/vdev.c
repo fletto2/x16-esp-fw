@@ -759,6 +759,7 @@ static void vdev_cmd_c(struct vdev *vdev)
 
     free(chan.buf);
     free(dest_path);
+    vdev_set_status(vdev, DOS_OK);
     return;
 bad_syntax:
     free(dest_path);
@@ -820,8 +821,6 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
     size_t    name_len;
     dir_t    *dir;
     dirent_t *dent;
-
-    LOG_IF(dos1, "vdev_resolve_path in: %s", path);
 
     // If no FS is mounted, the path definitely cannot be resolved
     if (vdev->fs == NULL)
@@ -969,7 +968,6 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
         dir->close(dir);
     }
 
-    LOG_IF(dos1, "vdev_resolve_path out: %s", out);
 
     return out;
 }
