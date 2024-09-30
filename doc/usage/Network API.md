@@ -136,9 +136,15 @@ None
 ```
 1 byte status value for each socket, starting at r1l
 
-Status values:
-0b00000001    - SOCK_STAT_HAS_DATA
-0b00000010    - SOCK_STAT_CONNECTED
+[bit 0] - Data is available for reading (SOCK_STAT_HAS_DATA)
+[bit 1] - Connected (SOCK_STAT_CONNECTED)
+[bit 2] - An error occured (SOCK_STAT_ERROR)
+[bits 3-4] - Reserved
+[bits 5-7] - Error code (if applicable):
+    0 - Connection aborted (SOCK_ERR_ABRT)
+    1 - Connection reset (SOCK_ERR_RST)
+    2 - Connection closed (SOCK_ERR_CLSD)
+    7 - Other error occured (SOCK_ERR_OTHER)
 ```
 
 ### net_gethostbyname

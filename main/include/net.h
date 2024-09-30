@@ -29,6 +29,12 @@
 
 #define SOCK_STAT_HAS_DATA  1
 #define SOCK_STAT_CONNECTED 2
+#define SOCK_STAT_ERROR     3
+
+#define SOCK_ERR_ABRT       (0 << 5)
+#define SOCK_ERR_RST        (1 << 5)
+#define SOCK_ERR_CLSD       (2 << 5)
+#define SOCK_ERR_OTHER      (7 << 5)
 
 struct net_buf {
     uint8_t        *data;

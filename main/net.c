@@ -117,6 +117,39 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     return ERR_OK;
 }
 
+void net_tcp_err_fn(void *arg, err_t err)
+{
+    struct net_socket *s = (struct net_socket *)arg;
+
+    // If this function is called, the socket was automatically
+    // disconnected
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    s->status &= ~SOCK_STAT_CONNECTED;
+    switch (err) {
+    case ERR_ABRT:
+        s->status |= SOCK_ERR_ABRT;
+        break;
+    case ERR_RST:
+        s->status |= SOCK_ERR_RST;
+        break;
+    case ERR_CLSD:
+        s->status |= SOCK_ERR_CLSD;
+        break;
+    default:
+        s->status |= SOCK_ERR_OTHER;
+        break;
+    }
+    net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
+    LOG(net, "tcp_err %d", (int)err);
+}
+
+err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
+{
+    LOG_IF(net, "tcp_sent %u", (unsigned)len);
+    return ERR_OK;
+}
+
 struct device_iface *net_init()
 {
     ip_addr_t         dns_ip;
@@ -134,16 +167,16 @@ struct device_iface *net_init()
     };
     memset(net_iface->s, 0, sizeof(struct net_socket) * 4);
     net_iface->s[0].id = 0;
-    net_iface->s[0].type = SOCK_INVALID;
+    net_iface->s[0].type = NET_SOCK_INVALID;
     net_iface->s[0].socklock = xSemaphoreCreateMutex();
     net_iface->s[1].id = 1;
-    net_iface->s[1].type = SOCK_INVALID;
+    net_iface->s[1].type = NET_SOCK_INVALID;
     net_iface->s[1].socklock = xSemaphoreCreateMutex();
     net_iface->s[2].id = 2;
-    net_iface->s[2].type = SOCK_INVALID;
+    net_iface->s[2].type = NET_SOCK_INVALID;
     net_iface->s[2].socklock = xSemaphoreCreateMutex();
     net_iface->s[3].id = 3;
-    net_iface->s[3].type = SOCK_INVALID;
+    net_iface->s[3].type = NET_SOCK_INVALID;
     net_iface->s[3].socklock = xSemaphoreCreateMutex();
 
     LOCK_TCPIP_CORE();
@@ -282,15 +315,16 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
         break;
     case NET_SOCK_TCP:
         LOCK_TCPIP_CORE();
-        tcp_close(s->tcp_pcb);
+        if ((s->status & SOCK_STAT_CONNECTED) != 0)
+            tcp_close(s->tcp_pcb);
         UNLOCK_TCPIP_CORE();
         break;
-    case SOCK_INVALID:
+    case NET_SOCK_INVALID:
         return 1;
     default:
         break;
     }
-    s->type = SOCK_INVALID;
+    s->type = NET_SOCK_INVALID;
 
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     for (struct net_buf *buf = s->bhead; buf != NULL;) {
@@ -332,13 +366,15 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         err_t err;
 
         LOCK_TCPIP_CORE();
-        err = tcp_write(s->tcp_pcb, data, size, TCP_WRITE_FLAG_COPY);
-        if (err != ERR_OK)
-            LOG(net, "tcp_write error: %d", (int)err);
+        if ((s->status & SOCK_STAT_CONNECTED) != 0) {
+            err = tcp_write(s->tcp_pcb, data, size, TCP_WRITE_FLAG_COPY);
+            if (err != ERR_OK)
+                LOG(net, "tcp_write error: %d", (int)err);
 
-        err = tcp_output(s->tcp_pcb);
-        if (err != ERR_OK)
-            LOG(net, "tcp_output error: %d", (int)err);
+            err = tcp_output(s->tcp_pcb);
+            if (err != ERR_OK)
+                LOG(net, "tcp_output error: %d", (int)err);
+        }
         UNLOCK_TCPIP_CORE();
 
         *size_out = size;
@@ -497,17 +533,6 @@ uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *i
     memcpy(ip_out, net_lwip2ip(&ip), sizeof(struct net_ip));
 
     return 0;
-}
-
-void net_tcp_err_fn(void *arg, err_t err)
-{
-    LOG(net, "tcp_err %d", (int)err);
-}
-
-err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
-{
-    LOG_IF(net, "tcp_sent %u", (unsigned)len);
-    return ERR_OK;
 }
 
 void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
