@@ -34,7 +34,7 @@
 #define DOS_OPEN_FW (1 << 4)
 
 // http://cini.classiccmp.org/pdf/Commodore/CBM%20DOS%20Quick%20Ref.pdf
-#define D_OK 0
+#define D_OK             0
 #define D_SYNTAX_ERR     30
 #define D_CONNECT_FAIL   35
 #define D_INVALID_URL    36
@@ -128,6 +128,7 @@ typedef struct {
     file_t  file;
     dir_t  *dir;
     uint8_t kind;
+    char   *name;
     uint8_t filter;
     bool    done;
 } listing_file_t;

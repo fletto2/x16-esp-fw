@@ -276,7 +276,7 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
 {
     dir_t       *dir = NULL;
     dos_status_t status;
-    char        *buf = calloc(1, 36), *fil;
+    char        *buf = calloc(1, 36), *fil, *typ;
     uint8_t      kind = LISTING_REG;
     uint8_t      filter = FILTER_ANY;
 
@@ -299,11 +299,18 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
     }
     if ((fil = strchr(vdev->cur_chan->name, ':')) != NULL) {
         fil++;
-        if (strncmp(fil, "*=P", 3) == 0) {
-            filter = FILTER_PRG;
-        } else if (strncmp(fil, "*=D", 3) == 0) {
-            filter = FILTER_DIR;
+        if ((typ = strchr(fil, '=')) != NULL) {
+            if (*(typ + 1) == 'P') {
+                filter = FILTER_PRG;
+            } else if (*(typ + 1) == 'D') {
+                filter = FILTER_DIR;
+            }
         }
+    }
+    if (fil != NULL && fil != typ) {
+        vdev->listing.name = fil;
+    } else {
+        vdev->listing.name = NULL;
     }
     vdev->listing.filter = filter;
     vdev->listing.kind = kind;
@@ -967,7 +974,6 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
 
         dir->close(dir);
     }
-
 
     return out;
 }
