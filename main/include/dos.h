@@ -128,8 +128,9 @@ typedef struct {
     file_t  file;
     dir_t  *dir;
     uint8_t kind;
-    char   *name;
     uint8_t filter;
+    char   *name;
+    bool    should_dot_dot;
     bool    done;
 } listing_file_t;
 

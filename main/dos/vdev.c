@@ -67,6 +67,13 @@ extern const uint8_t net_bin_end[] asm("_binary_net_bin_end");
 extern const uint8_t cfg_prg_start[] asm("_binary_cfg_prg_start");
 extern const uint8_t cfg_prg_end[] asm("_binary_cfg_prg_end");
 
+static dirent_t dirent_dot_dot = {
+    .name = "..",
+    .type = DOS_DIRENT_DIR,
+    .sz = 0,
+    .mtime = { 0 }
+};
+
 struct vdev vdev_new(dos_t *dos)
 {
     channel_t *chans;
@@ -321,6 +328,7 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
         dir = (dir_t *)&vdev->cwd_dir;
     } else {
         status = vdev->fs->opendir(vdev->fs, vdev->cwd, &dir);
+        vdev->listing.should_dot_dot = vdev->cwd_len != 1;
     }
     if (dir == NULL || buf == NULL) {
         ESP_LOGE(DOS_TAG, "failed to open dir");
@@ -361,7 +369,12 @@ static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
     int             res, ws = 0;
 
     while (true) {
-        ent = listing->dir->next(listing->dir);
+        if (listing->should_dot_dot) {
+            ent = &dirent_dot_dot;
+            listing->should_dot_dot = false;
+        } else {
+            ent = listing->dir->next(listing->dir);
+        }
         if (ent == NULL) {
             if (!listing->done) {
                 f_getfree("", &nclst, &fatfs);
