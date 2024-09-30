@@ -109,19 +109,6 @@ extern volatile uint8_t g_reset_byte;
 
 extern bool g_wifi_started;
 
-#if CONFIG_X_SCREEN_ENABLE
-#define SCR_WIFI_SSID    0
-#define SCR_IP           1
-#define SCR_UPD_PROGRESS 2
-
-struct screen_data {
-    uint8_t type;
-    void   *data;
-};
-
-extern QueueHandle_t g_scr_dat_queue;
-
-#endif
 extern struct config g_config;
 
 extern SemaphoreHandle_t g_volumes_lock;

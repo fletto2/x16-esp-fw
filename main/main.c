@@ -97,10 +97,6 @@ void app_main(void)
     xTaskCreate(reset_task, "Reset", 4096, NULL, 3, &g_reset_task);
     xTaskCreate(config_task, "Config", 4096, NULL, 1, &g_config_task);
 
-#if CONFIG_X_SCREEN_ENABLE
-    g_scr_dat_queue = xQueueCreate(8, sizeof(struct screen_data));
-#endif
-
 #if CONFIG_X_WEBDAV_ENABLE
     webdav_init();
 #endif
@@ -121,9 +117,5 @@ void app_main(void)
 
 #if CONFIG_X_USB_HOST_ENABLE
     xTaskCreate(usb_task, "USB", 4096, NULL, 2, NULL);
-#endif
-
-#if CONFIG_X_SCREEN_ENABLE
-    xTaskCreate(screen_task, "Screen", 8192, NULL, 5, NULL);
 #endif
 }

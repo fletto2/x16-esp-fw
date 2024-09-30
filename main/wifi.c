@@ -35,23 +35,10 @@ static void event_handler(void *arg, esp_event_base_t event_base,
             xTaskNotifyIndexed(g_config_task, CONFIG_MAILBOX, CONFIG_MSG_WIFI_FAIL, eSetValueWithOverwrite);
         }
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
-        char              *buf;
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
         LOG_IF(wifi, "connected, got ip:" IPSTR, IP2STR(&event->ip_info.ip));
         s_retry_num = 0;
         memcpy(&g_config.ip, &event->ip_info.ip, sizeof(esp_ip4_addr_t));
-
-#if CONFIG_X_SCREEN_ENABLE
-        buf = malloc(16);
-        if (buf != NULL) {
-            struct screen_data d = {
-                .type = SCR_IP,
-                .data = buf
-            };
-            snprintf(buf, 16, IPSTR, IP2STR(&event->ip_info.ip));
-            xQueueSend(g_scr_dat_queue, &d, 0);
-        }
-#endif
     }
 }
 
@@ -137,14 +124,6 @@ void wifi_configure(char *ssid, char *password)
         goto fail;
 
     g_wifi_started = true;
-
-#if CONFIG_X_SCREEN_ENABLE
-    struct screen_data d = {
-        .type = SCR_WIFI_SSID,
-        .data = strdup(ssid)
-    };
-    xQueueSend(g_scr_dat_queue, &d, 0);
-#endif
     return;
 
 fail:

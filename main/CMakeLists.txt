@@ -35,10 +35,6 @@ if (CONFIG_X_WEBDAV_ENABLE)
     list(APPEND srcs webdav.c)
 endif()
 
-if (CONFIG_X_SCREEN_ENABLE)
-    list(APPEND srcs screen.c)
-endif()
-
 if (CONFIG_X_NET_ENABLE)
     list(APPEND srcs net.c)
 endif()
