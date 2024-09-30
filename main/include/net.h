@@ -11,10 +11,10 @@
 #define IP_V4 4
 #define IP_V6 6
 
-#define SOCK_RAW     0
-#define SOCK_TCP     1
-#define SOCK_DBG     2
-#define SOCK_INVALID 0xFF
+#define NET_SOCK_RAW     0
+#define NET_SOCK_TCP     1
+#define NET_SOCK_DBG     2
+#define NET_SOCK_INVALID 0xFF
 
 #define DBG_TAG_STR 0
 

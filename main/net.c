@@ -242,13 +242,13 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     s->ip = *ip;
 
     switch (type) {
-    case SOCK_RAW: {
+    case NET_SOCK_RAW: {
         LOCK_TCPIP_CORE();
         s->raw_pcb = raw_new(arg0);
         raw_recv(s->raw_pcb, net_raw_recv_fn, s);
         UNLOCK_TCPIP_CORE();
     } break;
-    case SOCK_TCP: {
+    case NET_SOCK_TCP: {
         LOCK_TCPIP_CORE();
         s->tcp_pcb = tcp_new();
         tcp_connect(s->tcp_pcb, net_ip2lwip(&s->ip), (uint16_t)arg0 | ((uint16_t)arg1 << 8), net_tcp_connected_fn);
@@ -260,7 +260,7 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         tcp_nagle_disable(s->tcp_pcb);
         UNLOCK_TCPIP_CORE();
     } break;
-    case SOCK_DBG:
+    case NET_SOCK_DBG:
         break;
     default:
         return 1;
@@ -275,12 +275,12 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
     LOG(net, "net_close(%u)", socket);
 
     switch (s->type) {
-    case SOCK_RAW:
+    case NET_SOCK_RAW:
         LOCK_TCPIP_CORE();
         raw_remove(s->raw_pcb);
         UNLOCK_TCPIP_CORE();
         break;
-    case SOCK_TCP:
+    case NET_SOCK_TCP:
         LOCK_TCPIP_CORE();
         tcp_close(s->tcp_pcb);
         UNLOCK_TCPIP_CORE();
@@ -316,7 +316,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     LOG_IF(net, "net_send(%u, %u)", (unsigned)socket, (unsigned)size);
 
     switch (s->type) {
-    case SOCK_RAW: {
+    case NET_SOCK_RAW: {
         struct pbuf *pb;
 
         LOCK_TCPIP_CORE();
@@ -328,7 +328,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         *size_out = size;
     }
         return 0;
-    case SOCK_TCP: {
+    case NET_SOCK_TCP: {
         err_t err;
 
         LOCK_TCPIP_CORE();
@@ -344,7 +344,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         *size_out = size;
     }
         return 0;
-    case SOCK_DBG:
+    case NET_SOCK_DBG:
         *size_out = size;
         return net_sock_dbg_send(data, size);
     default:
