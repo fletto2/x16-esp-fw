@@ -260,7 +260,7 @@ void vdev_chan_close(struct vdev *vdev)
 
 void vdev_chan_read(struct vdev *vdev)
 {
-    // might be listing directory
+    // Might be an error message, which would not be backed by a file
     if (vdev->cur_chan->file == NULL)
         return;
     vdev->cur_chan->bufpos = 0;
@@ -346,7 +346,11 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
     vdev->cur_chan->bufpos = 0;
     vdev->cur_chan->buflen = 7 + snprintf(buf + 6, 30, "\x12\"%-16s\" %s", vdev->fs->name(vdev->fs), vdev->fs->type(vdev->fs));
     vdev->cur_chan->pos = 0;
-    vdev->cur_chan->len = vdev->cur_chan->buflen;
+    // The length of the directory listing is not known until it has
+    // been created. Set the high bit of cur_chan->len so that we always try
+    // to read more of the directory listing. When listing is done, unset
+    // the bit so we stop reading.
+    vdev->cur_chan->len = vdev->cur_chan->buflen | 0x80000000;
     vdev->cur_chan->buf = (uint8_t *)buf;
 
     vdev->listing.dir = dir;
@@ -384,11 +388,12 @@ static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
                 buf[1] = 1;
                 buf[2] = sz;
                 buf[3] = sz >> 8;
-                memcpy(buf + 4, "GB FREE.", 8);
-                buf[12] = 0;
+                memcpy(buf + 4, "GB FREE.", 9);
                 buf[13] = 0;
-                chan->buflen = 14;
-                chan->len += 14;
+                buf[14] = 0;
+                chan->buflen = 15;
+                chan->len += 15;
+                chan->len &= ~0x80000000;
                 listing->done = true;
             }
             return DOS_OK;
