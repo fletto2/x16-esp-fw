@@ -955,10 +955,10 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
         out[out_len - 1] = 0;
         // Set `name` to the end of the output path
         name = out + (out_len - 1);
-        // Rewind `name` to the the last /
-        while (*name != '/') {
+        // Rewind `name` to the the last /, or the start
+        // of the path
+        while (*name != '/' && name != vdev->pathbuf) {
             name--;
-            assert(name != vdev->pathbuf);
         }
 
         *name = 0;
