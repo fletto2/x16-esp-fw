@@ -417,13 +417,9 @@ static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
         if (ent->sz >= 1024 * 1024) {
             unit = "MB";
             sz = ent->sz / (1024 * 1024);
-        } else if (ent->sz >= 1024) {
+        } else {
             unit = "KB";
             sz = ent->sz / 1024;
-        } else {
-            unit = "B";
-            sz = ent->sz;
-            ws = 1;
         }
 
         if (sz >= 10 && sz < 100) {
