@@ -134,11 +134,18 @@ typedef struct {
     bool    done;
 } listing_file_t;
 
-// imaginary directory containing one directory
-// named whatever the current path is
+// An imaginary directory containing directories
+// corresponding to each component of the
+// cwd path. Only used when using the "$=C"
+// directory listing form.
+//
+// `cwd` is a copy of the cwd path that lives until
+// the directory is closed.
 typedef struct {
-    dir_t    dir;
+    dir_t dir;
     dirent_t dirent;
+    char    *cwd;
+    size_t   cwd_pos;
     bool     done;
 } cwd_dir_t;
 

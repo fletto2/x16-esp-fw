@@ -19,6 +19,7 @@ static void         vdev_chan_free(struct vdev *vdev);
 static dos_status_t vdev_listing_open(struct vdev *, file_t **);
 static dos_status_t vdev_listing_close(file_t *);
 static dos_status_t vdev_listing_read(file_t *, channel_t *);
+static dir_t       *vdev_cwd_dir_open(struct vdev *vdev);
 static dirent_t    *vdev_cwd_dir_next(dir_t *);
 static void         vdev_cwd_dir_close(dir_t *);
 static void         vdev_handle_command(struct vdev *);
@@ -325,7 +326,7 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
 
     if (kind == LISTING_CWD) {
         status = DOS_OK;
-        dir = (dir_t *)&vdev->cwd_dir;
+        dir = vdev_cwd_dir_open(vdev);
     } else {
         status = vdev->fs->opendir(vdev->fs, vdev->cwd, &dir);
         vdev->listing.should_dot_dot = vdev->cwd_len != 1;
@@ -515,21 +516,44 @@ static dos_status_t vdev_listing_close(file_t *file)
     return DOS_OK;
 }
 
+static dir_t *vdev_cwd_dir_open(struct vdev *vdev)
+{
+    vdev->cwd_dir.cwd = strdup(vdev->cwd);
+    vdev->cwd_dir.cwd_pos = vdev->cwd_len - 1;
+    vdev->cwd_dir.done = false;
+    return (dir_t *)&vdev->cwd_dir;
+}
+
 static dirent_t *vdev_cwd_dir_next(dir_t *dir)
 {
-    cwd_dir_t *cwd_dir = (cwd_dir_t *)dir;
-    if (cwd_dir->done) {
+    cwd_dir_t *cdir = (cwd_dir_t *)dir;
+
+    if (cdir->done)
         return NULL;
-    } else {
-        cwd_dir->done = true;
-        return &cwd_dir->dirent;
+
+    cdir->cwd[cdir->cwd_pos] = 0;
+
+    // Backtrack to a path separator or the start of the string
+    while (cdir->cwd[cdir->cwd_pos] != '/' && cdir->cwd_pos != 0) {
+        cdir->cwd_pos--;
     }
+
+    if (strlen(cdir->cwd + cdir->cwd_pos) == 0) {
+        cdir->cwd[0] = '/';
+        cdir->cwd[1] = 0;
+        cdir->dirent.name = cdir->cwd + cdir->cwd_pos;
+        cdir->done = true;
+    } else {
+        cdir->dirent.name = cdir->cwd + cdir->cwd_pos + 1;
+    }
+
+    return &cdir->dirent;
 }
 
 void vdev_cwd_dir_close(dir_t *dir)
 {
-    cwd_dir_t *cwd_dir = (cwd_dir_t *)dir;
-    cwd_dir->done = false;
+    cwd_dir_t *cdir = (cwd_dir_t *)dir;
+    free(cdir->cwd);
 }
 
 void vdev_stop(struct vdev *vdev)
