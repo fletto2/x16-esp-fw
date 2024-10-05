@@ -157,7 +157,7 @@ esp_err_t webdav_get(httpd_req_t *req)
         httpd_resp_set_hdr(req, "Content-Range", str);
     } else {
         start = 0;
-        end = st.st_size;
+        end = st.st_size - 1;
     }
 
     left = end - start + 1;
