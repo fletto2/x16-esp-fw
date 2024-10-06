@@ -102,5 +102,5 @@ The following special file syntax and `OPEN` options are from CMDR-DOS:
 
 | Feature               | Syntax      | Description                                                                    | Supported |
 |-----------------------|-------------|--------------------------------------------------------------------------------|-----------|
-| Open for Read & Write | `,?,M`      | Allows arbitrarily reading, writing and setting the position (`P`)<sup>1</sup> | not yet |
-| Get current working directory | `$=C` | Produces a directory listing containing the name of the current working directory followed by all parent directory names all the way up to `/` | not yet |
+| Open for Read & Write | `,?,M`      | Allows arbitrarily reading, writing and setting the position (`P`)<sup>1</sup> | yes |
+| Get current working directory | `$=C` | Produces a directory listing containing the name of the current working directory followed by all parent directory names all the way up to `/` | yes |
