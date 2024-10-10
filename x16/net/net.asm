@@ -18,24 +18,35 @@
 
 	.section code
 net_open .proc
+	.if emu == 0
 	pha
 	lda #net.CMD_OPEN
 	pha
 	lda #24
 	sta net.num_zp_args
 	jmp spi_txrx_zp
+	.else
+	wdm #net.CMD_OPEN
+	rts
+	.endif
 	.endproc
 
 net_close .proc
+	.if emu == 0
 	pha
 	lda #net.CMD_CLOSE
 	pha
 	lda #4
 	sta net.num_zp_args
 	jmp spi_txrx_zp
+	.else
+	wdm #net.CMD_CLOSE
+	rts
+	.endif
 	.endproc
 
 net_send .proc
+	.if emu == 0
 	pha
 	lda #net.CMD_SEND
 	pha
@@ -110,10 +121,14 @@ net_send .proc
 
 +	#spi_end_response
 	stz spi_mutex
+	.else
+	wdm #net.CMD_SEND
+	.endif
 	rts
 	.endproc
 
 net_recv .proc
+	.if emu == 0
         pha
         lda #net.CMD_RECV
         pha
@@ -196,10 +211,14 @@ net_recv .proc
 
         #spi_end_response
 	stz spi_mutex
+	.else
+	wdm #net.CMD_RECV
+	.endif
         rts
 	.endproc
 
 net_poll .proc
+	.if emu == 0
 	lda #1
 	sta spi_mutex
 	#enable_cs
@@ -229,10 +248,15 @@ net_poll .proc
 	#disable_cs
 
 	stz spi_mutex
+	.else
+	; (CMD_POLL doesn't exist anymore)
+	wdm #99
+	.endif
 	rts
 	.endproc
 
 net_gethostbyname .proc
+	.if emu == 0
 	pha
 	lda #net.CMD_GETHOSTBYNAME
 	pha
@@ -287,6 +311,9 @@ net_gethostbyname .proc
 
 +	#spi_end_response
 	stz spi_mutex
+	.else
+	wdm #net.CMD_GETHOSTBYNAME
+	.endif
 	rts
 	.endproc
 
