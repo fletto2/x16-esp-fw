@@ -22,13 +22,6 @@ static const char *DOS_CMD_NAMES[] = {
 struct device_iface *dos_init()
 {
     dos_t     *dos;
-    channel_t *chans;
-
-    chans = calloc(16, sizeof(channel_t));
-    for (int i = 0; i < 16; i++) {
-        chans[i].name = malloc(256);
-    }
-    chans[15].buf = malloc(81);
 
     dos = malloc(sizeof(dos_t));
     // clang-format off
