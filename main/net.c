@@ -400,6 +400,8 @@ uint8_t net_sock_dbg_send(uint8_t *data, uint16_t size)
 
     while (left > 1) {
         dat = data + pos;
+        uval = 0;
+        ival = 0;
         switch (dat[0]) {
         case DBG_TAG_STR: {
             size_t len = strnlen((const char *)(dat + 1), left - 1);
