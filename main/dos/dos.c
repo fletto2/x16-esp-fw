@@ -21,7 +21,7 @@ static const char *DOS_CMD_NAMES[] = {
 
 struct device_iface *dos_init()
 {
-    dos_t     *dos;
+    dos_t *dos;
 
     dos = malloc(sizeof(dos_t));
     // clang-format off
@@ -183,9 +183,13 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
                 if (vdev->cur_chan->bufpos == vdev->cur_chan->buflen)
                     vdev_chan_read(vdev);
 
-                data[0] = vdev->cur_chan->buf[vdev->cur_chan->bufpos];
-                vdev->cur_chan->bufpos++;
-                vdev->cur_chan->pos++;
+                // In the file is 0 bytes long, no buf will be allocated,
+                // so don't read anything.
+                if (vdev->cur_chan->len != 0) {
+                    data[0] = vdev->cur_chan->buf[vdev->cur_chan->bufpos];
+                    vdev->cur_chan->bufpos++;
+                    vdev->cur_chan->pos++;
+                }
 
                 // End of file, set EOI and close file
                 if (vdev->cur_chan->pos == vdev->cur_chan->len && vdev->listing.done) {
