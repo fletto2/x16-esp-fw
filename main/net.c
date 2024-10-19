@@ -3,6 +3,7 @@
 #include <stdlib.h>
 
 #include <driver/spi_slave_hd.h>
+#include <driver/uart.h>
 #include <esp_log.h>
 
 #include <lwip/dns.h>
@@ -17,6 +18,9 @@
 #include "defs.h"
 #include "device.h"
 #include "net.h"
+#include "serial.h"
+
+static struct net_socket *s_sockets;
 
 void net_iface_start(struct device_iface *i);
 void net_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
@@ -30,10 +34,13 @@ uint8_t net_close(struct net_iface *net, uint8_t socket);
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out);
 uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *ip_out);
+
 uint8_t net_sock_dbg_send(uint8_t *data, uint16_t size);
+uint8_t net_sock_serial_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t len, uint16_t *size_out);
 
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 void net_sock_update_status(struct net_socket *s);
+void net_serial_did_receive();
 
 err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
 void  net_tcp_err_fn(void *arg, err_t err);
@@ -179,6 +186,8 @@ struct device_iface *net_init()
     net_iface->s[3].type = NET_SOCK_INVALID;
     net_iface->s[3].socklock = xSemaphoreCreateMutex();
 
+    s_sockets = net_iface->s;
+
     LOCK_TCPIP_CORE();
     dns_init();
     ipaddr_aton("1.1.1.1", &dns_ip);
@@ -271,8 +280,12 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     LOG(net, "net_open(%s, %u, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0, (unsigned)arg1);
 
     s = &net->s[socket];
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->type = type;
     s->ip = *ip;
+    s->status = 0;
+    net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
 
     switch (type) {
     case NET_SOCK_RAW: {
@@ -295,6 +308,8 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     } break;
     case NET_SOCK_DBG:
         break;
+    case NET_SOCK_SERIAL:
+        return serial_set_params(arg0, arg1);
     default:
         return 1;
     }
@@ -383,6 +398,10 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     case NET_SOCK_DBG:
         *size_out = size;
         return net_sock_dbg_send(data, size);
+    case NET_SOCK_SERIAL:
+        *size_out = size;
+        uart_write_bytes(UART_NUM, data, size);
+        return 0;
     default:
         break;
     }
@@ -478,6 +497,9 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     struct net_socket *s = &net->s[socket];
     LOG_IF(net, "net_recv(%u, %u)", (unsigned)socket, (unsigned)len);
 
+    if (s->type == NET_SOCK_SERIAL)
+        return net_sock_serial_recv(net, socket, data, len, size_out);
+
     *size_out = 0;
     while (left > 0) {
         struct net_buf *buf = s->bhead;
@@ -507,6 +529,24 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
             free(buf);
         }
     }
+
+    return 0;
+}
+
+uint8_t net_sock_serial_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t len, uint16_t *size_out)
+{
+    size_t             left = 0;
+    struct net_socket *s = &net->s[socket];
+
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    *size_out = uart_read_bytes(UART_NUM, data, len, 4);
+    uart_get_buffered_data_len(UART_NUM, &left);
+
+    if (left == 0) {
+        s->status &= ~SOCK_STAT_HAS_DATA;
+        net_sock_update_status(s);
+    }
+    xSemaphoreGive(s->socklock);
 
     return 0;
 }
@@ -542,4 +582,19 @@ void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
     struct net_dns_found_cb_args *args = (struct net_dns_found_cb_args *)arg;
     *args->ip = *ip;
     xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
+}
+
+void net_serial_did_receive()
+{
+    for (int i = 0; i < 4; i++) {
+        struct net_socket *s = &s_sockets[i];
+        xSemaphoreTake(s->socklock, portMAX_DELAY);
+
+        if (s->type == NET_SOCK_SERIAL) {
+            s->status |= SOCK_STAT_HAS_DATA;
+            net_sock_update_status(s);
+        }
+
+        xSemaphoreGive(s->socklock);
+    }
 }

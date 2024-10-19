@@ -42,6 +42,8 @@
 #define CONFIG_MSG_WIFI_SUCC 1
 #define CONFIG_MSG_WIFI_FAIL 2
 
+#define UART_NUM UART_NUM_1
+
 struct config;
 
 #if CONFIG_X_LOG_ENABLE

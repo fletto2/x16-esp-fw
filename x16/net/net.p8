@@ -4,9 +4,36 @@ net {
 
     const byte IP_PROTO_ICMP = 1
 
-    const byte SOCK_RAW = 0
-    const byte SOCK_TCP = 1
-    const byte SOCK_DBG = 2
+    const byte SOCK_RAW    = 0
+    const byte SOCK_TCP    = 1
+    const byte SOCK_DBG    = 2
+    const byte SOCK_SERIAL = 3
+
+    const byte SER_ARG0_BAUD_9600    = (0 << 0)
+    const byte SER_ARG0_BAUD_19200   = (1 << 0)
+    const byte SER_ARG0_BAUD_38400   = (2 << 0)
+    const byte SER_ARG0_BAUD_57600   = (3 << 0)
+    const byte SER_ARG0_BAUD_115200  = (4 << 0)
+    const byte SER_ARG0_BAUD_230400  = (5 << 0)
+    const byte SER_ARG0_BAUD_460800  = (6 << 0)
+    const byte SER_ARG0_BAUD_921600  = (7 << 0)
+
+    const byte SER_ARG0_FLOW_OFF      = (0 << 3)
+    const byte SER_ARG0_FLOW_XON_XOFF = (1 << 3)
+    const byte SER_ARG0_FLOW_RTS_CTS  = (2 << 3)
+
+    const byte SER_ARG0_DATA_BITS_5   = (0 << 5)
+    const byte SER_ARG0_DATA_BITS_6   = (1 << 5)
+    const byte SER_ARG0_DATA_BITS_7   = (2 << 5)
+    const byte SER_ARG0_DATS_BITS_8   = (3 << 5)
+
+    const byte SER_ARG1_STOP_BITS_1   = (0 << 0)
+    const byte SER_ARG1_STOP_BITS_1_5 = (1 << 0)
+    const byte SER_ARG1_STOP_BITS_2   = (2 << 0)
+
+    const byte SER_ARG1_PARITY_NONE   = (0 << 2)
+    const byte SER_ARG1_PARITY_ODD    = (1 << 2)
+    const byte SER_ARG1_PARITY_EVEN   = (2 << 2)
 
     const byte SOCK_STAT_HAS_DATA  = 1
     const byte SOCK_STAT_CONNECTED = 2

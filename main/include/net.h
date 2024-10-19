@@ -14,7 +14,19 @@
 #define NET_SOCK_RAW     0
 #define NET_SOCK_TCP     1
 #define NET_SOCK_DBG     2
+#define NET_SOCK_SERIAL  3
 #define NET_SOCK_INVALID 0xFF
+
+#define SER_ARG0_BAUD_SHIFT      0
+#define SER_ARG0_BAUD_MASK       0b111
+#define SER_ARG0_FLOW_SHIFT      3
+#define SER_ARG0_FLOW_MASK       0b11
+#define SER_ARG0_DATA_BITS_SHIFT 5
+#define SER_ARG0_DATA_BITS_MASK  0b11
+#define SER_ARG1_STOP_BITS_SHIFT 0
+#define SER_ARG1_STOP_BITS_MASK  0b11
+#define SER_ARG1_PARITY_SHIFT    1
+#define SER_ARG1_PARITY_MASK     0b11
 
 #define DBG_TAG_STR 0
 
@@ -31,10 +43,10 @@
 #define SOCK_STAT_CONNECTED 2
 #define SOCK_STAT_ERROR     3
 
-#define SOCK_ERR_ABRT       (0 << 5)
-#define SOCK_ERR_RST        (1 << 5)
-#define SOCK_ERR_CLSD       (2 << 5)
-#define SOCK_ERR_OTHER      (7 << 5)
+#define SOCK_ERR_ABRT  (0 << 5)
+#define SOCK_ERR_RST   (1 << 5)
+#define SOCK_ERR_CLSD  (2 << 5)
+#define SOCK_ERR_OTHER (7 << 5)
 
 struct net_buf {
     uint8_t        *data;
@@ -115,3 +127,5 @@ struct net_tcpip_send_raw_args {
     uint8_t           *data;
     uint16_t           size;
 };
+
+void net_serial_did_receive();

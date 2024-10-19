@@ -28,8 +28,8 @@
 #include "wifi.h"
 
 extern void webdav_init();
-extern void screen_task(void *);
 extern void config_task(void *);
+extern void serial_task(void *);
 
 QueueHandle_t g_scr_dat_queue;
 
@@ -118,4 +118,6 @@ void app_main(void)
 #if CONFIG_X_USB_HOST_ENABLE
     xTaskCreate(usb_task, "USB", 4096, NULL, 2, NULL);
 #endif
+
+    xTaskCreate(serial_task, "Serial", 4096, NULL, 1, NULL);
 }

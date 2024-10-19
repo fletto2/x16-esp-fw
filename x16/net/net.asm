@@ -221,7 +221,7 @@ net_poll .proc
 	.if emu == 0
 	lda #1
 	sta spi_mutex
-	#enable_cs
+	#enable_cs_autotx
 
 	; CMD = Rd_BUF
 	lda #2
@@ -235,6 +235,10 @@ net_poll .proc
 	; DUMMY = 0
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
+
+	; Start auto-tx
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
 
 	ldx #0
 	ldy #4

@@ -56,6 +56,25 @@ menu "Firmware Options"
             int "Handshake"
     endmenu
 
+    menu "RS-232 GPIO"
+        config X_GPIO_TX
+            int "TX"
+        config X_GPIO_RX
+            int "RX"
+        config X_GPIO_RTS
+            int "RTS"
+        config X_GPIO_CTS
+            int "CTS"
+        config X_GPIO_RI
+            int "RI"
+        config X_GPIO_DSR
+            int "DSR"
+        config X_GPIO_DTR
+            int "DTR"
+        config X_GPIO_DCD
+            int "DCD"
+    endmenu
+
     config X_GPIO_CDONE
         int "CDONE pin"
         default 0
