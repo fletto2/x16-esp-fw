@@ -13,6 +13,7 @@
 #include <lwip/raw.h>
 #include <lwip/tcp.h>
 #include <lwip/tcpip.h>
+#include <lwip/udp.h>
 #include <sys/param.h>
 
 #include "defs.h"
@@ -45,6 +46,9 @@ void net_serial_did_receive();
 err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
 void  net_tcp_err_fn(void *arg, err_t err);
 err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len);
+
+void    net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, uint16_t port);
+uint8_t net_sock_udp_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t len, uint16_t *size_out);
 
 void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg);
 
@@ -310,6 +314,13 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         break;
     case NET_SOCK_SERIAL:
         return serial_set_params(arg0, arg1);
+    case NET_SOCK_UDP:
+        LOCK_TCPIP_CORE();
+        s->udp_pcb = udp_new();
+        udp_bind(s->udp_pcb, IP_ANY_TYPE, (uint16_t)arg0 | ((uint16_t)arg1 << 8));
+        udp_recv(s->udp_pcb, net_udp_recv_fn, s);
+        UNLOCK_TCPIP_CORE();
+        break;
     default:
         return 1;
     }
@@ -332,6 +343,11 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
         LOCK_TCPIP_CORE();
         if ((s->status & SOCK_STAT_CONNECTED) != 0)
             tcp_close(s->tcp_pcb);
+        UNLOCK_TCPIP_CORE();
+        break;
+    case NET_SOCK_UDP:
+        LOCK_TCPIP_CORE();
+        udp_remove(s->udp_pcb);
         UNLOCK_TCPIP_CORE();
         break;
     case NET_SOCK_INVALID:
@@ -499,6 +515,8 @@ uint8_t net_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 
     if (s->type == NET_SOCK_SERIAL)
         return net_sock_serial_recv(net, socket, data, len, size_out);
+    if (s->type == NET_SOCK_UDP)
+        return net_sock_udp_recv(net, socket, data, len, size_out);
 
     *size_out = 0;
     while (left > 0) {
@@ -597,4 +615,74 @@ void net_serial_did_receive()
 
         xSemaphoreGive(s->socklock);
     }
+}
+
+void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_addr_t *addr, uint16_t port)
+{
+    struct net_socket *s = (struct net_socket *)arg;
+    struct net_buf    *buf = malloc(sizeof(struct net_buf));
+    size_t             buf_len = pb->len + sizeof(struct net_ip) + 2;
+
+    if (buf == NULL) {
+        LOG(net, "failed to allocate udp net_buf");
+        pbuf_free(pb);
+    }
+
+    buf->data = malloc(buf_len);
+    if (buf->data == NULL) {
+        LOG(net, "failed to allocate udp buffer data");
+        free(buf);
+        pbuf_free(pb);
+        return;
+    }
+
+    buf->len = buf_len;
+    buf->next = NULL;
+
+    memcpy(buf->data, addr, sizeof(struct net_ip));
+    memcpy(buf->data + sizeof(struct net_ip), &port, 2);
+    memcpy(buf->data + sizeof(struct net_ip) + 2, pb->payload, pb->len);
+
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    if (s->btail != NULL)
+        s->btail->next = buf;
+    s->btail = buf;
+
+    if (s->bhead == NULL)
+        s->bhead = buf;
+
+    s->status |= SOCK_STAT_HAS_DATA;
+    net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
+
+    pbuf_free(pb);
+}
+
+uint8_t net_sock_udp_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t len, uint16_t *size_out)
+{
+    struct net_socket *s = &net->s[socket];
+    struct net_buf    *buf = s->bhead;
+    uint16_t           received = 0;
+
+    *size_out = 0;
+    if (buf == NULL)
+        return 0;
+
+    received = MIN(buf->len, len);
+    memcpy(data, buf->data, received);
+    *size_out = received;
+
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    s->bhead = buf->next;
+
+    if (s->bhead == NULL) {
+        s->btail = NULL;
+        s->status &= ~SOCK_STAT_HAS_DATA;
+        net_sock_update_status(s);
+    }
+    xSemaphoreGive(s->socklock);
+
+    free(buf);
+
+    return 0;
 }

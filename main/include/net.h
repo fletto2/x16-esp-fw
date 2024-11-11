@@ -15,6 +15,7 @@
 #define NET_SOCK_TCP     1
 #define NET_SOCK_DBG     2
 #define NET_SOCK_SERIAL  3
+#define NET_SOCK_UDP     4
 #define NET_SOCK_INVALID 0xFF
 
 #define SER_ARG0_BAUD_SHIFT      0
@@ -25,7 +26,7 @@
 #define SER_ARG0_DATA_BITS_MASK  0b11
 #define SER_ARG1_STOP_BITS_SHIFT 0
 #define SER_ARG1_STOP_BITS_MASK  0b11
-#define SER_ARG1_PARITY_SHIFT    1
+#define SER_ARG1_PARITY_SHIFT    2
 #define SER_ARG1_PARITY_MASK     0b11
 
 #define DBG_TAG_STR 0
@@ -64,6 +65,7 @@ struct net_socket {
     union {
         struct raw_pcb *raw_pcb;
         struct tcp_pcb *tcp_pcb;
+        struct udp_pcb *udp_pcb;
     };
     uint8_t           id;
     uint8_t           type;
