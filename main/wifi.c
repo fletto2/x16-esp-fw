@@ -118,6 +118,10 @@ void wifi_configure(char *ssid, char *password)
     if (res != ESP_OK)
         goto fail;
 
+    res = esp_wifi_set_ps(WIFI_PS_NONE);
+    if (res != ESP_OK)
+        goto fail;
+
     s_retry_num = 0;
     res = esp_wifi_start();
     if (res != ESP_OK)
