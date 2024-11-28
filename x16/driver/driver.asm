@@ -20,6 +20,8 @@ driver	.block
         ram_bank = 0
         rom_bank = 1
 	bank_save = $93
+	mousey = $a888
+	mousex = $a886
 
         .section code
 spi_init:
@@ -664,6 +666,73 @@ spi_get_mouse .block
 
 	; Disable CS
 	#disable_cs
+	nop
+	nop
+	nop
+
+	; Enable CS
+	#enable_cs
+	; Read absolute mouse position
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+	; ADDR = 15
+	lda #15
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	beq +
+
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta mousex
+
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta mousex + 1
+
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta mousey
+
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta mousey + 1
+
+	; Disable CS
+	#disable_cs
+	nop
+	nop
+	nop
+
+	; Enable CS
+	#enable_cs
+	; Clear "absolute mouse position valid" byte
+	; CMD = Wr_BUF
+	lda #1
+	sta VERA_SPI_DATA
+	; ADDR = 15
+	lda #15
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+
+	; Disable CS
++	#disable_cs
 	nop
 	nop
 	nop

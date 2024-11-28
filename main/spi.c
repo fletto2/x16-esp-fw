@@ -87,6 +87,7 @@ static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t
         g_reset_byte = 0;
     }
 
+    // Load next key and reset byte
     buf[0] = 0;
     buf[1] = g_reset_byte;
     xQueueReceiveFromISR(g_key_queue, &buf, NULL);
@@ -122,14 +123,21 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
     return true;
 }
 
-// Only shared register writes are to Keyboard LEDs currently
 static bool IRAM_ATTR cb_buffer_rx(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
-    struct hid_event hid_event = {
-        .event = HID_EVENT_SET_LIGHTS,
-    };
-    spi_slave_hd_read_buffer(SPI2_HOST, 14, (uint8_t *)&hid_event.arg, 1);
-    xQueueSendFromISR(g_hid_event_queue, &hid_event, NULL);
+    static uint8_t last_lights = 0;
+    uint8_t        lights;
+
+    spi_slave_hd_read_buffer(SPI2_HOST, 14, &lights, 1);
+
+    if (last_lights != lights) {
+        struct hid_event hid_event = {
+            .event = HID_EVENT_SET_LIGHTS,
+            .arg = (void *)(uint64_t)lights
+        };
+        last_lights = lights;
+        xQueueSendFromISR(g_hid_event_queue, &hid_event, NULL);
+    }
 
     return true;
 }
