@@ -10,14 +10,12 @@
 #include "defs.h"
 #include "esp_log.h"
 #include "hid.h"
-#include "rdp65.h"
+#include "remote.h"
 
-void rdp65_udp_recv(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_addr_t *addr, uint16_t port)
+void remote_udp_recv(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_addr_t *addr, uint16_t port)
 {
     uint8_t              one = 1;
-    struct rdp65_report *report = pb->payload;
-
-    LOG(rdp65, "report: x %u, y %u, key %u", report->x, report->y, report->key);
+    struct remote_report *report = pb->payload;
 
     if (report->key != 0)
         xQueueSend(g_key_queue, &report->key, 3);
@@ -32,13 +30,13 @@ void rdp65_udp_recv(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_ad
     pbuf_free(pb);
 }
 
-static struct udp_pcb *s_rdp65_pcb;
+static struct udp_pcb *s_remote_pcb;
 
-void rdp65_init()
+void remote_init()
 {
     LOCK_TCPIP_CORE();
-    s_rdp65_pcb = udp_new();
-    udp_bind(s_rdp65_pcb, IP_ANY_TYPE, RDP65_PORT);
-    udp_recv(s_rdp65_pcb, rdp65_udp_recv, NULL);
+    s_remote_pcb = udp_new();
+    udp_bind(s_remote_pcb, IP_ANY_TYPE, REMOTE_PORT);
+    udp_recv(s_remote_pcb, remote_udp_recv, NULL);
     UNLOCK_TCPIP_CORE();
 }

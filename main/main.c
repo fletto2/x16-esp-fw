@@ -23,7 +23,7 @@
 #include "dos.h"
 #include "flash.h"
 #include "hid.h"
-#include "rdp65.h"
+#include "remote.h"
 #include "sd.h"
 #include "spi.h"
 #include "wifi.h"
@@ -122,5 +122,5 @@ void app_main(void)
 
     xTaskCreate(serial_task, "Serial", 4096, NULL, 1, NULL);
 
-    rdp65_init();
+    remote_init();
 }
