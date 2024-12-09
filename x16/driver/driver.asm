@@ -134,6 +134,7 @@ af06_set_leds:
 	jsr spi_set_leds
 	bra af06_done
 af06_nomutex:
+	stz $af05
 	plp
 	pla
 	sta rom_bank
