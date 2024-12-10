@@ -5,6 +5,7 @@
 #include <freertos/queue.h>
 
 #include "defs.h"
+#include "esp_log.h"
 #include "hid.h"
 
 static void boot_mouse_remove(struct hid *dev);
@@ -24,7 +25,10 @@ static void boot_mouse_handle_report(
     g_mouse_evt[g_cur_mouse_evt].bt = dev->report_buf[0] | (1 << 3);
     g_mouse_evt[g_cur_mouse_evt].dx += (int8_t)dev->report_buf[1];
     g_mouse_evt[g_cur_mouse_evt].dy += -(int8_t)dev->report_buf[2];
-    g_mouse_evt[g_cur_mouse_evt].dw += -(int8_t)dev->report_buf[3];
+    if (report_len >= 4)
+        g_mouse_evt[g_cur_mouse_evt].dw += -(int8_t)dev->report_buf[3];
+    else
+        g_mouse_evt[g_cur_mouse_evt].dw = 0;
     g_mouse_evt[g_cur_mouse_evt].changed = true;
 }
 

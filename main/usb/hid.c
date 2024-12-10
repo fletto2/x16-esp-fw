@@ -57,12 +57,12 @@ static void usb_hid_set_report(
 }
 
 void usb_hid_handle_driver_event(
-    hid_host_device_handle_t      hid_device_handle,
+    hid_host_device_handle_t      hid_dev_handle,
     const hid_host_driver_event_t event,
     void                         *arg)
 {
     hid_host_dev_params_t dev_params;
-    hid_host_device_get_params(hid_device_handle, &dev_params);
+    hid_host_device_get_params(hid_dev_handle, &dev_params);
 
     switch (event) {
     case HID_HOST_DRIVER_EVENT_CONNECTED: {
@@ -77,7 +77,7 @@ void usb_hid_handle_driver_event(
 
         *dev = (struct hid) {
             .set_report = usb_hid_set_report,
-            .host_data = hid_device_handle
+            .host_data = hid_dev_handle
         };
 
         if (hid_device_init(dev, dev_params.sub_class, dev_params.proto)) {
@@ -85,9 +85,9 @@ void usb_hid_handle_driver_event(
                 .callback = usb_hid_handle_interface_event,
                 .callback_arg = dev,
             };
-            hid_host_device_open(hid_device_handle, &dev_config);
-            hid_class_request_set_protocol(hid_device_handle, HID_REPORT_PROTOCOL_BOOT);
-            hid_host_device_start(hid_device_handle);
+            hid_host_device_open(hid_dev_handle, &dev_config);
+            hid_class_request_set_protocol(hid_dev_handle, HID_REPORT_PROTOCOL_BOOT);
+            hid_host_device_start(hid_dev_handle);
 
             struct hid_event hid_event = {
                 .event = HID_EVENT_REGISTER_DEVICE,
