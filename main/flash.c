@@ -356,9 +356,9 @@ void flash_task(void *arg)
             }
 
             addr = 0;
-            left = 104156;
+            left = 131072;
+            cnt = 8192;
             while (left != 0) {
-                cnt = MIN(left, 8192);
                 res = esp_flash_read(s_chip, fw_bin, addr, cnt);
                 httpd_resp_send_chunk(s_req, fw_bin, cnt);
                 left -= cnt;
