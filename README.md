@@ -63,6 +63,12 @@ You can also dump the existing VERA firmware using:
 caly vera --download VERA_OUT.BIN
 ```
 
+#### Remote control mode
+You can control your X16's mouse and keyboard remotely from another computer using caly:
+```
+caly remote
+```
+
 #### SMB Shares, USB Mass Storage, and Multiple DOS Devices
 
 If you assign Calypso to multiple device numbers in the X16 control panel,
