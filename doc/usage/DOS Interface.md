@@ -68,7 +68,7 @@ And this table shows which of the standard commands are supported:
 | RENAME-PARTITION | `R-P:`_new_name_`=`_old_name_                         | Rename a partition              | not yet |
 | SCRATCH          | `S`[_path_]`:`_pattern_[`,`...]                       | Delete files                    | yes   |
 | SWAP             | `S-`{`8`&#x7c;`9`&#x7c;`D`}                           | Change primary address          | never |
-| TELL             | `T` _channel_                                         | Return the current position within a file and the file's size; channel arg is binary | not yet |
+| TELL             | `T` _channel_                                         | Return the current position within a file and the file's size; channel arg is binary | yes |
 | TIME READ ASCII  | `T-RA`                                                | Read Time/Date (ASCII)          | never |
 | TIME READ BCD    | `T-RB`                                                | Read Time/Date (BCD)            | never |
 | TIME READ DECIMAL| `T-RD`                                                | Read Time/Date (Decimal)        | never |

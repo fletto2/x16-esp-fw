@@ -24,7 +24,6 @@ typedef struct {
     file_t               file;
     struct smb2_context *ctx;
     struct smb2fh       *f;
-    size_t               read;
 } smb_file_t;
 
 typedef struct {
@@ -120,7 +119,6 @@ dos_status_t smb_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, fil
         .seek = smb_file_seek,
     };
     file->ctx = smb_fs->ctx;
-    file->read = 0;
     *out = NULL;
 
     flags = 0;
@@ -270,7 +268,7 @@ dos_status_t smb_file_read(file_t *file, channel_t *chan)
     smb_file_t *smb_file = (smb_file_t *)file;
     size_t      cnt;
 
-    cnt = MIN(chan->len - smb_file->read, 32768);
+    cnt = MIN(chan->len - chan->pos, 32768);
     if (cnt == 0)
         return DOS_OK;
 
@@ -285,7 +283,6 @@ dos_status_t smb_file_read(file_t *file, channel_t *chan)
         LOG(smb, "failed to read file: %d", res);
         return DOS_ERR(NOT_READY);
     }
-    smb_file->read += res;
     chan->buflen = res;
     return DOS_OK;
 }

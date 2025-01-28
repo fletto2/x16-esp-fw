@@ -21,7 +21,6 @@ struct vfs_fs {
 typedef struct {
     file_t file;
     int    fd;
-    size_t read;
 } vfs_file_t;
 
 typedef struct {
@@ -126,7 +125,6 @@ dos_status_t vfs_fs_open(fs_t *fs_in, char *name, uint8_t mode, bool overwrite, 
     char          *vfs_name = vfs_get_name(fs, name);
     int            res, flags;
 
-    file->read = 0;
     file->file = (file_t) {
         .close = vfs_file_close,
         .read = vfs_file_read,
@@ -265,7 +263,7 @@ dos_status_t vfs_file_read(file_t *file, channel_t *chan)
     vfs_file_t *vfs_file = (vfs_file_t *)file;
     size_t      cnt;
 
-    cnt = MIN(chan->len - vfs_file->read, 32768);
+    cnt = MIN(chan->len - chan->pos, 32768);
     if (cnt == 0)
         return DOS_OK;
 
@@ -280,7 +278,6 @@ dos_status_t vfs_file_read(file_t *file, channel_t *chan)
         LOG(vfs, "failed to read file: %d", errno);
         return DOS_ERR(NOT_READY);
     }
-    vfs_file->read += res;
     chan->buflen = res;
     return DOS_OK;
 }

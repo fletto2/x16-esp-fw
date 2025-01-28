@@ -618,10 +618,38 @@ static void vdev_handle_command(struct vdev *vdev)
         if (!vdev_ensure_fs_mounted(vdev))
             return;
 
-        if (chan->file != NULL && chan->mode != 0)
+        if (chan->file != NULL && chan->mode != 0) {
             vdev_set_status(vdev, chan->file->seek(chan->file, pos));
-        else
+            chan->pos = pos;
+            // Set bufpos to buflen to cause any future reads to refill the buffer
+            chan->bufpos = chan->buflen;
+        } else {
             vdev_set_status(vdev, DOS_ERR(NOT_READY));
+        }
+    } else CHECK_DOS_CMD_B("T") {
+        channel_t *chan;
+
+        if (vdev->cur_chan->pos < 2) {
+            vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));
+            return;
+        }
+
+        chan = vdev->chans + vdev->cur_chan->name[1];
+        if (!vdev_ensure_fs_mounted(vdev))
+            return;
+
+        // If TELL succeeds, 07,pppppppp ssssssss,00,00 is returned on the command channel,
+        // where pppppppp is a hexadecimal representation of the position,
+        // and ssssssss is a hexadecimal representation of the file's size.
+        if (chan->file != NULL && chan->mode != 0) {
+            int len = snprintf((char *)vdev->chans[15].buf, 81, "07,%08lx %08lx,00,00\x0D",
+                chan->pos,
+                chan->len);
+            vdev->chans[15].buflen = (uint32_t)len;
+            vdev->chans[15].bufpos = 0;
+        } else {
+            vdev_set_status(vdev, DOS_ERR(NOT_READY));
+        }
     } else {
         LOG(dos, "unknown command: \"%s\"", vdev->cur_chan->name);
         vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));
