@@ -15,7 +15,6 @@ $(BUILD)/net.bin: $(BUILD) $(NET_SRC)
 
 $(BUILD)/net_emu.bin: $(BUILD) $(NET_SRC)
 	$(AS) $(ASFLAGS) -Demu=1 -b -o $@ $(NET_SRC)
-	cp $(BUILD)/net_emu.bin ~/src/x16/gmterm/net.bin
 
 $(BUILD)/cfg.prg: $(BUILD) $(CFG_SRC)
 	$(AS) $(ASFLAGS) -l $(BUILD)/cfg.sym -L $(BUILD)/cfg.list -o $@ $(CFG_SRC)
