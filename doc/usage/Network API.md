@@ -80,7 +80,10 @@ Opens a socket.
 ```
 r1..r9l - IP address (see above)
 r9h     - Socket
-r10h    - Socket type
+r10l    - Socket type
+r10h    - arg0 / target socket L
+r11l    - arg1 / target socket H
+
 ```
 ##### Return values
 ```
