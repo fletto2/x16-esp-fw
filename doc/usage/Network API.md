@@ -43,7 +43,9 @@ Types of sockets include:
 | SOCK_RAW     | 0     |
 | SOCK_TCP     | 1     |
 | SOCK_DBG     | 2     |
-| SOCK_INVALID | 3-255 |
+| SOCK_SERIAL  | 3     |
+| SOCK_UDP     | 4     |
+| SOCK_INVALID | 5-255 |
 
 ##### SOCK_RAW  
 `SOCK_RAW` sockets are raw IP sockets. Data sent to a `SOCK_RAW` socket must not include the IP header. Data received from a `SOCK_RAW` socket will include the IP header, however.
@@ -69,6 +71,36 @@ Data sent to a `SOCK_DBG` socket takes consists of a one-byte "tag", followed by
 `DBG_BASE_HEX` = 0
 `DBG_BASE_DEC` = 1
 
+##### SOCK_SERIAL
+A socket of type `SOCK_SERIAL` controls the RS-232 interface of Calypso.
+
+```
+arg0
+-----xxx: Baudrate 0-7      9600 / 19200 / 38400 / 57600 / 115200 / 230400 / 460800 / 921600
+---xx---: Flow control 0-3  none / SW / HW(CTS_RTS)
+-xx-----: Data bits 0-3     5 / 6 / 7 / 8
+
+arg1
+------xx: Stop bits 0-3     1 / 1.5 / 2
+----xx--: Parity bits 0-3   disable / even / odd
+```
+
+Pinout
+
+| Feature   | RS-232 | ESP pin | EV2   | Notes                      |
+|-----------|--------|---------|-------|----------------------------|
+| TX (out)  | T1     | 10      | USER4 | OK                         |
+| DTR (out) | T2     | 23      | SCL2  | Unused. RTSC in schematics |
+| RTS (out) | T3     | 7       | USER3 | OK. DTRC in schematics     |
+| RX (in)   | R1     | 11      | USER5 | OK                         |
+| DSR (in)  | R2     | 6       | USER2 | Unused                     |
+| CTS (in)  | R3     | 5       | USER1 | OK                         |
+| DCD (in)  | R4     | 24      | SDA2  | Unused                     |
+| RI (in)   | R5     | 4       | USER0 | Unused                     |
+
+##### SOCK_UDP
+UDP socket
+
 #### Result codes
 TBD
 
@@ -83,7 +115,6 @@ r9h     - Socket
 r10l    - Socket type
 r10h    - arg0 / target socket L
 r11l    - arg1 / target socket H
-
 ```
 ##### Return values
 ```
