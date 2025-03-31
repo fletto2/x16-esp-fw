@@ -115,8 +115,13 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     static uint16_t    num_bytes = 0;
     struct net_socket *s = (struct net_socket *)arg;
 
-    if (pb == NULL)
+    if (pb == NULL) {
+        xSemaphoreTake(s->socklock, portMAX_DELAY);
+        s->status &= ~SOCK_STAT_CONNECTED;
+        net_sock_update_status(s);
+        xSemaphoreGive(s->socklock);
         return ERR_OK;
+    }
 
     net_sock_add_pbuf(s, pb);
     tcp_recved(pcb, pb->len);
