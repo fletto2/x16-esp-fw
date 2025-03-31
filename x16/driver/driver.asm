@@ -277,9 +277,7 @@ spi_txrx:
 	clc
 	pla
 	sta ieee_status
-	beq +
-	sec
-+	stz spi_mutex
+	stz spi_mutex
 	#BANKING_END
 	jmp ext_ret
 
