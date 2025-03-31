@@ -642,7 +642,7 @@ static void vdev_handle_command(struct vdev *vdev)
         // where pppppppp is a hexadecimal representation of the position,
         // and ssssssss is a hexadecimal representation of the file's size.
         if (chan->file != NULL && chan->mode != 0) {
-            int len = snprintf((char *)vdev->chans[15].buf, 81, "07,%08lx %08lx,00,00\x0D",
+            int len = snprintf((char *)vdev->chans[15].buf, 81, "07,%08lX %08lX,00,00\x0D",
                 chan->pos,
                 chan->len);
             vdev->chans[15].buflen = (uint32_t)len;
