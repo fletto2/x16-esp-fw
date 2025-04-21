@@ -71,7 +71,7 @@ net_send .proc
         sta VERA_SPI_DATA
 
         ; Send data
--	ldx #$ff
+-	ldx #$00
 	ldy #0
 	lda net.send.buf_sz + 1
 	beq +
