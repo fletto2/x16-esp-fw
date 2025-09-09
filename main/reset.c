@@ -12,7 +12,7 @@
 #include "wifi.h"
 
 void do_reset();
-void reset_loop();
+void reset_init();
 void default_cfg();
 void reload_cfg();
 
@@ -52,9 +52,9 @@ static void IRAM_ATTR reset_isr(void *arg)
         s_not_started = false;
         BaseType_t higher_priority_task_woken = pdFALSE;
         xTaskNotifyIndexedFromISR(
-            g_reset_task,
-            RESET_MAILBOX,
-            RESET_MSG_RESET,
+            g_lp_task,
+            LP_MAILBOX,
+            LP_RESET_MSG_RESET,
             eSetValueWithoutOverwrite,
             &higher_priority_task_woken);
         portYIELD_FROM_ISR(higher_priority_task_woken);
@@ -65,16 +65,16 @@ static void IRAM_ATTR reset_isr(void *arg)
         s_not_started = false;
         BaseType_t higher_priority_task_woken = pdFALSE;
         xTaskNotifyIndexedFromISR(
-            g_reset_task,
-            RESET_MAILBOX,
-            RESET_MSG_RESET,
+            g_lp_task,
+            LP_MAILBOX,
+            LP_RESET_MSG_RESET,
             eSetValueWithoutOverwrite,
             &higher_priority_task_woken);
         portYIELD_FROM_ISR(higher_priority_task_woken);
     }
 }
 
-void reset_task(void *arg)
+void reset_init()
 {
     s_startup_timer = xTimerCreate("", 100, pdFALSE, NULL, startup_timer_callback);
     gpio_set_intr_type(CONFIG_X_GPIO_RESET, GPIO_INTR_ANYEDGE);
@@ -86,37 +86,40 @@ void reset_task(void *arg)
 
     spi_start();
     do_reset();
-    reset_loop();
 }
 
-void reset_loop()
+void reset_handle_msg(uint32_t msg)
 {
-    bool stopped = false;
-    while (true) {
-        uint32_t msg = ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY);
-        switch (msg) {
-        case RESET_MSG_START:
-            spi_start();
-            stopped = false;
-            break;
-#if CONFIG_X_VERA_FLASH_ENABLE
-        case RESET_MSG_STOP_FLASH:
-            spi_end();
-            xTaskNotifyIndexed(g_flash_task, FLASH_MAILBOX, FLASH_MSG_ACK, eSetValueWithOverwrite);
-            stopped = true;
-            continue;
-#endif
-        case RESET_MSG_RESET:
-            if (!stopped) {
-                spi_end();
-                spi_start();
-                break;
-            }
-        default:
-            continue;
-        }
-
+    switch (msg) {
+    case LP_RESET_MSG_RESET:
+        spi_end();
+        spi_start();
         do_reset();
+        break;
+    case LP_RESET_MSG_START_SOFT:
+        g_reset_byte = 1;
+        lp_task_wait_for(LP_RESET_MSG_CONT_SOFT);
+
+        xTaskNotifyIndexed(g_dos_task,
+            DOS_MAILBOX,
+            DOS_MSG_STOP_LP,
+            eSetValueWithOverwrite);
+        lp_task_wait_for(LP_MSG_ACK);
+
+        spi_end();
+        spi_start();
+
+        xTaskNotifyIndexed(g_dos_task,
+            DOS_MAILBOX,
+            DOS_MSG_START,
+            eSetValueWithOverwrite);
+
+        g_reset_byte = 2;
+        spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)&g_reset_byte, 1);
+
+        break;
+    default:
+        break;
     }
 }
 
@@ -129,8 +132,8 @@ void do_reset()
 #if CONFIG_X_DOS_ENABLE
     while (g_dos_task == NULL)
         vTaskDelay(1);
-    xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_RESET, eSetValueWithOverwrite);
-    assert(ulTaskNotifyTakeIndexed(RESET_MAILBOX, pdTRUE, portMAX_DELAY) == RESET_MSG_ACK);
+    xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_LP, eSetValueWithOverwrite);
+    lp_task_wait_for(LP_MSG_ACK);
 #endif
 
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);

@@ -52,20 +52,11 @@ void device_exec(struct device *dev)
         case DOS_MSG_START:
         case DOS_MSG_RESET:
             break;
-#if CONFIG_X_VERA_FLASH_ENABLE
-        case DOS_MSG_STOP_FLASH:
+        case DOS_MSG_STOP_LP:
             xTaskNotifyIndexed(
-                g_flash_task,
-                FLASH_MAILBOX,
-                FLASH_MSG_ACK,
-                eSetValueWithOverwrite);
-            continue;
-#endif
-        case DOS_MSG_STOP_RESET:
-            xTaskNotifyIndexed(
-                g_reset_task,
-                RESET_MAILBOX,
-                RESET_MSG_ACK,
+                g_lp_task,
+                LP_MAILBOX,
+                LP_MSG_ACK,
                 eSetValueWithOverwrite);
             continue;
         default:
@@ -86,20 +77,11 @@ void device_exec(struct device *dev)
 
         xTaskNotifyStateClearIndexed(NULL, DOS_MAILBOX);
         switch (msg) {
-#if CONFIG_X_VERA_FLASH_ENABLE
-        case DOS_MSG_STOP_FLASH:
+        case DOS_MSG_STOP_LP:
             xTaskNotifyIndexed(
-                g_flash_task,
-                FLASH_MAILBOX,
-                FLASH_MSG_ACK,
-                eSetValueWithOverwrite);
-            break;
-#endif
-        case DOS_MSG_STOP_RESET:
-            xTaskNotifyIndexed(
-                g_reset_task,
-                RESET_MAILBOX,
-                RESET_MSG_ACK,
+                g_lp_task,
+                LP_MAILBOX,
+                LP_MSG_ACK,
                 eSetValueWithOverwrite);
             break;
         }

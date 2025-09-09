@@ -1,6 +1,7 @@
 ; vim: set syntax=64tass
 ; SPDX-License-Identifier: MIT
 
+
 	.align $4000
 driver	.block
 	.logical $c000
@@ -669,6 +670,7 @@ spi_get_mouse .block
 	nop
 	nop
 
+absolute_mouse:
 	; Enable CS
 	#enable_cs
 	; Read absolute mouse position
@@ -686,9 +688,16 @@ spi_get_mouse .block
 	stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
-	beq +
+	; bit 0 = absolute mouse position available
+	; bit 7 = Calypso wants to access I2C
+	beq ++
+	bpl +
+	; Disable CS
+	#disable_cs
+	jsr i2c_access
+	rts
 
-	stz VERA_SPI_DATA
++   stz VERA_SPI_DATA
 	#wait_busy_or_nop
 	lda VERA_SPI_DATA
 	sta mousex
@@ -776,6 +785,132 @@ spi_set_leds .block
 	#disable_cs
 	rts
 	.endblock
+
+; Called when Calypso indicates it wants access to I2C.
+; An arbitrary number of I2C reads and writes, and delays
+; can be done until we return
+i2c_access .block
+	; Enable CS
+	#enable_cs
+	; Read I2C address, register offset, and register value
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+	; ADDR = 16
+	lda #16
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+
+    ; I2C register value
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+
+	; I2C register offset
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	ldy VERA_SPI_DATA
+
+	; I2C device address
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+
+	pha
+	#disable_cs
+	pla
+	ldx VERA_SPI_DATA
+	bmi i2c_wr
+
+i2c_rd  jsr i2c_read_byte
+    bra i2c_cont
+i2c_wr  jsr i2c_write_byte
+i2c_cont
+    ; Set "waiting toggle" bit in register 15, and set register 16
+    ; to I2C register value just read
+    pha
+    ; Enable CS
+    #enable_cs
+    ; CMD = Wr_BUF
+	lda #1
+	sta VERA_SPI_DATA
+	; ADDR = 15
+	#wait_busy_or_nop
+	lda #15
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; Waiting toggle bit
+	#wait_busy_or_nop
+	lda #%11000000
+	sta VERA_SPI_DATA
+	#wait_busy_or_nop
+	; I2C register value
+	pla
+	sta VERA_SPI_DATA
+	#wait_busy_or_nop
+	; Disable CS
+	#disable_cs
+
+    ; Trigger CMDA to tell Calypso we've done the I2C access
+    nop
+    nop
+    nop
+	; Enable CS
+	#enable_cs
+	; CMD = CMDA
+	lda #$A
+	sta VERA_SPI_DATA
+	; ADDR = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	; DATA = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; Disable CS
+	#disable_cs
+    nop
+    nop
+    nop
+
+i2c_wait ; Enable CS
+    #enable_cs
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+	; ADDR = 15
+	lda #15
+	sta VERA_SPI_DATA
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	; DATA = waiting toggle bit
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+
+	; Disable CS
+	#disable_cs
+
+	bit VERA_SPI_DATA
+	bvs i2c_wait        ; waiting toggle is still set, wait some more
+	bpl i2c_done        ; Calypso wants I2C bit is not set, we're done
+
+	; More I2C access required
+	jmp i2c_access
+
+i2c_done rts
+.endblock
+
+.include "i2c.asm"
+
         .endsection
 
         .section jmptab

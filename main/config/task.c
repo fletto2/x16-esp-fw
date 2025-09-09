@@ -201,6 +201,23 @@ fail:
     LOG(config, "nvs operation failed during config_nvs_update_repeat: %s", esp_err_to_name(res));
 }
 
+void config_nvs_update_ntp(nvs_handle_t nvs)
+{
+    esp_err_t res;
+
+    res = nvs_set_u16(nvs, "utc_min_offs", (uint16_t)g_config.utc_minute_offset);
+    if (res != ESP_OK)
+        goto fail;
+
+    res = nvs_set_u32(nvs, "sync_time", (uint32_t)g_config.synchronize_time);
+    if (res != ESP_OK)
+        goto fail;
+
+    return;
+fail:
+    LOG(config, "nvs operation failed during config_nvs_update_ntp: %s", esp_err_to_name(res));
+}
+
 void config_nvs_update(nvs_handle_t nvs)
 {
     esp_err_t res;
@@ -209,6 +226,7 @@ void config_nvs_update(nvs_handle_t nvs)
     config_nvs_update_hostname(nvs);
     config_nvs_update_log(nvs);
     config_nvs_update_repeat(nvs);
+    config_nvs_update_ntp(nvs);
 
     res = nvs_commit(nvs);
     if (res != ESP_OK)

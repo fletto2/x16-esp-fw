@@ -5,6 +5,8 @@
 #include <driver/spi_slave.h>
 #include <driver/spi_slave_hd.h>
 #include <esp_log.h>
+#include <esp_netif.h>
+#include <esp_netif_sntp.h>
 #include <rom/ets_sys.h>
 
 #include <hal/spi_hal.h>
@@ -12,6 +14,8 @@
 #include <soc/spi_struct.h>
 
 #include "defs.h"
+#include "esp_netif_defaults.h"
+#include "hal/spi_types.h"
 #include "hid.h"
 #include "net.h"
 
@@ -26,6 +30,15 @@
 // 9      - Always $42, used for detecting if Calypso is present
 // 10-13  - Socket statuses
 // 14     - Keyboard LEDS
+// 15     -
+//      bit 0 = absolute mouse position available
+//      bit 5 = done with I2C
+//      bit 6 = waiting toggle
+//      bit 7 = Calypso wants to access I2C
+// 16-19  - Absolute mouse position, or
+//     16     - I2C register value
+//     17     - I2C register offset
+//     18     - I2C address, bit 7 = write
 
 // cmd byte + padding      [               4 bytes]
 // net_send args + padding [               4 bytes]
@@ -77,9 +90,9 @@ static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t
     static uint8_t buf[2] = { 0, 0 };
     if (buf[1] == 1) {
         xTaskNotifyIndexedFromISR(
-            g_flash_task,
-            FLASH_MAILBOX,
-            FLASH_MSG_CONT_SOFT_RESET,
+            g_lp_task,
+            LP_MAILBOX,
+            LP_RESET_MSG_CONT_SOFT,
             eSetValueWithOverwrite,
             awoken);
         g_reset_byte = 0;
@@ -99,6 +112,7 @@ static bool IRAM_ATTR cb_cmd9(void *arg, spi_slave_hd_event_t *event, BaseType_t
 static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
     struct mouse_event *evt = g_mouse_evt + g_cur_mouse_evt;
+    uint8_t             i2c[1] = { 0 };
     uint8_t             ps2_mouse_packet[5] = { 0 };
 
     ps2_mouse_packet[0] |= evt->bt | ((evt->dx >> 4) & 0b00010000)
@@ -119,6 +133,16 @@ static bool IRAM_ATTR cb_cmdA(void *arg, spi_slave_hd_event_t *event, BaseType_t
     }
 
     spi_slave_hd_write_buffer(SPI2_HOST, 3, ps2_mouse_packet, 5);
+
+    spi_slave_hd_read_buffer(SPI2_HOST, 15, i2c, 1);
+    if (i2c[0] == 0b11000000) {
+        xTaskNotifyIndexedFromISR(
+            g_lp_task,
+            LP_MAILBOX,
+            LP_I2C_MSG_I2C_ACCESS_DONE,
+            eSetValueWithOverwrite,
+            awoken);
+    }
 
     return true;
 }

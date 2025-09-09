@@ -4,6 +4,7 @@
 
 #include <driver/gpio.h>
 #include <driver/spi_common.h>
+#include <driver/spi_slave_hd.h>
 #include <esp_flash_spi_init.h>
 #include <esp_http_server.h>
 #include <esp_log.h>
@@ -12,6 +13,8 @@
 
 #include "defs.h"
 #include "flash.h"
+#include "freertos/idf_additions.h"
+#include "hal/spi_types.h"
 #include "spi.h"
 
 #define SPI_HOST SPI2_HOST
@@ -21,6 +24,7 @@ esp_err_t vera_get(httpd_req_t *req);
 esp_err_t esp32_post(httpd_req_t *req);
 esp_err_t run_post(httpd_req_t *req);
 esp_err_t runh_post(httpd_req_t *req);
+esp_err_t i2c_post(httpd_req_t *req);
 
 const httpd_uri_t VERA_POST = {
     .uri = "/vera.bin",
@@ -57,10 +61,18 @@ const httpd_uri_t RUNH_POST = {
     .user_ctx = NULL
 };
 
-static esp_flash_t *s_chip;
-static httpd_req_t *s_req;
-static uint8_t     *s_vera_fw_dat;
-static size_t       s_vera_fw_len;
+const httpd_uri_t I2C_POST = {
+    .uri = "/i2c",
+    .method = HTTP_POST,
+    .handler = i2c_post,
+    .user_ctx = NULL
+};
+
+static esp_flash_t     *s_chip;
+httpd_req_t            *s_req;
+static uint8_t         *s_vera_fw_dat;
+static size_t           s_vera_fw_len;
+extern union i2c_access i2c_access;
 
 static void flash_vera_begin()
 {
@@ -68,6 +80,7 @@ static void flash_vera_begin()
     spi_bus_config_t              bus_config;
     esp_flash_spi_device_config_t flash_config;
 
+    spi_end();
     gpio_set_level(CONFIG_X_GPIO_RESET, 0);
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
 
@@ -126,6 +139,7 @@ static void flash_vera_end()
         .intr_type = GPIO_INTR_DISABLE,
     };
     gpio_config(&gpio_cfg);
+    spi_start();
 
     LOG_IF(flash, "uninitialized");
 }
@@ -159,9 +173,9 @@ esp_err_t vera_post(httpd_req_t *req)
 
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
-        g_flash_task,
-        FLASH_MAILBOX,
-        FLASH_MSG_START_WRITE_VERA, eSetValueWithOverwrite);
+        g_lp_task,
+        LP_MAILBOX,
+        LP_FLASH_MSG_START_WRITE_VERA, eSetValueWithOverwrite);
 
     return ESP_OK;
 }
@@ -171,9 +185,9 @@ esp_err_t vera_get(httpd_req_t *req)
     LOG_IF(flash, "GET vera.bin");
     httpd_req_async_handler_begin(req, &s_req);
     xTaskNotifyIndexed(
-        g_flash_task,
-        FLASH_MAILBOX,
-        FLASH_MSG_START_READ_VERA, eSetValueWithOverwrite);
+        g_lp_task,
+        LP_MAILBOX,
+        LP_FLASH_MSG_START_READ_VERA, eSetValueWithOverwrite);
 
     return ESP_OK;
 }
@@ -294,9 +308,10 @@ esp_err_t run_post(httpd_req_t *req)
 {
     run_post_base(req);
     xTaskNotifyIndexed(
-        g_flash_task,
-        FLASH_MAILBOX,
-        FLASH_MSG_START_SOFT_RESET, eSetValueWithOverwrite);
+        g_lp_task,
+        LP_MAILBOX,
+        LP_RESET_MSG_START_SOFT,
+        eSetValueWithOverwrite);
     return ESP_OK;
 }
 
@@ -307,14 +322,28 @@ esp_err_t runh_post(httpd_req_t *req)
     return ESP_OK;
 }
 
-void flash_task(void *arg)
+esp_err_t i2c_post(httpd_req_t *req)
+{
+    // 3 bytes POSTed to i2c endpoint:
+    //     0 - I2C register value
+    //     1 - I2C register offset
+    //     2 - I2C address, bit 7 = write
+    int res;
+
+    if ((res = httpd_req_recv(req, (char *)i2c_access.register_access, 3)) < 0) {
+        return ESP_FAIL;
+    }
+
+    httpd_req_async_handler_begin(req, &s_req);
+    xTaskNotifyIndexed(g_lp_task, LP_MAILBOX, LP_I2C_MSG_DO_I2C_ACCESS, eSetValueWithOverwrite);
+
+    return ESP_OK;
+}
+
+void flash_init()
 {
     httpd_config_t config;
     httpd_handle_t server;
-    char          *fw_bin = NULL;
-    size_t         left, addr, cnt;
-    int            res;
-    uint32_t       msg;
 
     config = (httpd_config_t)HTTPD_DEFAULT_CONFIG();
     config.core_id = tskNO_AFFINITY;
@@ -327,115 +356,89 @@ void flash_task(void *arg)
     httpd_register_uri_handler(server, &ESP32_POST);
     httpd_register_uri_handler(server, &RUN_POST);
     httpd_register_uri_handler(server, &RUNH_POST);
+    httpd_register_uri_handler(server, &I2C_POST);
+}
 
-    while (1) {
-        msg = ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY);
-        if (msg != FLASH_MSG_START_SOFT_RESET) {
-            xTaskNotifyIndexed(g_dos_task,
-                DOS_MAILBOX,
-                DOS_MSG_STOP_FLASH,
-                eSetValueWithOverwrite);
-            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
-            xTaskNotifyIndexed(g_reset_task,
-                RESET_MAILBOX,
-                RESET_MSG_STOP_FLASH,
-                eSetValueWithOverwrite);
-            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY) == FLASH_MSG_ACK);
+void flash_handle_msg(uint32_t msg)
+{
+    char  *fw_bin = NULL;
+    size_t left, addr, cnt;
+    int    res;
+
+    xTaskNotifyIndexed(g_dos_task,
+        DOS_MAILBOX,
+        DOS_MSG_STOP_LP,
+        eSetValueWithOverwrite);
+    lp_task_wait_for(LP_MSG_ACK);
+
+    switch (msg) {
+    case LP_FLASH_MSG_START_READ_VERA: {
+        httpd_resp_set_type(s_req, "application/octet-stream");
+
+        flash_vera_begin();
+
+        fw_bin = heap_caps_malloc(8192, MALLOC_CAP_DMA);
+        if (fw_bin == NULL) {
+            LOG(flash, "failed to allocate memory for reading flash");
+            goto done_vera_read;
         }
 
-        switch (msg) {
-        case FLASH_MSG_START_READ_VERA: {
-            httpd_resp_set_type(s_req, "application/octet-stream");
-
-            flash_vera_begin();
-
-            fw_bin = heap_caps_malloc(8192, MALLOC_CAP_DMA);
-            if (fw_bin == NULL) {
-                LOG(flash, "failed to allocate memory for reading flash");
-                goto done_vera_read;
-            }
-
-            addr = 0;
-            left = 131072;
-            cnt = 8192;
-            while (left != 0) {
-                res = esp_flash_read(s_chip, fw_bin, addr, cnt);
-                httpd_resp_send_chunk(s_req, fw_bin, cnt);
-                left -= cnt;
-                addr += cnt;
-            }
-
-        done_vera_read:
-            flash_vera_end();
-            httpd_resp_send_chunk(s_req, NULL, 0);
-            free(fw_bin);
-            break;
-        }
-        case FLASH_MSG_START_WRITE_VERA: {
-            flash_vera_begin();
-
-            fw_bin = heap_caps_malloc(4096, MALLOC_CAP_DMA);
-            if (fw_bin == NULL) {
-                LOG(flash, "failed to allocate memory for writing flash");
-                flash_vera_end();
-                httpd_resp_sendstr(s_req, "VERA flash failed");
-                break;
-            }
-
-            addr = 0;
-            left = s_vera_fw_len;
-            cnt = 4096;
-            while (left != 0) {
-                memcpy(fw_bin, s_vera_fw_dat + addr, cnt);
-
-                res = esp_flash_erase_region(s_chip, addr, cnt);
-                if (res != ESP_OK) {
-                    ESP_LOGE("flash", "esp_flash_erase_region fail: %s", esp_err_to_name(res));
-                }
-
-                esp_flash_write(s_chip, fw_bin, addr, cnt);
-                if (res != ESP_OK) {
-                    ESP_LOGE("flash", "esp_flash_write fail: %s", esp_err_to_name(res));
-                }
-
-                addr += cnt;
-                left -= cnt;
-            }
-            flash_vera_end();
-
-            httpd_resp_sendstr(s_req, "VERA flash complete");
-            free(fw_bin);
-            break;
-        }
-        case FLASH_MSG_START_SOFT_RESET:
-            g_reset_byte = 1;
-            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY)
-                == FLASH_MSG_CONT_SOFT_RESET);
-
-            xTaskNotifyIndexed(g_dos_task,
-                DOS_MAILBOX,
-                DOS_MSG_STOP_FLASH,
-                eSetValueWithOverwrite);
-            assert(ulTaskNotifyTakeIndexed(FLASH_MAILBOX, pdTRUE, portMAX_DELAY)
-                == FLASH_MSG_ACK);
-
-            spi_end();
-            spi_start();
-
-            xTaskNotifyIndexed(g_dos_task,
-                DOS_MAILBOX,
-                DOS_MSG_START,
-                eSetValueWithOverwrite);
-
-            g_reset_byte = 2;
-            spi_slave_hd_write_buffer(SPI2_HOST, 2, (uint8_t *)&g_reset_byte, 1);
-
-            continue;
-        default:
-            break;
+        addr = 0;
+        left = 131072;
+        cnt = 8192;
+        while (left != 0) {
+            res = esp_flash_read(s_chip, fw_bin, addr, cnt);
+            httpd_resp_send_chunk(s_req, fw_bin, cnt);
+            left -= cnt;
+            addr += cnt;
         }
 
-        httpd_req_async_handler_complete(s_req);
-        xTaskNotifyIndexed(g_reset_task, RESET_MAILBOX, RESET_MSG_START, eSetValueWithOverwrite);
+    done_vera_read:
+        flash_vera_end();
+        httpd_resp_send_chunk(s_req, NULL, 0);
+        free(fw_bin);
+        break;
     }
+    case LP_FLASH_MSG_START_WRITE_VERA: {
+        flash_vera_begin();
+
+        fw_bin = heap_caps_malloc(4096, MALLOC_CAP_DMA);
+        if (fw_bin == NULL) {
+            LOG(flash, "failed to allocate memory for writing flash");
+            flash_vera_end();
+            httpd_resp_sendstr(s_req, "VERA flash failed");
+            break;
+        }
+
+        addr = 0;
+        left = s_vera_fw_len;
+        cnt = 4096;
+        while (left != 0) {
+            memcpy(fw_bin, s_vera_fw_dat + addr, cnt);
+
+            res = esp_flash_erase_region(s_chip, addr, cnt);
+            if (res != ESP_OK) {
+                ESP_LOGE("flash", "esp_flash_erase_region fail: %s", esp_err_to_name(res));
+            }
+
+            esp_flash_write(s_chip, fw_bin, addr, cnt);
+            if (res != ESP_OK) {
+                ESP_LOGE("flash", "esp_flash_write fail: %s", esp_err_to_name(res));
+            }
+
+            addr += cnt;
+            left -= cnt;
+        }
+        flash_vera_end();
+
+        httpd_resp_sendstr(s_req, "VERA flash complete");
+        free(fw_bin);
+        break;
+    }
+    default:
+        break;
+    }
+
+    httpd_req_async_handler_complete(s_req);
+    xTaskNotifyIndexed(g_lp_task, LP_MAILBOX, LP_RESET_MSG_RESET, eSetValueWithOverwrite);
 }

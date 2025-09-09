@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 
+#include <esp_http_server.h>
 #include <esp_wifi.h>
 
 #include <freertos/FreeRTOS.h>
@@ -17,26 +18,33 @@
 #define TAG     "x16_esp_fw"
 #define DOS_TAG "dos"
 
-#define DOS_MAILBOX        0
-#define DOS_MSG_START      1
-#define DOS_MSG_RESET      2
-#define DOS_MSG_STOP_FLASH 3
-#define DOS_MSG_STOP_I2C   4
-#define DOS_MSG_STOP_RESET 5
-#define DOS_MSG_SPI        6
+#define DOS_MAILBOX      0
+#define DOS_MSG_START    1
+#define DOS_MSG_RESET    2
+#define DOS_MSG_STOP_LP  3
+#define DOS_MSG_STOP_I2C 4
+#define DOS_MSG_SPI      6
 
-#define FLASH_MAILBOX              0
-#define FLASH_MSG_START_READ_VERA  1
-#define FLASH_MSG_START_WRITE_VERA 2
-#define FLASH_MSG_START_SOFT_RESET 3
-#define FLASH_MSG_CONT_SOFT_RESET  4
-#define FLASH_MSG_ACK              5
+#define LP_MAILBOX 0
+#define LP_MSG_ACK 1
 
-#define RESET_MAILBOX        0
-#define RESET_MSG_RESET      1
-#define RESET_MSG_ACK        2
-#define RESET_MSG_STOP_FLASH 3
-#define RESET_MSG_START      4
+#define LP_FLASH_MSG_BASE             2
+#define LP_FLASH_MSG_START_READ_VERA  (LP_FLASH_MSG_BASE + 0)
+#define LP_FLASH_MSG_START_WRITE_VERA (LP_FLASH_MSG_BASE + 1)
+#define LP_FLASH_MSG_END              (LP_FLASH_MSG_BASE + 1)
+
+#define LP_RESET_MSG_BASE       (LP_FLASH_MSG_END + 1)
+#define LP_RESET_MSG_RESET      (LP_RESET_MSG_BASE + 0)
+#define LP_RESET_MSG_START      (LP_RESET_MSG_BASE + 1)
+#define LP_RESET_MSG_START_SOFT (LP_RESET_MSG_BASE + 2)
+#define LP_RESET_MSG_CONT_SOFT  (LP_RESET_MSG_BASE + 3)
+#define LP_RESET_MSG_END        (LP_RESET_MSG_BASE + 3)
+
+#define LP_I2C_MSG_BASE            (LP_RESET_MSG_END + 1)
+#define LP_I2C_MSG_DO_I2C_ACCESS   (LP_I2C_MSG_BASE + 0)
+#define LP_I2C_MSG_I2C_ACCESS_DONE (LP_I2C_MSG_BASE + 1)
+#define LP_I2C_MSG_DO_RTC_ACCESS   (LP_I2C_MSG_BASE + 2)
+#define LP_I2C_MSG_END             (LP_I2C_MSG_BASE + 2)
 
 #define CONFIG_MAILBOX       0
 #define CONFIG_MSG_WIFI_SUCC 1
@@ -68,15 +76,22 @@ struct config;
 
 #endif
 
+extern httpd_req_t *s_req;
+
 void i2c_task(void *);
-void reset_task(void *);
+
+void lp_task(void *);
+void lp_task_wait_for(uint32_t);
+
 void usb_task(void *);
 
-extern TaskHandle_t g_reset_task;
+void reset_init();
+void reset_handle_msg(uint32_t);
+void flash_init();
+void flash_handle_msg(uint32_t);
+void i2c_handle_msg(uint32_t);
 
-#if CONFIG_X_VERA_FLASH_ENABLE
-extern TaskHandle_t g_flash_task;
-#endif
+void ntp_init();
 
 #if CONFIG_X_DOS_ENABLE
 extern TaskHandle_t g_dos_task;
@@ -87,6 +102,7 @@ extern TaskHandle_t g_i2c_task;
 #endif
 
 extern TaskHandle_t g_config_task;
+extern TaskHandle_t g_lp_task;
 
 #if CONFIG_X_USB_HOST_ENABLE
 struct usb_driver_event {
@@ -104,6 +120,14 @@ struct usb_driver_event {
     void *arg;
 };
 #endif
+
+union i2c_access {
+    uint8_t register_access[3];
+    struct {
+        uint8_t date_time[7];
+        bool    write;
+    } rtc;
+};
 
 extern uint8_t         *g_autoboot_prg;
 extern uint64_t         g_autoboot_size;

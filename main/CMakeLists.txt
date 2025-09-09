@@ -1,4 +1,4 @@
-set(srcs main.c wifi.c reset.c globals.c device.c config/task.c config/load.c config/wifi.c config/client.c config/wifi_menu.c config/hostname_menu.c config/log_menu.c config/main_menu.c config/key_repeat_menu.c hid/boot_kb.c hid/boot_mouse.c hid/hid.c disk.c serial.c remote.c)
+set(srcs main.c wifi.c reset.c globals.c device.c config/task.c config/load.c config/wifi.c config/client.c config/wifi_menu.c config/hostname_menu.c config/log_menu.c config/main_menu.c config/key_repeat_menu.c config/ntp_menu.c hid/boot_kb.c hid/boot_mouse.c hid/hid.c disk.c serial.c remote.c low_priority.c ntp.c)
 
 if (CONFIG_X_USB_HOST_ENABLE)
     list(APPEND srcs usb/hid.c usb/usb.c usb/msc.c)
@@ -27,9 +27,7 @@ if (CONFIG_X_VERA_FLASH_ENABLE)
     list(APPEND srcs flash.c)
 endif()
 
-if (CONFIG_X_I2C_ENABLE)
-    list(APPEND srcs i2c.c)
-endif()
+list(APPEND srcs i2c.c)
 
 if (CONFIG_X_WEBDAV_ENABLE)
     list(APPEND srcs webdav.c)

@@ -95,7 +95,7 @@ void app_main(void)
     disk_init();
     sd_init();
 
-    xTaskCreate(reset_task, "Reset", 4096, NULL, 3, &g_reset_task);
+    xTaskCreate(lp_task, "Low Priority", 8192, NULL, 1, &g_lp_task);
     xTaskCreate(config_task, "Config", 4096, NULL, 1, &g_config_task);
 
 #if CONFIG_X_WEBDAV_ENABLE
@@ -108,14 +108,6 @@ void app_main(void)
     xTaskCreate(device_task, "Device", 8192, NULL, 3, &g_dos_task);
 #endif
 
-#if CONFIG_X_I2C_ENABLE
-    xTaskCreate(i2c_task, "I2C", 16384, NULL, 1, &g_i2c_task);
-#endif
-
-#if CONFIG_X_VERA_FLASH_ENABLE
-    xTaskCreate(flash_task, "Flash", 4096, NULL, 1, &g_flash_task);
-#endif
-
 #if CONFIG_X_USB_HOST_ENABLE
     xTaskCreate(usb_task, "USB", 4096, NULL, 2, NULL);
 #endif
@@ -123,4 +115,5 @@ void app_main(void)
     xTaskCreate(serial_task, "Serial", 4096, NULL, 1, NULL);
 
     remote_init();
+    ntp_init();
 }

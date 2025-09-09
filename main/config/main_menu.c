@@ -4,14 +4,14 @@
 #include "config.h"
 #include "defs.h"
 
-#define NUM_MENU_OPTS 5
+#define NUM_MENU_OPTS 6
 
 char *main_menu_opts[] = {
     "WiFi                  ",
     "Hostname              ",
     "Logging               ",
     "Key Repeat            ",
-//    "DOS Devices           ",
+    "NTP Date/Time         ",
     "Save Settings to Flash",
 };
 
@@ -90,6 +90,9 @@ bool config_main_menu(struct cli *cli)
                 config_key_repeat_menu(cli);
                 break;
             case 4:
+                config_ntp_menu(cli);
+                break;
+            case 5:
                 if ((res = nvs_open("calypso", NVS_READWRITE, &nvs)) != ESP_OK) {
                     LOG(config, "nvs_open failed: %s", esp_err_to_name(res));
                     continue;

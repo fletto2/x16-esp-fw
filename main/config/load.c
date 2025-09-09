@@ -13,6 +13,7 @@ void config_nvs_load(nvs_handle_t nvs)
 {
     esp_err_t res;
     uint32_t  tmp;
+    int16_t   tmp16;
     size_t    len;
     char      buf[14];
     strcpy(buf, "wifi_ap0_");
@@ -81,6 +82,20 @@ void config_nvs_load(nvs_handle_t nvs)
     res = nvs_get_str(nvs, "main_volume", g_config.main_volume, &len);
     if (res != ESP_OK) {
         strcpy(g_config.main_volume, "sd0p0");
+    }
+
+    res = nvs_get_u16(nvs, "utc_min_offs", (uint16_t *)&tmp16);
+    if (res == ESP_OK) {
+        g_config.utc_minute_offset = tmp16;
+    } else {
+        g_config.utc_minute_offset = 0;
+    }
+
+    res = nvs_get_u32(nvs, "sync_time", &tmp);
+    if (res == ESP_OK) {
+        g_config.synchronize_time = (int)tmp;
+    } else {
+        g_config.synchronize_time = 0;
     }
 }
 

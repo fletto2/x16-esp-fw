@@ -7,11 +7,7 @@
 #include "defs.h"
 #include "hid.h"
 
-TaskHandle_t g_reset_task = NULL;
-
-#if CONFIG_X_VERA_FLASH_ENABLE
-TaskHandle_t g_flash_task = NULL;
-#endif
+TaskHandle_t g_lp_task = NULL;
 
 #if CONFIG_X_DOS_ENABLE
 TaskHandle_t g_dos_task = NULL;

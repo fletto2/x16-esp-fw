@@ -19,7 +19,7 @@ $(BUILD)/net_emu.bin: $(BUILD) $(NET_SRC)
 $(BUILD)/cfg.prg: $(BUILD) $(CFG_SRC)
 	$(AS) $(ASFLAGS) -l $(BUILD)/cfg.sym -L $(BUILD)/cfg.list -o $@ $(CFG_SRC)
 
-$(BUILD)/drvinst.prg: $(BUILD) $(DRVINST_SRC) driver/driver.asm
+$(BUILD)/drvinst.prg: $(BUILD) $(DRVINST_SRC) driver/driver.asm driver/i2c.asm
 	$(AS) $(ASFLAGS) -l $(BUILD)/drvinst.sym -L $(BUILD)/drvinst.list -o $@ $(DRVINST_SRC)
 
 run_cfg: $(BUILD)/cfg.prg
