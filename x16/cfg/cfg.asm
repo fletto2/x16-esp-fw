@@ -94,13 +94,12 @@ main
 
 	.section code
 do_80x24 .proc
+        sec
+        jsr kernal.SCREEN_MODE
+        sta prev_screen_mode
 	lda #1
         clc
         jsr kernal.SCREEN_MODE
-        ldx #80
-        ldy #24
-        lda #kernal.E_SCNSIZ
-        jsr kernal.EXTAPI
         rts
 	.endproc
 	.endsection
@@ -108,4 +107,5 @@ do_80x24 .proc
 	.section data
 net_bin_str .text "NET.BIN"
 chrbuf	.fill 50, 0
+prev_screen_mode .byte ?
 	.endsection

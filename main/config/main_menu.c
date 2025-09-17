@@ -45,6 +45,16 @@ static void draw_main_menu(struct cli *cli)
     for (int i = 1; i < sizeof(main_menu_opts) / sizeof(main_menu_opts[0]); i++) {
         cli_menu_option(cli, main_menu_opts[i], false);
     }
+
+    cli_putc(cli, '\n');
+    cli_reverse_on(cli);
+    cli_print(cli, "ALT");
+    cli_reverse_off(cli);
+    cli_print(cli, "-");
+    cli_reverse_on(cli);
+    cli_print(cli, "Q");
+    cli_reverse_off(cli);
+    cli_print(cli, " to return to BASIC");
 }
 
 bool config_main_menu(struct cli *cli)

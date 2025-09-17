@@ -72,6 +72,19 @@ keyalt	jsr kernal.GETIN
 
 quit	stz net.close.socket
 	jsr net.close
+	; restore screen mode
+	lda prev_screen_mode
+	clc
+	jsr kernal.SCREEN_MODE
+	; restore default palette
+	jsr default_palette
+	; disable ISO mode
+	lda #$8f
+	jsr kernal.CHROUT
+	; load PETSCII upper/graphics character set
+	lda #2
+	jsr kernal.screen_set_charset
+	sec
 	jmp kernal.enter_basic
 	.endproc
 
@@ -85,6 +98,24 @@ ansi_palette .proc
 
 	ldx #0
 -	lda palette, x
+	sta vera.data0
+	inx
+	cpx #32
+	bne -
+
+	rts
+	.endproc
+
+default_palette .proc
+	stz vera.ctrl
+	stz vera.addrl
+	lda #$fa
+	sta vera.addrm
+	lda #%00010001
+	sta vera.addrh
+
+	ldx #0
+-	lda def_palette, x
 	sta vera.data0
 	inx
 	cpx #32
@@ -368,4 +399,9 @@ palette .byte $00,$00	; black		- rgb($0, $0, $0)
 	.byte $0f,$0f	; bright magenta- rgb($f, $0, $f)
 	.byte $ff,$00	; bright cyan	- rgb($0, $f, $f)
 	.byte $ff,$0f	; bright white	- rgb($f, $f, $f)
+
+def_palette
+        .word $0000,$0fff,$0800,$0afe,$0c4c,$00c5,$000a,$0ee7
+        .word $0d85,$0640,$0f77,$0333,$0777,$0af6,$008f,$0bbb
+
 	.endsection
