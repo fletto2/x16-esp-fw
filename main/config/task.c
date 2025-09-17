@@ -35,7 +35,7 @@ void config_task(void *arg)
     // but these functions may block for a while, so do them
     // here.
     if (g_config.known_aps[0].valid) {
-        wifi_configure(g_config.known_aps[0].ssid, g_config.known_aps[0].password);
+        wifi_configure(g_config.known_aps[0].ssid, g_config.known_aps[0].password, false);
     }
     mdns_hostname_set(g_config.hostname);
 

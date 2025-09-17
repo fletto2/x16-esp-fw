@@ -313,7 +313,7 @@ static void connect_to(struct cli *cli, wifi_ap_record_t *ap)
             return;
         case K_ENTER:
             ulTaskNotifyValueClearIndexed(NULL, CONFIG_MAILBOX, 0xffffffff);
-            wifi_configure((char *)ap->ssid, password);
+            wifi_configure((char *)ap->ssid, password, true);
 
             msg = ulTaskNotifyTakeIndexed(CONFIG_MAILBOX, pdTRUE, portMAX_DELAY);
             if (msg == CONFIG_MSG_WIFI_SUCC) {

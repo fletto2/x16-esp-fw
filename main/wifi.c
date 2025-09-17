@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <limits.h>
 #include <stddef.h>
 
 #include <esp_event.h>
@@ -7,12 +8,17 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
+#include <freertos/timers.h>
 #include <string.h>
 
 #include "defs.h"
 #include "wifi.h"
 
-static int s_retry_num = 0;
+void wifi_retry_timer_cb(TimerHandle_t);
+
+static unsigned      s_retries = 0;
+static TickType_t    s_retry_delay = 0;
+static TimerHandle_t s_retry_timer = NULL;
 
 static void event_handler(void *arg, esp_event_base_t event_base,
     int32_t event_id, void *event_data)
@@ -21,15 +27,21 @@ static void event_handler(void *arg, esp_event_base_t event_base,
         LOG_IF(wifi, "wifi starting");
         esp_wifi_connect();
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
+        wifi_enable_auto_retry();
         xTaskNotifyIndexed(g_config_task, CONFIG_MAILBOX, CONFIG_MSG_WIFI_SUCC, eSetValueWithOverwrite);
         g_config.cur_ap = 0;
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
         g_config.cur_ap = 0xFF;
-        if (!g_wifi_started) {
-
-        } else if (s_retry_num < 1) {
-            esp_wifi_connect();
-            s_retry_num++;
+        if (!g_wifi_started)
+            return;
+        if (s_retries > 0) {
+            s_retries--;
+            if (s_retry_delay == 0) {
+                esp_wifi_connect();
+            } else {
+                xTimerChangePeriod(s_retry_timer, s_retry_delay, portMAX_DELAY);
+                xTimerStart(s_retry_timer, portMAX_DELAY);
+            }
         } else {
             LOG(wifi, "failed to connect");
             xTaskNotifyIndexed(g_config_task, CONFIG_MAILBOX, CONFIG_MSG_WIFI_FAIL, eSetValueWithOverwrite);
@@ -37,7 +49,7 @@ static void event_handler(void *arg, esp_event_base_t event_base,
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *event = (ip_event_got_ip_t *)event_data;
         LOG_IF(wifi, "connected, got ip:" IPSTR, IP2STR(&event->ip_info.ip));
-        s_retry_num = 0;
+        s_retries = 0;
         memcpy(&g_config.ip, &event->ip_info.ip, sizeof(esp_ip4_addr_t));
     }
 }
@@ -77,12 +89,26 @@ void wifi_init_sta(void)
     if (res != ESP_OK)
         goto fail;
 
+    s_retry_timer = xTimerCreate(NULL, 1, pdFALSE, NULL, wifi_retry_timer_cb);
+
     return;
 fail:
     LOG(wifi, "failed to initialize: %s", esp_err_to_name(res));
 }
 
-void wifi_configure(char *ssid, char *password)
+void wifi_enable_auto_retry()
+{
+    // When automatically retrying to connect, retry every 30 seconds forever
+    s_retries = UINT_MAX;
+    s_retry_delay = pdMS_TO_TICKS(30 * 1000);
+}
+
+void wifi_retry_timer_cb(TimerHandle_t xTimer)
+{
+    esp_wifi_connect();
+}
+
+void wifi_configure(char *ssid, char *password, bool user_requested)
 {
     int           res;
     size_t        len;
@@ -122,12 +148,20 @@ void wifi_configure(char *ssid, char *password)
     if (res != ESP_OK)
         goto fail;
 
-    s_retry_num = 0;
+    s_retries = 0;
     res = esp_wifi_start();
     if (res != ESP_OK)
         goto fail;
 
     g_wifi_started = true;
+
+    if (user_requested) {
+        // When the user has manually requested a connection, only retry once immediately
+        s_retries = 1;
+        s_retry_delay = 0;
+    } else {
+        wifi_enable_auto_retry();
+    }
     return;
 
 fail:
