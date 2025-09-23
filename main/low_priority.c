@@ -23,7 +23,7 @@ void lp_task(void *arg)
         } else if (msg >= LP_I2C_MSG_BASE && msg <= LP_I2C_MSG_END) {
             i2c_handle_msg(msg);
         } else {
-            LOG(lp, "unhandled lp task message: %u", msg);
+            LOG(lp, "unhandled lp task message: %lu", msg);
         }
     }
 }
