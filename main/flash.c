@@ -11,6 +11,7 @@
 #include <esp_ota_ops.h>
 #include <mdns.h>
 
+#include "config.h"
 #include "defs.h"
 #include "flash.h"
 #include "freertos/idf_additions.h"

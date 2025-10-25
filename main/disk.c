@@ -13,6 +13,7 @@
 
 #include "defs.h"
 #include "disk.h"
+#include "dos.h"
 
 DSTATUS ff_volume_init(uint8_t);
 DSTATUS ff_volume_status(uint8_t);
@@ -154,7 +155,6 @@ void disk_unregister(struct disk *disk)
 {
     xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
     disk_free_volumes(disk);
-    free(disk->name);
     free(disk);
     xSemaphoreGive(g_volumes_lock);
 }
@@ -214,17 +214,21 @@ fail1:
 // `g_volumes_lock` must be locked
 static void volume_unmount(struct volume *vol, bool always)
 {
-    char *fatfs_name = "0:";
+    char fatfs_name[2];
     fatfs_name[0] = vol->drive + '0';
-    char vfs_path[18] = "/";
+    fatfs_name[1] = ':';
+    char vfs_path[18];
+    *vfs_path = '/';
     memcpy(vfs_path + 1, vol->name, 17);
 
     if ((vol->mounts == 0) || (--vol->mounts != 0 && !always))
         return;
+    s_mounted_volumes[vol->drive] = NULL;
 
     f_mount(NULL, fatfs_name, 1);
     ff_diskio_register(vol->drive, NULL);
-    esp_vfs_fat_unregister_path(vfs_path);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_vfs_fat_unregister_path(vfs_path));
+    dos_handle_volume_deletion(vol);
 }
 
 // `g_volumes_lock` must be locked

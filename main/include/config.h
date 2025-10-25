@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#pragma once
 #include <stdbool.h>
 
 #include <esp_netif_ip_addr.h>
@@ -8,7 +9,7 @@
 #include <mdns.h>
 #include <nvs.h>
 
-#pragma once
+#include "defs.h"
 
 #define SERV_PORT 2
 
@@ -115,6 +116,8 @@ struct config {
     uint32_t repeat_delay;
     uint32_t repeat_interval;
 
-    char main_volume[32];
-    char dos_volumes[4][32];
+    char main_volume[MAX_VOLUME_NAME_LENGTH];
+    char dos_volumes[4][MAX_VOLUME_NAME_LENGTH];
 };
+
+extern struct config g_config;

@@ -276,6 +276,8 @@ dos_status_t vfs_file_read(file_t *file, channel_t *chan)
     res = read(vfs_file->fd, chan->buf, cnt);
     if (res < 0) {
         LOG(vfs, "failed to read file: %d", errno);
+        chan->len = 0;
+        chan->pos = 0;
         return DOS_ERR(NOT_READY);
     }
     chan->buflen = res;

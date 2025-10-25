@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "defs.h"
+#include "portmacro.h"
+#include "sd.h"
 #include <esp_log.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/timers.h>
+
+static TimerHandle_t s_sd_mount_timer = NULL;
 
 void lp_task_init();
 void lp_task_loop();
 void lp_task_wait_for(uint32_t msg);
+void lp_sd_mount_timer_cb(TimerHandle_t timer);
 
 // The low priority task handles various firmware functions which are not
 // especially performance sensitive (such as VERA flashing functions, I2C
@@ -22,6 +29,9 @@ void lp_task(void *arg)
             reset_handle_msg(msg);
         } else if (msg >= LP_I2C_MSG_BASE && msg <= LP_I2C_MSG_END) {
             i2c_handle_msg(msg);
+        } else if (msg == LP_SD_MSG_UNMOUNT) {
+            sd_unmount();
+            xTimerStart(s_sd_mount_timer, portMAX_DELAY);
         } else {
             LOG(lp, "unhandled lp task message: %lu", msg);
         }
@@ -32,9 +42,23 @@ void lp_task_init()
 {
     reset_init();
     flash_init();
+
+    s_sd_mount_timer = xTimerCreate(
+        NULL,
+        pdMS_TO_TICKS(300),
+        pdTRUE,
+        NULL,
+        lp_sd_mount_timer_cb);
+    xTimerStart(s_sd_mount_timer, portMAX_DELAY);
 }
 
 void lp_task_wait_for(uint32_t msg)
 {
     assert(ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, portMAX_DELAY) == msg);
+}
+
+void lp_sd_mount_timer_cb(TimerHandle_t timer)
+{
+    if (sd_mount() == ESP_OK)
+        xTimerStop(s_sd_mount_timer, portMAX_DELAY);
 }

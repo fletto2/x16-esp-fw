@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#include "defs.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <string.h>
@@ -10,6 +9,9 @@
 #include <esp_http_server.h>
 #include <esp_log.h>
 #include <sys/stat.h>
+
+#include "config.h"
+#include "defs.h"
 
 struct http_hdlr {
     httpd_method_t method;

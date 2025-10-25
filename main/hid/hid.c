@@ -2,6 +2,7 @@
 
 #include <usb/hid_host.h>
 
+#include "config.h"
 #include "defs.h"
 #include "hid.h"
 

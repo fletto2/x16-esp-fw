@@ -5,9 +5,12 @@
 #include <driver/gpio.h>
 #include <esp_log.h>
 
+#include "config.h"
 #include "defs.h"
 #include "disk.h"
 #include "dos.h"
+
+static dos_t *s_dos;
 
 void         dos_iface_start(struct device_iface *i);
 void         dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
@@ -47,6 +50,7 @@ struct device_iface *dos_init()
     dos->devices[1].cwd_dir.dirent.name = dos->devices[1].cwd;
     dos->devices[2].cwd_dir.dirent.name = dos->devices[2].cwd;
     dos->devices[3].cwd_dir.dirent.name = dos->devices[3].cwd;
+    s_dos = dos;
     // clang-format on
 
     return (struct device_iface *)dos;
@@ -287,6 +291,33 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
     }
 }
 
+void dos_handle_volume_deletion(struct volume *vol)
+{
+    for (int i = 0; i < sizeof(s_dos->devices) / sizeof(struct vdev); i++) {
+        // Check our vdevs, if we have one corresponding to the volume
+        // that was just unmounted, disconnect the vdev from the volume
+        LOG(dos, "vdev %d unmounted, nofs = %u", i, (unsigned)nofs);
+        struct vdev *dev = &s_dos->devices[i];
+        if (dev->volume == vol) {
+            dev->fs = nofs;
+            dev->volume = NULL;
+        }
+    }
+}
+
+void dos_handle_volume_creation()
+{
+    LOG(dos, "handle volume creation, %u", (unsigned)nofs);
+    for (int i = 0; i < sizeof(s_dos->devices) / sizeof(struct vdev); i++) {
+        // Check our vdevs, if not currently mounted, try to mount
+        struct vdev *dev = &s_dos->devices[i];
+        if (dev->fs == nofs) {
+            LOG(dos, "volume creation");
+            dos_mount(s_dos, dev->location, dev);
+        }
+    }
+}
+
 /*  Supported mount locations:
  *    vol:sd0p<n>
  *    vol:usb<n>p<m>
@@ -300,11 +331,13 @@ dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
     dos_status_t   res;
     struct volume *vol;
 
+    strncpy(vdev->location, location, MAX_VOLUME_NAME_LENGTH);
     if (strncasecmp("vol:", location, 4) == 0) {
         xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
         vol = volume_by_name(location + 4);
         if (vol != NULL) {
             volume_mount(vol);
+            vdev->volume = vol;
             res = vfs_fs_mount(&vdev->fs, vol->name);
         } else {
             res = DOS_ERR(SYNTAX_ERR);
@@ -315,6 +348,7 @@ dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
         vol = volume_by_label(location + 6);
         if (vol != NULL) {
             volume_mount(vol);
+            vdev->volume = vol;
             res = vfs_fs_mount(&vdev->fs, vol->label);
         } else {
             res = DOS_ERR(SYNTAX_ERR);
@@ -323,7 +357,7 @@ dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
     } else if (strncasecmp("smb:", location, 4) == 0) {
         res = smb_fs_mount(&vdev->fs, location);
     } else if (strncasecmp("none", location, 4) == 0) {
-        vdev->fs = NULL;
+        vdev->fs = nofs;
         res = DOS_OK;
     } else {
         res = DOS_ERR(SYNTAX_ERR);
@@ -346,6 +380,6 @@ void dos_cmd_unmount(dos_t *dos, struct vdev *vdev)
     }
     LOG_IF(dos1, "unmount");
     vdev->fs->unmount(vdev->fs);
-    vdev->fs = NULL;
+    vdev->fs = nofs;
     vdev_set_status(vdev, DOS_OK);
 }

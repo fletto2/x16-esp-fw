@@ -9,6 +9,7 @@
 #include <esp_log.h>
 #include <ff.h>
 
+#include "config.h"
 #include "defs.h"
 #include "device.h"
 #include "dos.h"
@@ -115,9 +116,11 @@ struct vdev vdev_new(dos_t *dos)
             .dirent = {
                 .type = DOS_DIRENT_DIR,
                 .sz = 0,
-            } 
-        }
-
+            }
+        },
+        .volume = NULL,
+        .location = "",
+        .fs = nofs
     };
     // clang-format on
 
@@ -266,6 +269,7 @@ void vdev_chan_read(struct vdev *vdev)
         return;
     vdev->cur_chan->bufpos = 0;
     vdev->cur_chan->file->read(vdev->cur_chan->file, vdev->cur_chan);
+    LOG(vdev, "chan read");
 }
 
 static void vdev_chan_free(struct vdev *device)
@@ -1046,7 +1050,7 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
 
 static bool vdev_ensure_fs_mounted(struct vdev *vdev)
 {
-    if (vdev->fs == NULL) {
+    if (vdev->fs == nofs) {
         vdev_set_status(vdev, DOS_ERR(NOT_MOUNTED));
         return false;
     } else {

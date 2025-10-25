@@ -17,6 +17,7 @@
 #include <sys/param.h>
 
 #include "defs.h"
+#include "config.h"
 #include "device.h"
 #include "net.h"
 #include "serial.h"

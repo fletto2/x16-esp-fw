@@ -6,6 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 
+#include "config.h"
 #include "defs.h"
 #include "hid.h"
 

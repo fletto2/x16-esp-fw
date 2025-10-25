@@ -13,7 +13,8 @@
 #include <usb/hid_host.h>
 #include <usb/msc_host.h>
 
-#include "config.h"
+// Maximum length of a volume name, including null terminator
+#define MAX_VOLUME_NAME_LENGTH 32
 
 #define TAG     "x16_esp_fw"
 #define DOS_TAG "dos"
@@ -45,6 +46,9 @@
 #define LP_I2C_MSG_I2C_ACCESS_DONE (LP_I2C_MSG_BASE + 1)
 #define LP_I2C_MSG_DO_RTC_ACCESS   (LP_I2C_MSG_BASE + 2)
 #define LP_I2C_MSG_END             (LP_I2C_MSG_BASE + 2)
+
+#define LP_EXTRA_MSG      (LP_I2C_MSG_END + 1)
+#define LP_SD_MSG_UNMOUNT (LP_EXTRA_MSG + 0)
 
 #define CONFIG_MAILBOX       0
 #define CONFIG_MSG_WIFI_SUCC 1
@@ -134,7 +138,5 @@ extern uint64_t         g_autoboot_size;
 extern volatile uint8_t g_reset_byte;
 
 extern bool g_wifi_started;
-
-extern struct config g_config;
 
 extern SemaphoreHandle_t g_volumes_lock;

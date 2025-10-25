@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "defs.h"
+#include "config.h"
 #include "wifi.h"
 
 void wifi_retry_timer_cb(TimerHandle_t);

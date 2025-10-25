@@ -93,7 +93,6 @@ void app_main(void)
 
     config_load();
     disk_init();
-    sd_init();
 
     xTaskCreate(lp_task, "Low Priority", 8192, NULL, 1, &g_lp_task);
     xTaskCreate(config_task, "Config", 4096, NULL, 1, &g_config_task);

@@ -44,14 +44,12 @@
 #define D_NOT_MOUNTED    75
 
 #define DOS_OK                                 \
-    (dos_status_t)                             \
-    {                                          \
+    (dos_status_t) {                           \
         .code = D_OK, .extra1 = 0, .extra2 = 0 \
     }
 
 #define DOS_ERR(e)                              \
-    (dos_status_t)                              \
-    {                                           \
+    (dos_status_t) {                            \
         .code = D_##e, .extra1 = 0, .extra2 = 0 \
     }
 
@@ -142,7 +140,7 @@ typedef struct {
 // `cwd` is a copy of the cwd path that lives until
 // the directory is closed.
 typedef struct {
-    dir_t dir;
+    dir_t    dir;
     dirent_t dirent;
     char    *cwd;
     size_t   cwd_pos;
@@ -164,6 +162,8 @@ struct vdev {
     listing_file_t listing;
     cwd_dir_t      cwd_dir;
     char           pathbuf[256];
+    char           location[MAX_VOLUME_NAME_LENGTH];
+    struct volume *volume;
 };
 
 typedef struct dos_t {
@@ -180,6 +180,9 @@ dos_status_t         dos_from_errno(int errn);
 void                 dos_cmd_mount(dos_t *, struct vdev *);
 void                 dos_cmd_unmount(dos_t *dos, struct vdev *vdev);
 
+void dos_handle_volume_deletion(struct volume *vol);
+void dos_handle_volume_creation();
+
 dos_status_t smb_fs_mount(fs_t **out_fs, char *uri);
 dos_status_t vfs_fs_mount(fs_t **out_fs, char *vfs_name);
 
@@ -190,3 +193,5 @@ void        vdev_chan_open(struct vdev *);
 void        vdev_chan_close(struct vdev *vdev);
 void        vdev_chan_read(struct vdev *vdev);
 void        vdev_set_status(struct vdev *, dos_status_t);
+
+extern fs_t *nofs;

@@ -10,17 +10,22 @@
 #include <ff.h>
 #include <string.h>
 
+#include "config.h"
 #include "defs.h"
 #include "disk.h"
+#include "dos.h"
+#include "freertos/idf_additions.h"
 
 esp_err_t sd_disk_read(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
 esp_err_t sd_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
+void      sd_unmount();
 
+static struct disk       *s_sd_disk;
 static sdspi_dev_handle_t s_sdspi_handle;
 static sdmmc_card_t       s_sdmmc_card;
-char fat_volume_label[12] = "";
+char                      fat_volume_label[12] = "";
 
-void sd_init()
+esp_err_t sd_mount()
 {
     sdspi_device_config_t dev_config;
     spi_bus_config_t      bus_config;
@@ -80,8 +85,10 @@ void sd_init()
     disk->write = sd_disk_write;
     if ((res = disk_register(disk)) != ESP_OK)
         goto fail4;
+    s_sd_disk = disk;
 
-    return;
+    dos_handle_volume_creation();
+    return ESP_OK;
 fail4:
     free(disk);
 fail3:
@@ -90,31 +97,42 @@ fail2:
     spi_bus_free(SPI3_HOST);
 fail1:
     sdspi_host_deinit();
-    LOG(sd, "failed to init: %s", esp_err_to_name(res));
+    LOG_IF(sd, "failed to init: %s", esp_err_to_name(res));
+    return res;
 }
 
 esp_err_t sd_disk_read(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count)
 {
-    return sdmmc_read_sectors(&s_sdmmc_card, buf, sector, count);
+    esp_err_t res = sdmmc_read_sectors(&s_sdmmc_card, buf, sector, count);
+    if (res != ESP_OK) {
+        xTaskNotify(g_lp_task, LP_SD_MSG_UNMOUNT, eSetValueWithOverwrite);
+    }
+    return res;
 }
 
 esp_err_t sd_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count)
 {
-    return sdmmc_write_sectors(&s_sdmmc_card, buf, sector, count);
+    esp_err_t res = sdmmc_write_sectors(&s_sdmmc_card, buf, sector, count);
+    if (res != ESP_OK) {
+        xTaskNotify(g_lp_task, LP_SD_MSG_UNMOUNT, eSetValueWithOverwrite);
+    }
+    return res;
 }
 
-/*
 void sd_unmount()
 {
-    if (s_sd_mounted) {
-        f_mount(NULL, "", 1);
-        ff_diskio_register(0, NULL);
-        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_vfs_fat_unregister_path("/sd"));
-        ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_remove_device(s_sdspi_handle));
-        ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_deinit());
-        ESP_ERROR_CHECK_WITHOUT_ABORT(spi_bus_free(SPI3_HOST));
-        s_sd_mounted = false;
+    if (s_sd_disk == NULL) {
+        // Disk was already unmounted
+        return;
     }
+    LOG(sd, "unmount a")
+    disk_unregister(s_sd_disk);
+    LOG(sd, "unmount d")
+    s_sd_disk = NULL;
+    ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_remove_device(s_sdspi_handle));
+    ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_deinit());
+    ESP_ERROR_CHECK_WITHOUT_ABORT(spi_bus_free(SPI3_HOST));
+    LOG(sd, "unmount e")
 
     gpio_config_t gpio_cfg = {
         .pin_bit_mask = ((uint64_t)1 << CONFIG_X_GPIO_SD_MOSI) | ((uint64_t)1 << CONFIG_X_GPIO_SD_MISO)
@@ -125,6 +143,7 @@ void sd_unmount()
         .intr_type = GPIO_INTR_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
+    LOG(sd, "unmount f")
 
     LOG_IF(sd, "unmounted");
-}*/
+}
