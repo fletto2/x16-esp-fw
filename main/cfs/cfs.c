@@ -36,8 +36,8 @@ static cfs_state s_cfs;
 // Initialize CFS functionality
 void cfs_init()
 {
-    memset(s_cfs.handles, NULL, sizeof(s_cfs.handles));
-    memset(s_cfs.volumes, NULL, sizeof(s_cfs.volumes));
+    memset(s_cfs.handles, 0, sizeof(s_cfs.handles));
+    memset(s_cfs.volumes, 0, sizeof(s_cfs.volumes));
 }
 
 // Returns the next available file descriptor, or -1 if none
@@ -197,6 +197,7 @@ static cfs_volume *cfs_lookup_volume(const char *volume_id)
 
         return NULL;
     }
+    return NULL;
 }
 
 // Returns the volume with the given name, or, if no

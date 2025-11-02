@@ -334,25 +334,25 @@ dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
     strncpy(vdev->location, location, MAX_VOLUME_NAME_LENGTH);
     if (strncasecmp("vol:", location, 4) == 0) {
         xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
-        vol = volume_by_name(location + 4);
+        /*vol = volume_by_name(location + 4);
         if (vol != NULL) {
             volume_mount(vol);
             vdev->volume = vol;
             res = vfs_fs_mount(&vdev->fs, vol->name);
         } else {
             res = DOS_ERR(SYNTAX_ERR);
-        }
+            }*/
         xSemaphoreGive(g_volumes_lock);
     } else if (strncasecmp("label:", location, 6) == 0) {
         xSemaphoreTake(g_volumes_lock, portMAX_DELAY);
-        vol = volume_by_label(location + 6);
+        /*vol = volume_by_label(location + 6);
         if (vol != NULL) {
             volume_mount(vol);
             vdev->volume = vol;
             res = vfs_fs_mount(&vdev->fs, vol->label);
         } else {
             res = DOS_ERR(SYNTAX_ERR);
-        }
+            }*/
         xSemaphoreGive(g_volumes_lock);
     } else if (strncasecmp("smb:", location, 4) == 0) {
         res = smb_fs_mount(&vdev->fs, location);

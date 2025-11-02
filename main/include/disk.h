@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
 #include <stdbool.h>
-#include <stdlib.h>
 
 #include <esp_err.h>
 
-struct disk {
+#include "cfs.h"
+
+typedef struct disk_volume disk_volume;
+
+typedef struct disk {
     // --- Provided by device driver ---
     char *name;
 
@@ -16,26 +19,33 @@ struct disk {
     esp_err_t (*write)(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
 
     // --- Provided by disk subsystem ---
-    struct volume *first_volume;
-    struct volume *last_volume;
-};
+    disk_volume *volumes;
+} disk;
 
-struct volume {
-    char     label[17];
-    char     name[17];
-    uint64_t len; // in sectors
-    uint64_t offset; // in sectors
+typedef struct disk_volume {
+    cfs_volume *cfs_volume;
 
-    uint8_t drive;
-    uint8_t mounts;
+    // The volume label
+    char label[17];
 
-    struct disk   *disk;
-    struct volume *prev, *next;
-};
+    // The name of the volume, such as 'sd0p0'
+    char name[17];
+
+    // Partition length, measured in sectors
+    uint64_t partition_len;
+
+    // Partition offset, measured in sectors
+    uint64_t partition_offset;
+
+    uint8_t fatfs_drive;
+
+    disk        *disk;
+    disk_volume *next;
+} disk_volume;
 
 void           disk_init();
 esp_err_t      disk_register(struct disk *disk);
 void           disk_unregister(struct disk *disk);
-void           volume_mount(struct volume *vol);
+void           volume_mount(disk_volume *vol);
 struct volume *volume_by_name(char *name);
 struct volume *volume_by_label(char *name);

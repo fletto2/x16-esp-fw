@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#pragma once
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>

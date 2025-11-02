@@ -11,7 +11,6 @@
 
 #include "defs.h"
 #include "device.h"
-#include "driver/gptimer_types.h"
 
 #define DOS_STATUS_OK            0
 #define DOS_STATUS_TIMEOUT_READ  (1 << 0)
