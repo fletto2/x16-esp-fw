@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <stdatomic.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
+
+#define MAX_VOLUMES    8
+#define MAX_OPEN_FILES 32
 
 typedef struct cfs_volume cfs_volume;
 typedef struct cfs_file   cfs_file;
 typedef struct cfs_dir    cfs_dir;
 typedef struct cfs_dirent cfs_dirent;
+typedef struct cfs_handle cfs_handle;
 typedef int               cfs_fd;
+
+// A cfs_access_flag is a simple mutex used for preventing
+// objects from being deleted while they are actively being used
+// (e.g., preventing cfs_file deletion while someone is currently
+// reading from the file). This should always be 0 under normal operation
+// (you are not attempting to access a file on an unmounted volume), so
+// a simple atomic_uint is used rather than a FreeRTOS primitive
+// for efficiency
+// 0 -> The object is not being accessed
+// 1 -> The object is being accessed
+// 2 -> The object is no longer available, and any attempts
+//      to access it must return CFS_GONE
+typedef atomic_uint cfs_access_flag;
 
 typedef enum {
     // The operation succeeded with no errors
@@ -27,7 +46,14 @@ typedef enum {
 
     // The filesystem is no longer available, and future
     // accesses will fail
-    CFS_GONE
+    CFS_GONE,
+
+    // The volume named is not mounted
+    CFS_NOT_MOUNTED,
+
+    // Could not complete operation due to a lack of resources
+    // (memory, fds, etc.)
+    CFS_OUT_OF_RESOURCES
 } cfs_err;
 
 typedef enum {
@@ -42,22 +68,31 @@ typedef enum {
 //
 // cfs_volume may be accessed from multiple threads
 typedef struct cfs_volume {
+    // A bitmap (where 1 = owned, 0 = not owned) of cfs_fds owned
+    // by this volume. The s_cfs.lock must be held to modify
+    // this value
+    unsigned int owned_fds;
+
     // Open a file at the given path with the given mode.
     // Returns the size of the file in `len_out`, and a cfs_file
-    // in `file_out`
+    // in `handle_out`
     cfs_err (*open)(
         cfs_volume   *volume,
         const char   *path,
         cfs_open_mode mode,
         size_t       *len_out,
-        cfs_file     *file_out);
+        cfs_handle  **handle_out);
 
     // Opens the directory with the given name. The resulting cfs_dir
-    // will be placed in `dir_out`
+    // will be placed in `handle_out`
     cfs_err (*opendir)(
-        cfs_volume *volume,
-        const char *name,
-        cfs_dir   **dir_out);
+        cfs_volume  *volume,
+        const char  *name,
+        cfs_handle **handle_out);
+
+    // Returns the unique device name for identifying the volume
+    const char *(*device_name)(
+        cfs_volume *volume);
 
     // Returns a name suitable for identifying the volume to the
     // user. May not be unique
@@ -79,7 +114,7 @@ typedef struct cfs_volume {
     cfs_err (*stat)(
         cfs_volume  *volume,
         const char  *path,
-        cfs_dirent **dirent_out);
+        const cfs_dirent **dirent_out);
 
     // Create a directory at the given path
     cfs_err (*mkdir)(
@@ -90,15 +125,31 @@ typedef struct cfs_volume {
     cfs_err (*rmdir)(
         cfs_volume *volume,
         const char *path);
+
+    // Unmount the volume and free all resources. Freeing the cfs_volume
+    // will be done by cfs_volume_unmount
+    void (*unmount)(
+        cfs_volume *volume);
 } cfs_volume;
+
+// A generic handle to an object, which has an access flag,
+// is tied to a volume, and supports a close operation
+typedef struct cfs_handle {
+    cfs_access_flag access_flag;
+
+    // The cfs_volume this file belongs to
+    cfs_volume *volume;
+
+    // Close the file. This cfs_handle object must still be freed
+    cfs_err (*close)(
+        cfs_handle *handle);
+} cfs_handle;
 
 // An open file
 //
 // cfs_file may not be accessed from multiple threads
 typedef struct cfs_file {
-    // Close the file
-    cfs_err (*close)(
-        cfs_file *file);
+    cfs_handle handle;
 
     // Reads from the file at most `len` bytes into the given
     // buffer `buf`. The number of bytes read will be returned
@@ -126,15 +177,13 @@ typedef struct cfs_file {
 //
 // cfs_dir may not be accessed from multiple threads
 typedef struct cfs_dir {
+    cfs_handle handle;
+
     // Returns the next directory entry of this directory
     // in `dirent_out`, or NULL if none remain
     cfs_err (*next)(
         cfs_dir    *dir,
         cfs_dirent *dirent_out);
-
-    // Closes the directory
-    cfs_err (*close)(
-        cfs_dir *dir);
 } cfs_dir;
 
 // The type of a directory entry
@@ -145,6 +194,8 @@ typedef enum {
 
 // Stores information about a directory entry item
 typedef struct cfs_dirent {
+    cfs_access_flag access_flag;
+
     // The name of the file. This pointer is owned by
     // the filesystem driver and may not be used outside
     // of this cfs_dirent
@@ -175,6 +226,7 @@ void cfs_init();
 // Returns the size of the file in `len_out` and a file descriptor
 // in `fd_out`.
 cfs_err cfs_open(
+    const char   *volume_id,
     const char   *path,
     cfs_open_mode mode,
     size_t       *len_out,
@@ -183,38 +235,43 @@ cfs_err cfs_open(
 // Opens the directory with the given name. Returns a file descriptor
 // in `fd_out`
 cfs_err cfs_opendir(
+    const char *volume_id,
     const char *path,
     cfs_fd     *fd_out);
 
 // Returns a name suitable for identifying the volume at the given path
 // to the user. May not be unique
 cfs_err cfs_volume_name(
-    const char  *path,
+    const char  *volume_id,
     const char **name);
 
 // Returns the type (e.g., filesystem type such as FAT32) of the
 // volume at the given path. May not be unique
 cfs_err cfs_volume_type(
-    const char  *path,
+    const char  *volume_id,
     const char **type);
 
 // Delete the file at the given path
 cfs_err cfs_delete(
+    const char *volume_id,
     const char *path);
 
 // Returns information about the file or folder at the given path.
 // The returned cfs_dirent is owned by the CFS subsystem
 // and may not be valid after future cfs_* calls.
 cfs_err cfs_stat(
+    const char        *volume_id,
     const char        *path,
     const cfs_dirent **dirent_out);
 
 // Create a directory at the given path
 cfs_err cfs_mkdir(
+    const char *volume_id,
     const char *path);
 
 // Delete the directory at the given path
 cfs_err cfs_rmdir(
+    const char *volume_id,
     const char *path);
 
 // Close a file
@@ -239,3 +296,38 @@ cfs_err cfs_write(
 cfs_err cfs_seek(
     cfs_fd fd,
     size_t pos);
+
+// Initialize fields of a newly created cfs_volume
+void cfs_volume_init(
+    cfs_volume *volume);
+
+// Mount a volume, allowing it to be accessible from
+// other modules. Calling this function passes ownership
+// of the cfs_volume, so the cfs_volume should not be
+// used by the caller after this function
+void cfs_volume_mount(
+    cfs_volume *volume);
+
+// Unmount the given volume, unlinking all file descriptors,
+// and freeing any data used by the volume
+void cfs_volume_unmount(
+    cfs_volume *volume);
+
+// Attempt to begin access to an object with a cfs_access_flag.
+// Returns true if the object may be accessed, or false if it
+// is no longer available
+static inline bool cfs_access_start(cfs_access_flag *access_flag)
+{
+    unsigned int not_accessed = 0;
+    return atomic_compare_exchange_strong_explicit(
+        access_flag,
+        &not_accessed, 1,
+        memory_order_acq_rel,
+        memory_order_relaxed);
+}
+
+// End accessing an object with a cfs_access_flag
+static inline void cfs_access_end(cfs_access_flag *access_flag)
+{
+    atomic_store_explicit(access_flag, 0, memory_order_release);
+}
