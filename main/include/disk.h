@@ -37,7 +37,7 @@ typedef struct disk_volume {
     // Partition offset, measured in sectors
     uint64_t partition_offset;
 
-    uint8_t fatfs_drive;
+    uint8_t drive;
 
     disk        *disk;
     disk_volume *next;

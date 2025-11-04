@@ -54,15 +54,18 @@ typedef enum {
 
     // Could not complete operation due to a lack of resources
     // (memory, fds, etc.)
-    CFS_OUT_OF_RESOURCES
+    CFS_OUT_OF_RESOURCES,
+
+    // Generic failure
+    CFS_FAIL
 } cfs_err;
 
 typedef enum {
     // Open a file for reading
-    CFS_OPEN_READ,
+    CFS_OPEN_READ = (1 << 0),
 
     // Open a file for writing
-    CFS_OPEN_WRITE,
+    CFS_OPEN_WRITE = (1 << 1),
 } cfs_open_mode;
 
 // A volume, usually a filesystem like FAT32 on a single disk partition
@@ -113,8 +116,8 @@ typedef struct cfs_volume {
     // Returns information about the file or folder identified
     // by `path` in `dirent_out`
     cfs_err (*stat)(
-        cfs_volume  *volume,
-        const char  *path,
+        cfs_volume        *volume,
+        const char        *path,
         const cfs_dirent **dirent_out);
 
     // Create a directory at the given path
@@ -313,6 +316,10 @@ void cfs_volume_mount(
 // and freeing any data used by the volume
 void cfs_volume_unmount(
     cfs_volume *volume);
+
+// Initialize fields of a newly created cfs_handle
+void cfs_handle_init(
+    cfs_handle *handle);
 
 // Attempt to begin access to an object with a cfs_access_flag.
 // Returns true if the object may be accessed, or false if it

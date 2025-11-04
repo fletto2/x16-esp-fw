@@ -12,6 +12,7 @@
 #include <ff.h>
 
 #include "cfs.h"
+#include "cfs_fatfs.h"
 #include "defs.h"
 #include "disk.h"
 
@@ -142,57 +143,32 @@ uint8_t next_drive()
 // `g_volumes_lock` must be locked
 void volume_mount(disk_volume *vol)
 {
-    esp_err_t res;
-    uint8_t   drive;
-    FATFS    *ff;
-    char      fatfs_name[3] = "0:";
-    char      vfs_path[18] = "/";
-    memcpy(vfs_path + 1, vol->name, 17);
-
-    drive = next_drive();
+    uint8_t drive = next_drive();
     if (drive == 0xFF) {
         LOG(disk, "volume mount failed: maximum number of volumes already mounted");
         return;
     }
-    vol->fatfs_drive = drive;
-    fatfs_name[0] = vol->fatfs_drive + '0';
+    vol->drive = drive;
+
     s_mounted_volumes[drive] = vol;
 
-    LOG(disk, "vfs_path: %s, fatfs_name: %s", vfs_path, fatfs_name);
-    ff = malloc(sizeof(FATFS));
-    if (ff == NULL) {
-        res = ESP_ERR_NO_MEM;
-        LOG(disk, "failed to allocate FATFS structure");
-        goto fail1;
-    }
-
-    ff_diskio_register(drive, &s_volume_diskio);
-    res = f_mount(ff, fatfs_name, 1);
-    if (res != FR_OK)
-        goto fail2;
-
-    return;
-fail2:
-    ff_diskio_register(drive, NULL);
-    esp_vfs_fat_unregister_path(vfs_path);
-fail1:
-    LOG(disk, "volume_mount failed: %s", esp_err_to_name(res));
+    cfs_fatfs_mount(vol, &s_volume_diskio, drive);
 }
 
 // `g_volumes_lock` must be locked
 static void volume_unmount(disk_volume *vol, bool always)
 {
     char fatfs_name[2];
-    fatfs_name[0] = vol->fatfs_drive + '0';
+    fatfs_name[0] = vol->drive + '0';
     fatfs_name[1] = ':';
     char vfs_path[18];
     *vfs_path = '/';
     memcpy(vfs_path + 1, vol->name, 17);
 
-    s_mounted_volumes[vol->fatfs_drive] = NULL;
+    s_mounted_volumes[vol->drive] = NULL;
 
     f_mount(NULL, fatfs_name, 1);
-    ff_diskio_register(vol->fatfs_drive, NULL);
+    ff_diskio_register(vol->drive, NULL);
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_vfs_fat_unregister_path(vfs_path));
     // dos_handle_volume_deletion(vol);
 }

@@ -176,6 +176,11 @@ void cfs_volume_unmount(cfs_volume *volume)
     cfs_state_unlock();
 }
 
+void cfs_handle_init(cfs_handle *handle)
+{
+    handle->access_flag = 0;
+}
+
 // Lookup a volume from a volume id. Volume ids are path such
 // as the following that are used as DOS mount locations:
 //    vol:sd0p<n>

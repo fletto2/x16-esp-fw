@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include <diskio_impl.h>
+#include <esp_log.h>
+
+#include "cfs.h"
+#include "cfs_fatfs.h"
+#include "defs.h"
+#include "disk.h"
+#include "ff.h"
+
+#define CFS_FATFS_PATH_MAX 128
+
+cfs_err     cfs_fatfs_volume_open(cfs_volume *cfs_volume, const char *path, cfs_open_mode mode, size_t *len_out, cfs_handle **handle_out);
+cfs_err     cfs_fatfs_volume_opendir(cfs_volume *cfs_volume, const char *name, cfs_handle **handle_out);
+const char *cfs_fatfs_volume_device_name(cfs_volume *cfs_ivolume);
+const char *cfs_fatfs_volume_name(cfs_volume *cfs_volume);
+const char *cfs_fatfs_volume_type(cfs_volume *cfs_volume);
+cfs_err     cfs_fatfs_volume_delete(cfs_volume *cfs_volume, const char *name);
+cfs_err     cfs_fatfs_volume_stat(cfs_volume *cfs_volume, const char *path, const cfs_dirent **dirent_out);
+cfs_err     cfs_fatfs_volume_mkdir(cfs_volume *cfs_volume, const char *path);
+cfs_err     cfs_fatfs_volume_rmdir(cfs_volume *cfs_volume, const char *path);
+void        cfs_fatfs_volume_unmount(cfs_volume *cfs_volume);
+cfs_err     cfs_fatfs_file_close(cfs_handle *cfs_handle);
+cfs_err     cfs_fatfs_file_read(cfs_file *cfs_file, uint8_t *buf, size_t len, size_t *len_out);
+cfs_err     cfs_fatfs_file_write(cfs_file *cfs_file, const uint8_t *buf, size_t len);
+cfs_err     cfs_fatfs_file_seek(cfs_file *cfs_file, size_t pos);
+cfs_err     cfs_fatfs_dir_close(cfs_handle *cfs_handle);
+cfs_err     cfs_fatfs_dir_next(cfs_dir *cfs_dir, cfs_dirent *dirent_out);
+
+static void cfs_fatfs_volume_init(
+    cfs_fatfs_volume *volume,
+    uint8_t           drive,
+    FATFS            *ff)
+{
+    volume->fatfs = ff;
+    volume->drive = drive;
+    volume->cfs_volume = (cfs_volume) {
+        .open = cfs_fatfs_volume_open,
+        .opendir = cfs_fatfs_opendir,
+    };
+    cfs_volume_init((cfs_volume *)volume);
+}
+
+cfs_err cfs_fatfs_mount(
+    disk_volume      *disk_volume,
+    ff_diskio_impl_t *diskio,
+    uint8_t           drive)
+{
+    cfs_fatfs_volume *volume;
+    cfs_err           res;
+    FRESULT           fat_res;
+    FATFS            *ff;
+    char              fatfs_name[3] = "0:";
+    fatfs_name[0] = disk_volume->drive + '0';
+
+    ff = malloc(sizeof(FATFS));
+    if (ff == NULL) {
+        res = CFS_OUT_OF_RESOURCES;
+        LOG(cfs_fatfs, "failed to allocate FATFS structure");
+        goto fail1;
+    }
+
+    volume = malloc(sizeof(cfs_fatfs_volume));
+    if (volume == NULL) {
+        res = CFS_OUT_OF_RESOURCES;
+        LOG(cfs_fatfs, "failed to allocate cfs_fatfs_volume");
+        goto fail2;
+    }
+
+    cfs_fatfs_volume_init(volume, drive, ff);
+
+    ff_diskio_register(drive, diskio);
+    fat_res = f_mount(ff, fatfs_name, 1);
+    if (fat_res != FR_OK) {
+        res = CFS_OUT_OF_RESOURCES;
+        goto fail3;
+    }
+
+    cfs_volume_mount((cfs_volume *)volume);
+
+    LOG(cfs_fatfs, "mounted FAT volume");
+    return CFS_SUCCESS;
+
+fail3:
+    ff_diskio_register(drive, NULL);
+    free(volume);
+fail2:
+    free(ff);
+fail1:
+    return res;
+}
+
+static cfs_err fresult_to_cfs_err(FRESULT fresult)
+{
+    switch (fresult) {
+    case FR_INVALID_NAME:
+    case FR_NO_PATH:
+    case FR_NO_FILE:
+        return CFS_NOT_FOUND;
+    case FR_OK:
+        return CFS_SUCCESS;
+    case FR_DISK_ERR:
+        return CFS_IO_ERROR;
+    case FR_EXIST:
+        return CFS_ALREADY_EXISTS;
+    default:
+        return CFS_FAIL;
+    }
+}
+
+static void construct_fatfs_path(
+    const char       *path,
+    char             *pathbuf,
+    cfs_fatfs_volume *volume)
+{
+    pathbuf[0] = '0' + volume->drive;
+    pathbuf[1] = ':';
+    pathbuf[2] = '/';
+    strncpy(pathbuf, path, CFS_FATFS_PATH_MAX - 4);
+    pathbuf[CFS_FATFS_PATH_MAX - 1] = 0;
+}
+
+cfs_err cfs_fatfs_volume_open(
+    cfs_volume   *cfs_volume,
+    const char   *path,
+    cfs_open_mode mode,
+    size_t       *len_out,
+    cfs_handle  **handle_out)
+{
+    cfs_fatfs_volume *volume = (cfs_fatfs_volume *)cfs_volume;
+    cfs_fatfs_file   *file = malloc(sizeof(cfs_fatfs_file));
+    FRESULT           fatfs_res;
+    uint8_t           fatfs_mode;
+    cfs_err           res;
+    char              pathbuf[CFS_FATFS_PATH_MAX];
+    if (file == NULL) {
+        return CFS_OUT_OF_RESOURCES;
+    }
+
+    construct_fatfs_path(path, pathbuf, volume);
+
+    if (mode & CFS_OPEN_READ)
+        fatfs_mode |= FA_READ;
+    if (mode & CFS_OPEN_WRITE)
+        fatfs_mode |= FA_WRITE;
+
+    fatfs_res = f_open(&file->fatfs_file, pathbuf, fatfs_mode);
+    if (fatfs_res != FR_OK) {
+        res = fresult_to_cfs_err(fatfs_res);
+        goto fail1;
+    }
+    *len_out = f_size(&file->fatfs_file);
+
+    file->cfs_file = (cfs_file) {
+        .handle = (cfs_handle) {
+            .close = cfs_fatfs_file_close,
+            .volume = cfs_volume },
+        .read = cfs_fatfs_file_read,
+        .write = cfs_fatfs_file_write,
+        .seek = cfs_fatfs_file_seek
+    };
+    cfs_handle_init((cfs_handle *)file);
+    *handle_out = (cfs_handle *)file;
+
+    return CFS_SUCCESS;
+
+fail1:
+    free(file);
+    return res;
+}
+
+cfs_err cfs_fatfs_volume_opendir(
+    cfs_volume  *cfs_volume,
+    const char  *name,
+    cfs_handle **handle_out)
+{
+    cfs_fatfs_volume *volume = (cfs_fatfs_volume *)cfs_volume;
+    cfs_fatfs_dir    *dir = malloc(sizeof(cfs_fatfs_dir));
+    FRESULT           fatfs_res;
+    cfs_err           res;
+    char              pathbuf[CFS_FATFS_PATH_MAX];
+    if (dir == NULL) {
+        return CFS_OUT_OF_RESOURCES;
+    }
+
+    construct_fatfs_path(name, pathbuf, volume);
+
+    fatfs_res = f_opendir(&dir->fatfs_dir, pathbuf);
+    if (fatfs_res != FR_OK) {
+        res = fresult_to_cfs_err(fatfs_res);
+        goto fail1;
+    }
+
+    dir->cfs_dir = (cfs_dir) {
+        .handle = (cfs_handle) {
+            .close = cfs_fatfs_dir_close,
+            .volume = cfs_volume },
+        .next = cfs_fatfs_dir_next
+    };
+    cfs_handle_init((cfs_handle *)dir);
+    *handle_out = (cfs_handle *)dir;
+
+    return CFS_SUCCESS;
+
+fail1:
+    free(dir);
+    return res;
+}
+
+const char *cfs_fatfs_volume_device_name(cfs_volume *cfs_ivolume);
+const char *cfs_fatfs_volume_name(cfs_volume *cfs_volume);
+const char *cfs_fatfs_volume_type(cfs_volume *cfs_volume);
+cfs_err     cfs_fatfs_volume_delete(cfs_volume *cfs_volume, const char *name);
+cfs_err     cfs_fatfs_volume_stat(cfs_volume *cfs_volume, const char *path, const cfs_dirent **dirent_out);
+cfs_err     cfs_fatfs_volume_mkdir(cfs_volume *cfs_volume, const char *path);
+cfs_err     cfs_fatfs_volume_rmdir(cfs_volume *cfs_volume, const char *path);
+void        cfs_fatfs_volume_unmount(cfs_volume *cfs_volume);
+cfs_err     cfs_fatfs_file_close(cfs_handle *cfs_handle);
+cfs_err     cfs_fatfs_file_read(cfs_file *cfs_file, uint8_t *buf, size_t len, size_t *len_out);
+cfs_err     cfs_fatfs_file_write(cfs_file *cfs_file, const uint8_t *buf, size_t len);
+cfs_err     cfs_fatfs_file_seek(cfs_file *cfs_file, size_t pos);
+cfs_err     cfs_fatfs_dir_close(cfs_handle *cfs_handle);
+cfs_err     cfs_fatfs_dir_next(cfs_dir *cfs_dir, cfs_dirent *dirent_out);
