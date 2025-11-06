@@ -8,9 +8,10 @@
 
 // A FATFS volume connected to CFS
 typedef struct cfs_fatfs_volume {
-    cfs_volume cfs_volume;
-    FATFS     *fatfs;
-    uint8_t    drive;
+    cfs_volume   cfs_volume;
+    FATFS       *fatfs;
+    uint8_t      drive;
+    disk_volume *disk_volume;
 } cfs_fatfs_volume;
 
 // A FATFS file

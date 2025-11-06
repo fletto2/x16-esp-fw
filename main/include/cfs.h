@@ -186,8 +186,8 @@ typedef struct cfs_dir {
     // Returns the next directory entry of this directory
     // in `dirent_out`, or NULL if none remain
     cfs_err (*next)(
-        cfs_dir    *dir,
-        cfs_dirent *dirent_out);
+        cfs_dir     *dir,
+        cfs_dirent **dirent_out);
 } cfs_dir;
 
 // The type of a directory entry
@@ -198,8 +198,6 @@ typedef enum {
 
 // Stores information about a directory entry item
 typedef struct cfs_dirent {
-    cfs_access_flag access_flag;
-
     // The name of the file. This pointer is owned by
     // the filesystem driver and may not be used outside
     // of this cfs_dirent
