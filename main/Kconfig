@@ -2,15 +2,7 @@ menu "Firmware Options"
     config X_FW_VERSION
         string "Firmware Version"
 
-    config X_SD_ENABLE
-        bool "SD Card"
-        help
-            Enable if the ESP32 has an SD card available.
-            SD card is used for configuration and can be made
-            available under DOS.
     menu "SD Card GPIO"
-        visible if X_SD_ENABLE
-
         config X_GPIO_SD_MOSI
             int "MOSI"
         config X_GPIO_SD_MISO
@@ -26,20 +18,7 @@ menu "Firmware Options"
     config X_LOG_ENABLE
         bool "Logging"
 
-    config X_WEBDAV_ENABLE
-        bool "WebDAV access"
-        depends on X_SD_ENABLE
-        help
-            Enables access to SD card over WebDAV.
-
-    config X_SPI_DEV_ENABLE
-        bool "SPI device interface"
-    config X_SPI_DEV_HD
-        bool "SPI device half-duplex mode"
-        depends on X_SPI_DEV_ENABLE
     menu "SPI GPIO"
-        visible if X_SPI_DEV_ENABLE || X_VERA_FLASH_ENABLE
-
         config X_GPIO_FPGA_MOSI
             int "MOSI"
         config X_GPIO_FPGA_MISO
@@ -49,11 +28,7 @@ menu "Firmware Options"
         config X_GPIO_FPGA_CS
             int "CS (from VERA)"
         config X_GPIO_DEV_CS
-            depends on !X_SPI_DEV_HD
             int "CS"
-        config X_GPIO_DEV_HANDSHAKE
-            depends on !X_SPI_DEV_HD
-            int "Handshake"
     endmenu
 
     menu "RS-232 GPIO"
@@ -93,25 +68,6 @@ menu "Firmware Options"
             int "SCL"
     endmenu
 
-    config X_VERA_FLASH_ENABLE
-        bool "VERA flashing"
-        help
-            Enables VERA flashing over HTTP
-
     config X_NET_NAME
         string "Network name"
-
-    config X_USB_HOST_ENABLE
-        bool "USB host"
-
-    config X_DOS_ENABLE
-        depends on X_SPI_DEV_ENABLE
-        bool "DOS"
-
-    config X_SMB_ENABLE
-        depends on X_DOS_ENABLE
-        bool "SMB client"
-
-    config X_NET_ENABLE
-        bool "Network API"
 endmenu

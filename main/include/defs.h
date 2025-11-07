@@ -97,9 +97,7 @@ void i2c_handle_msg(uint32_t);
 
 void ntp_init();
 
-#if CONFIG_X_DOS_ENABLE
 extern TaskHandle_t g_dos_task;
-#endif
 
 #if CONFIG_X_I2C_ENABLE
 extern TaskHandle_t g_i2c_task;
@@ -108,7 +106,6 @@ extern TaskHandle_t g_i2c_task;
 extern TaskHandle_t g_config_task;
 extern TaskHandle_t g_lp_task;
 
-#if CONFIG_X_USB_HOST_ENABLE
 struct usb_driver_event {
     enum {
         HID_DRIVER_EVENT,
@@ -123,7 +120,6 @@ struct usb_driver_event {
     };
     void *arg;
 };
-#endif
 
 union i2c_access {
     uint8_t register_access[3];

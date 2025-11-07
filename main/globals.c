@@ -8,10 +8,7 @@
 #include "hid.h"
 
 TaskHandle_t g_lp_task = NULL;
-
-#if CONFIG_X_DOS_ENABLE
 TaskHandle_t g_dos_task = NULL;
-#endif
 
 #if CONFIG_X_I2C_ENABLE
 TaskHandle_t g_i2c_task = NULL;
