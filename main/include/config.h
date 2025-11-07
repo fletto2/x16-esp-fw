@@ -116,8 +116,8 @@ struct config {
     uint32_t repeat_delay;
     uint32_t repeat_interval;
 
-    char main_volume[MAX_VOLUME_NAME_LENGTH];
-    char dos_volumes[4][MAX_VOLUME_NAME_LENGTH];
+    char main_volume[MAX_VOLUME_ID_LENGTH];
+    char dos_volumes[4][MAX_VOLUME_ID_LENGTH];
 };
 
 extern struct config g_config;

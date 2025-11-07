@@ -291,33 +291,6 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
     }
 }
 
-void dos_handle_volume_deletion(struct volume *vol)
-{
-    for (int i = 0; i < sizeof(s_dos->devices) / sizeof(struct vdev); i++) {
-        // Check our vdevs, if we have one corresponding to the volume
-        // that was just unmounted, disconnect the vdev from the volume
-        LOG(dos, "vdev %d unmounted, nofs = %u", i, (unsigned)nofs);
-        struct vdev *dev = &s_dos->devices[i];
-        if (dev->volume == vol) {
-            dev->fs = nofs;
-            dev->volume = NULL;
-        }
-    }
-}
-
-void dos_handle_volume_creation()
-{
-    LOG(dos, "handle volume creation, %u", (unsigned)nofs);
-    for (int i = 0; i < sizeof(s_dos->devices) / sizeof(struct vdev); i++) {
-        // Check our vdevs, if not currently mounted, try to mount
-        struct vdev *dev = &s_dos->devices[i];
-        if (dev->fs == nofs) {
-            LOG(dos, "volume creation");
-            dos_mount(s_dos, dev->location, dev);
-        }
-    }
-}
-
 /*  Supported mount locations:
  *    vol:sd0p<n>
  *    vol:usb<n>p<m>
@@ -328,8 +301,8 @@ void dos_handle_volume_creation()
  */
 dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
 {
-    // FIXME: Validate volume name
-    strncpy(vdev->location, location, MAX_VOLUME_NAME_LENGTH);
+    // FIXME: Validate volume id
+    strncpy(vdev->volume_id, location, MAX_VOLUME_ID_LENGTH);
     return DOS_OK;
 }
 

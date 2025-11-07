@@ -43,9 +43,7 @@ typedef struct disk_volume {
     disk_volume *next;
 } disk_volume;
 
-void           disk_init();
-esp_err_t      disk_register(struct disk *disk);
-void           disk_unregister(struct disk *disk);
-void           volume_mount(disk_volume *vol);
-struct volume *volume_by_name(char *name);
-struct volume *volume_by_label(char *name);
+void      disk_init();
+esp_err_t disk_register(struct disk *disk);
+void      disk_unregister(struct disk *disk);
+void      volume_mount(disk_volume *vol);

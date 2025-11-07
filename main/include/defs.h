@@ -13,8 +13,8 @@
 #include <usb/hid_host.h>
 #include <usb/msc_host.h>
 
-// Maximum length of a volume name, including null terminator
-#define MAX_VOLUME_NAME_LENGTH 32
+// Maximum length of a volume id, including null terminator
+#define MAX_VOLUME_ID_LENGTH 32
 
 #define TAG     "x16_esp_fw"
 #define DOS_TAG "dos"

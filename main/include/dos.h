@@ -161,8 +161,7 @@ struct vdev {
     listing_file_t listing;
     cwd_dir_t      cwd_dir;
     char           pathbuf[256];
-    char           location[MAX_VOLUME_NAME_LENGTH];
-    struct volume *volume;
+    char           volume_id[MAX_VOLUME_ID_LENGTH];
 };
 
 typedef struct dos_t {
@@ -178,9 +177,6 @@ void                 dos_exec(dos_t *dos);
 dos_status_t         dos_from_errno(int errn);
 void                 dos_cmd_mount(dos_t *, struct vdev *);
 void                 dos_cmd_unmount(dos_t *dos, struct vdev *vdev);
-
-void dos_handle_volume_deletion(struct volume *vol);
-void dos_handle_volume_creation();
 
 dos_status_t smb_fs_mount(fs_t **out_fs, char *uri);
 dos_status_t vfs_fs_mount(fs_t **out_fs, char *vfs_name);

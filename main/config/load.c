@@ -74,7 +74,7 @@ void config_nvs_load(nvs_handle_t nvs)
         buf[3] = '8' + i;
         res = nvs_get_str(nvs, buf, g_config.dos_volumes[i], &len);
         if (res != ESP_OK) {
-            strcpy(g_config.dos_volumes[i], "vol:sd0p0");
+            strcpy(g_config.dos_volumes[i], "auto");
         }
     }
 
