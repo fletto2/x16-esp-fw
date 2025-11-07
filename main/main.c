@@ -17,6 +17,7 @@
 #include <smb2/libsmb2.h>
 #include <smb2/smb2.h>
 
+#include "cfs.h"
 #include "config.h"
 #include "defs.h"
 #include "disk.h"
@@ -91,6 +92,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK_WITHOUT_ABORT(mdns_init());
 
+    cfs_init();
     config_load();
     disk_init();
 

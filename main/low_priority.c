@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "cfs.h"
 #include "defs.h"
 #include "portmacro.h"
 #include "sd.h"

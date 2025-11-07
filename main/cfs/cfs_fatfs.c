@@ -55,6 +55,7 @@ cfs_err cfs_fatfs_mount(
     char              fatfs_name[3] = "0:";
     fatfs_name[0] = disk_volume->drive + '0';
 
+    LOG(cfs_fatfs, "cfs_fatfs_mount");
     ff = malloc(sizeof(FATFS));
     if (ff == NULL) {
         res = CFS_OUT_OF_RESOURCES;

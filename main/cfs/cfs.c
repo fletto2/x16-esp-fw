@@ -38,6 +38,7 @@ void cfs_init()
 {
     memset(s_cfs.handles, 0, sizeof(s_cfs.handles));
     memset(s_cfs.volumes, 0, sizeof(s_cfs.volumes));
+    s_cfs.lock = xSemaphoreCreateMutex();
 }
 
 // Returns the next available file descriptor, or -1 if none
