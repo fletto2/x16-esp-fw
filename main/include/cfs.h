@@ -66,6 +66,9 @@ typedef enum {
 
     // Open a file for writing
     CFS_OPEN_WRITE = (1 << 1),
+
+    // Open a file for appending
+    CFS_OPEN_APPEND = (1 << 2)
 } cfs_open_mode;
 
 // A volume, usually a filesystem like FAT32 on a single disk partition
