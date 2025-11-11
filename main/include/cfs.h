@@ -68,7 +68,11 @@ typedef enum {
     CFS_OPEN_WRITE = (1 << 1),
 
     // Open a file for appending
-    CFS_OPEN_APPEND = (1 << 2)
+    CFS_OPEN_APPEND = (1 << 2),
+
+    // If creating a file, overwrite the file
+    // if it already exists
+    CFS_OPEN_OVERWRITE = (1 << 3)
 } cfs_open_mode;
 
 // A volume, usually a filesystem like FAT32 on a single disk partition
@@ -301,6 +305,12 @@ cfs_err cfs_write(
 cfs_err cfs_seek(
     cfs_fd fd,
     size_t pos);
+
+// Returns the next directory entry in dirent_out, or NULL if
+// all have been read already
+cfs_err cfs_dir_next(
+    cfs_fd       fd,
+    cfs_dirent **dirent_out);
 
 // Initialize fields of a newly created cfs_volume
 void cfs_volume_init(

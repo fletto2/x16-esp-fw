@@ -34,11 +34,7 @@ static void IRAM_ATTR cdone_isr(void *arg)
 {
     if (s_reset_done && !s_cdone) {
         gpio_set_level(CONFIG_X_GPIO_CDONE, 0);
-#if CONFIG_X_I2C_ENABLE
-        gpio_set_level(CONFIG_X_GPIO_SD_EN, 1);
-#else
         xTaskNotifyIndexedFromISR(g_dos_task, DOS_MAILBOX, DOS_MSG_START, eSetValueWithOverwrite, NULL);
-#endif
         s_cdone = true;
     }
 }
@@ -129,12 +125,11 @@ void do_reset()
 
     LOG_IF(reset, "resetting");
     s_cdone = false;
-#if CONFIG_X_DOS_ENABLE
+
     while (g_dos_task == NULL)
         vTaskDelay(1);
     xTaskNotifyIndexed(g_dos_task, DOS_MAILBOX, DOS_MSG_STOP_LP, eSetValueWithOverwrite);
     lp_task_wait_for(LP_MSG_ACK);
-#endif
 
     gpio_set_level(CONFIG_X_GPIO_SD_EN, 0);
 

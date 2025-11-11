@@ -14,6 +14,7 @@ set(srcs
     flash.c
     webdav.c
     net.c
+    i2c.c
     config/task.c
     config/load.c
     config/wifi.c

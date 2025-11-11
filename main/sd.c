@@ -87,7 +87,6 @@ esp_err_t sd_mount()
         goto fail4;
     s_sd_disk = disk;
 
-    dos_handle_volume_creation();
     return ESP_OK;
 fail4:
     free(disk);

@@ -9,27 +9,32 @@
 #include <esp_log.h>
 #include <ff.h>
 
+#include "cfs.h"
 #include "config.h"
 #include "defs.h"
-#include "device.h"
 #include "dos.h"
-#include "sd.h"
-#include "spi.h"
 
-static void         vdev_chan_free(struct vdev *vdev);
-static dos_status_t vdev_listing_open(struct vdev *, file_t **);
-static dos_status_t vdev_listing_close(file_t *);
-static dos_status_t vdev_listing_read(file_t *, channel_t *);
-static dir_t       *vdev_cwd_dir_open(struct vdev *vdev);
-static dirent_t    *vdev_cwd_dir_next(dir_t *);
-static void         vdev_cwd_dir_close(dir_t *);
-static void         vdev_handle_command(struct vdev *);
-static char        *vdev_resolve_path(struct vdev *vdev, char *path);
-static void         vdev_cmd_cd(struct vdev *);
-static void         vdev_cmd_md(struct vdev *);
-static void         vdev_cmd_rd(struct vdev *);
-static void         vdev_cmd_c(struct vdev *);
-static bool         vdev_ensure_fs_mounted(struct vdev *);
+static void        vdev_chan_free(struct vdev *vdev);
+static dos_status  vdev_listing_open(struct vdev *);
+static dos_status  vdev_listing_file_close(dos_file *);
+static dos_status  vdev_listing_file_read(dos_file *, dos_channel *);
+static dos_dir    *vdev_cwd_dir_open(struct vdev *vdev);
+static cfs_dirent *vdev_cwd_dir_next(dos_dir *);
+static void        vdev_cwd_dir_close(dos_dir *);
+static cfs_dirent *vdev_cfs_dir_next(dos_dir *dir);
+static void        vdev_cfs_dir_close(dos_dir *dir);
+static dos_status  vdev_cfs_file_open(const char *volume_id, const char *path, uint8_t mode, bool overwrite, dos_file **file_out);
+static dos_status  vdev_cfs_file_close(dos_file *file);
+static dos_status  vdev_cfs_file_read(dos_file *file, dos_channel *chan);
+static dos_status  vdev_cfs_file_write(dos_file *file, const uint8_t *buf, size_t len);
+static dos_status  vdev_cfs_file_seek(dos_file *file, size_t pos);
+static void        vdev_handle_command(struct vdev *);
+static char       *vdev_resolve_path(struct vdev *vdev, char *path);
+static void        vdev_cmd_cd(struct vdev *);
+static void        vdev_cmd_md(struct vdev *);
+static void        vdev_cmd_rd(struct vdev *);
+static void        vdev_cmd_c(struct vdev *);
+static bool        vdev_ensure_fs_mounted(struct vdev *);
 
 // clang-format off
 static const char *STATUS[] = {
@@ -69,18 +74,18 @@ extern const uint8_t net_bin_end[] asm("_binary_net_bin_end");
 extern const uint8_t cfg_prg_start[] asm("_binary_cfg_prg_start");
 extern const uint8_t cfg_prg_end[] asm("_binary_cfg_prg_end");
 
-static dirent_t dirent_dot_dot = {
+static cfs_dirent dirent_dot_dot = {
     .name = "..",
-    .type = DOS_DIRENT_DIR,
+    .type = CFS_DIRENT_DIRECTORY,
     .sz = 0,
     .mtime = { 0 }
 };
 
 struct vdev vdev_new(dos_t *dos)
 {
-    channel_t *chans;
+    dos_channel *chans;
 
-    chans = calloc(16, sizeof(channel_t));
+    chans = calloc(16, sizeof(dos_channel));
     if (chans == NULL)
         goto fail_nomem;
 
@@ -103,9 +108,10 @@ struct vdev vdev_new(dos_t *dos)
         .dos = dos,
         .listing = {
             .file = {
-                .read = vdev_listing_read,
-                .close = vdev_listing_close,
+                .read = vdev_listing_file_read,
+                .close = vdev_listing_file_close,
                 .write = NULL,
+                .seek = NULL,
             } },
         .cwd_dir = {
             .dir = {
@@ -114,13 +120,10 @@ struct vdev vdev_new(dos_t *dos)
             },
             .done = false,
             .dirent = {
-                .type = DOS_DIRENT_DIR,
+                .type = CFS_DIRENT_DIRECTORY,
                 .sz = 0,
             }
         },
-        .volume = NULL,
-        .location = "",
-        .fs = nofs
     };
     // clang-format on
 
@@ -138,12 +141,12 @@ void vdev_start(struct vdev *vdev)
 
 void vdev_chan_open(struct vdev *vdev)
 {
-    bool         overwrite = false;
-    uint8_t      mode = DOS_OPEN_READ;
-    char        *modestr;
-    char        *name = vdev->cur_chan->name;
-    size_t       name_len = vdev->cur_chan->pos;
-    dos_status_t status;
+    bool       overwrite = false;
+    uint8_t    mode = DOS_OPEN_READ;
+    char      *modestr;
+    char      *name = vdev->cur_chan->name;
+    size_t     name_len = vdev->cur_chan->pos;
+    dos_status status;
 
     LOG_IF(dos1, "open \"%s\", %u", vdev->cur_chan->name, (unsigned)vdev->cur_chan_idx);
 
@@ -163,10 +166,10 @@ void vdev_chan_open(struct vdev *vdev)
                 return;
             }
 
-            status = vdev_listing_open(vdev, &vdev->cur_chan->file);
+            status = vdev_listing_open(vdev);
             vdev_set_status(vdev, status);
             if (status.code == D_OK)
-                vdev->cur_chan->mode = DOS_OPEN_READ;
+                vdev->cur_chan->mode = DOS_OPEN_READ | DOS_OPEN_RAM;
             return;
         }
 
@@ -213,10 +216,10 @@ void vdev_chan_open(struct vdev *vdev)
             }
         }
 
-        if (vdev->fs == NULL) {
+        if (false /* FIXME: vdev->fs == NULL */) {
             vdev_set_status(vdev, DOS_ERR(FILE_NOT_FOUND));
         } else {
-            channel_t *chan = vdev->cur_chan;
+            dos_channel *chan = vdev->cur_chan;
 
             if (g_autoboot_prg != NULL && strcmp(vdev->pathbuf, "/AUTOBOOT.X16") == 0) {
                 chan->buf = g_autoboot_prg;
@@ -242,9 +245,11 @@ void vdev_chan_open(struct vdev *vdev)
                 if (!vdev_ensure_fs_mounted(vdev))
                     return;
 
-                dos_status_t status = vdev->fs->open(vdev->fs, vdev->pathbuf, mode, overwrite, &chan->file, &chan->len);
-                if (status.code == D_OK)
+                dos_status status = vdev_cfs_file_open(vdev->volume_id, vdev->pathbuf, mode, overwrite, &chan->file);
+                if (status.code == DOS_STATUS_OK) {
                     chan->mode = mode;
+                    chan->len = chan->file->len;
+                }
                 vdev_set_status(vdev, status);
             }
         }
@@ -256,10 +261,133 @@ void vdev_chan_close(struct vdev *vdev)
     if (vdev->cur_chan->file != NULL) {
         vdev->cur_chan->file->close(vdev->cur_chan->file);
         vdev->cur_chan->file = NULL;
-        vdev->cur_chan->name[0] = 0;
     }
+    vdev->cur_chan->name[0] = 0;
     vdev_chan_free(vdev);
     vdev->cur_chan->mode = 0;
+}
+
+dos_status vdev_cfs_file_open(const char *volume_id, const char *path, uint8_t mode, bool overwrite, dos_file **file_out)
+{
+    cfs_open_mode cfs_mode = 0;
+    dos_cfs_file *cfs_file = malloc(sizeof(dos_cfs_file));
+    cfs_err       res;
+    if (cfs_file == NULL)
+        return DOS_ERR(NOT_READY);
+
+    cfs_file->file = (dos_file) {
+        .close = vdev_cfs_file_close,
+        .read = vdev_cfs_file_read,
+        .write = vdev_cfs_file_write,
+        .seek = vdev_cfs_file_seek
+    };
+
+    if (mode & DOS_OPEN_READ)
+        cfs_mode |= CFS_OPEN_READ;
+    if (mode & DOS_OPEN_WRITE)
+        cfs_mode |= CFS_OPEN_WRITE;
+    if (mode & DOS_OPEN_APPEND)
+        cfs_mode |= CFS_OPEN_APPEND;
+    if (overwrite)
+        cfs_mode |= CFS_OPEN_OVERWRITE;
+
+    res = cfs_open(volume_id, path, cfs_mode, &cfs_file->file.len, &cfs_file->fd);
+    if (res != CFS_SUCCESS) {
+        *file_out = NULL;
+        free(cfs_file);
+        return dos_status_from_cfs(res);
+    }
+    *file_out = (dos_file *)cfs_file;
+    LOG(vdev, "cfs_file_open OK");
+
+    return DOS_OK;
+}
+
+dos_status vdev_cfs_file_close(dos_file *file)
+{
+    dos_cfs_file *cfs_file = (dos_cfs_file *)file;
+    cfs_close(cfs_file->fd);
+    free(file);
+    return DOS_OK;
+}
+
+dos_status vdev_cfs_file_read(dos_file *file, dos_channel *chan)
+{
+    dos_cfs_file *cfs_file = (dos_cfs_file *)file;
+    cfs_err       res;
+    size_t        cnt = MIN(chan->len - chan->pos, 32768);
+
+    if (cnt == 0)
+        return DOS_OK;
+
+    chan->buf = realloc(chan->buf, cnt);
+    if (chan->buf == NULL) {
+        LOG(vdev, "failed to allocate channel buf");
+        return DOS_ERR(NOT_READY);
+    }
+
+    res = cfs_read(cfs_file->fd, chan->buf, cnt, &cnt);
+    if (res != CFS_SUCCESS) {
+        LOG(vdev, "failed to read file: %u", res);
+        chan->len = 0;
+        chan->pos = 0;
+        return dos_status_from_cfs(res);
+    }
+    chan->buflen = cnt;
+    LOG(vdev, "cfs read %u bytes from file", cnt);
+    return DOS_OK;
+}
+
+dos_status vdev_cfs_file_write(dos_file *file, const uint8_t *buf, size_t len)
+{
+    dos_cfs_file *cfs_file = (dos_cfs_file *)file;
+    return dos_status_from_cfs(cfs_write(cfs_file->fd, buf, len));
+}
+
+dos_status vdev_cfs_file_seek(dos_file *file, size_t pos)
+{
+    dos_cfs_file *cfs_file = (dos_cfs_file *)file;
+    return dos_status_from_cfs(cfs_seek(cfs_file->fd, pos));
+}
+
+dos_status vdev_cfs_dir_open(const char *volume_id, const char *path, dos_dir **dir_out)
+{
+    dos_cfs_dir *cfs_dir = malloc(sizeof(dos_cfs_dir));
+    cfs_err      res;
+    if (cfs_dir == NULL)
+        return DOS_ERR(NOT_READY);
+
+    cfs_dir->dir = (dos_dir) {
+        .next = vdev_cfs_dir_next,
+        .close = vdev_cfs_dir_close,
+    };
+
+    res = cfs_opendir(volume_id, path, &cfs_dir->fd);
+    if (res != CFS_SUCCESS) {
+        *dir_out = NULL;
+        free(cfs_dir);
+        return dos_status_from_cfs(res);
+    }
+    *dir_out = (dos_dir *)cfs_dir;
+
+    return DOS_OK;
+}
+
+cfs_dirent *vdev_cfs_dir_next(dos_dir *dir)
+{
+    dos_cfs_dir *cfs_dir = (dos_cfs_dir *)dir;
+    cfs_dirent  *out;
+
+    cfs_dir_next(cfs_dir->fd, &out);
+
+    return out;
+}
+
+void vdev_cfs_dir_close(dos_dir *dir)
+{
+    dos_cfs_dir *cfs_dir = (dos_cfs_dir *)dir;
+    cfs_close(cfs_dir->fd);
+    free(dir);
 }
 
 void vdev_chan_read(struct vdev *vdev)
@@ -284,13 +412,14 @@ static void vdev_chan_free(struct vdev *device)
     device->cur_chan->buflen = 0;
 }
 
-static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
+static dos_status vdev_listing_open(struct vdev *vdev)
 {
-    dir_t       *dir = NULL;
-    dos_status_t status;
-    char        *buf = calloc(1, 36), *fil, *typ;
-    uint8_t      kind = LISTING_REG;
-    uint8_t      filter = FILTER_ANY;
+    dos_dir    *dir = NULL;
+    dos_status  status;
+    char       *buf = calloc(1, 36), *fil, *typ;
+    const char *volume_name, *volume_type;
+    uint8_t     kind = LISTING_REG;
+    uint8_t     filter = FILTER_ANY;
 
     if (vdev->cur_chan->pos >= 3) {
         if (vdev->cur_chan->name[1] == '=') {
@@ -332,7 +461,7 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
         status = DOS_OK;
         dir = vdev_cwd_dir_open(vdev);
     } else {
-        status = vdev->fs->opendir(vdev->fs, vdev->cwd, &dir);
+        status = vdev_cfs_dir_open(vdev->volume_id, vdev->cwd, &dir);
         vdev->listing.should_dot_dot = vdev->cwd_len != 1;
     }
     if (dir == NULL || buf == NULL) {
@@ -349,7 +478,9 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
     buf[2] = 0x01;
     buf[3] = 0x01;
     vdev->cur_chan->bufpos = 0;
-    vdev->cur_chan->buflen = 7 + snprintf(buf + 6, 30, "\x12\"%-16s\" %s", vdev->fs->name(vdev->fs), vdev->fs->type(vdev->fs));
+    cfs_volume_name(vdev->volume_id, &volume_name);
+    cfs_volume_type(vdev->volume_id, &volume_type);
+    vdev->cur_chan->buflen = 7 + snprintf(buf + 6, 30, "\x12\"%-16s\" %s", volume_name, volume_type);
     vdev->cur_chan->pos = 0;
     // The length of the directory listing is not known until it has
     // been created. Set the high bit of cur_chan->len so that we always try
@@ -359,23 +490,23 @@ static dos_status_t vdev_listing_open(struct vdev *vdev, file_t **file)
     vdev->cur_chan->buf = (uint8_t *)buf;
 
     vdev->listing.dir = dir;
-    *file = (file_t *)&vdev->listing;
+    vdev->cur_chan->file = (dos_file *)&vdev->listing;
 
     return DOS_OK;
 }
 
-static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
+static dos_status vdev_listing_file_read(dos_file *file, dos_channel *chan)
 {
-    listing_file_t *listing = (listing_file_t *)file;
-    struct tm      *time;
-    dirent_t       *ent;
-    uint32_t        nclst;
-    uint16_t        sz;
-    size_t          off = 0, left = 32, len = 32, name_len;
-    FATFS          *fatfs;
-    char           *buf = (char *)chan->buf;
-    char           *unit = "";
-    int             res, ws = 0;
+    dos_listing_file *listing = (dos_listing_file *)file;
+    struct tm        *time;
+    cfs_dirent       *ent;
+    uint32_t          nclst;
+    uint16_t          sz;
+    size_t            off = 0, left = 32, len = 32, name_len;
+    FATFS            *fatfs;
+    char             *buf = (char *)chan->buf;
+    char             *unit = "";
+    int               res, ws = 0;
 
     while (true) {
         if (listing->should_dot_dot) {
@@ -404,8 +535,8 @@ static dos_status_t vdev_listing_read(file_t *file, channel_t *chan)
             return DOS_OK;
         }
 
-        if ((listing->filter == FILTER_PRG && ent->type != DOS_DIRENT_FILE)
-            || (listing->filter == FILTER_DIR && ent->type != DOS_DIRENT_DIR)) {
+        if ((listing->filter == FILTER_PRG && ent->type != CFS_DIRENT_FILE)
+            || (listing->filter == FILTER_DIR && ent->type != CFS_DIRENT_DIRECTORY)) {
             continue;
         } else {
             break;
@@ -469,23 +600,23 @@ line:
     case LISTING_CWD:
         res = snprintf(buf + off, left, "\"%s\"%-*s%s", ent->name,
             (name_len >= 16) ? 1 : (17 - name_len), " ",
-            (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR");
+            (ent->type == CFS_DIRENT_FILE) ? "PRG" : "DIR");
         break;
     case LISTING_TIME:
         res = snprintf(buf + off, left, "\"%s\"%-*s%s  %04d-%02d-%02d %02d:%02d:%02d", ent->name,
             (name_len >= 16) ? 1 : (17 - name_len), " ",
-            (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR",
+            (ent->type == CFS_DIRENT_FILE) ? "PRG" : "DIR",
             1900 + time->tm_year, 1 + time->tm_mon, time->tm_mday,
             time->tm_hour, time->tm_min, time->tm_sec);
         break;
     case LISTING_LONG:
-        res = snprintf(buf + off, left, "%-*s \"%s\"%-*s%s  %04d-%02d-%02d %02d:%02d:%02d %02X %08llX",
+        res = snprintf(buf + off, left, "%-*s \"%s\"%-*s%s  %04d-%02d-%02d %02d:%02d:%02d %02X %08lX",
             ws + strlen(unit), unit,
             ent->name, (name_len >= 16) ? 1 : (17 - name_len), " ",
-            (ent->type == DOS_DIRENT_FILE) ? "PRG" : "DIR",
+            (ent->type == CFS_DIRENT_FILE) ? "PRG" : "DIR",
             1900 + time->tm_year, 1 + time->tm_mon, time->tm_mday,
             time->tm_hour, time->tm_min, time->tm_sec,
-            (ent->type == DOS_DIRENT_FILE) ? 0 : 0x10,
+            (ent->type == CFS_DIRENT_FILE) ? 0 : 0x10,
             ent->sz);
         break;
     default:
@@ -511,26 +642,26 @@ line:
     return DOS_OK;
 }
 
-static dos_status_t vdev_listing_close(file_t *file)
+static dos_status vdev_listing_file_close(dos_file *file)
 {
-    listing_file_t *listing = (listing_file_t *)file;
+    dos_listing_file *listing = (dos_listing_file *)file;
 
     if (listing->dir != NULL)
         listing->dir->close(listing->dir);
     return DOS_OK;
 }
 
-static dir_t *vdev_cwd_dir_open(struct vdev *vdev)
+static dos_dir *vdev_cwd_dir_open(struct vdev *vdev)
 {
     vdev->cwd_dir.cwd = strdup(vdev->cwd);
     vdev->cwd_dir.cwd_pos = vdev->cwd_len - 1;
     vdev->cwd_dir.done = false;
-    return (dir_t *)&vdev->cwd_dir;
+    return (dos_dir *)&vdev->cwd_dir;
 }
 
-static dirent_t *vdev_cwd_dir_next(dir_t *dir)
+static cfs_dirent *vdev_cwd_dir_next(dos_dir *dir)
 {
-    cwd_dir_t *cdir = (cwd_dir_t *)dir;
+    dos_cwd_dir *cdir = (dos_cwd_dir *)dir;
 
     if (cdir->done)
         return NULL;
@@ -554,9 +685,9 @@ static dirent_t *vdev_cwd_dir_next(dir_t *dir)
     return &cdir->dirent;
 }
 
-void vdev_cwd_dir_close(dir_t *dir)
+void vdev_cwd_dir_close(dos_dir *dir)
 {
-    cwd_dir_t *cdir = (cwd_dir_t *)dir;
+    dos_cwd_dir *cdir = (dos_cwd_dir *)dir;
     free(cdir->cwd);
 }
 
@@ -564,7 +695,7 @@ void vdev_stop(struct vdev *vdev)
 {
     for (int i = 0; i < 16; i++) {
         vdev->cur_chan = &vdev->chans[i];
-        file_t *file = vdev->cur_chan->file;
+        dos_file *file = vdev->cur_chan->file;
         if (file != NULL)
             file->close(file);
         if (i != 15) {
@@ -603,13 +734,15 @@ static void vdev_handle_command(struct vdev *vdev)
             return;
 
         vdev_resolve_path(vdev, vdev->cur_chan->name + 1);
-        vdev_set_status(vdev, vdev->fs->delete (vdev->fs, vdev->pathbuf));
+        vdev_set_status(vdev,
+            dos_status_from_cfs(
+                cfs_delete(vdev->volume_id, vdev->pathbuf)));
     } else CHECK_DOS_CMD("CD", vdev_cmd_cd)
     else CHECK_DOS_CMD("MD", vdev_cmd_md)
     else CHECK_DOS_CMD("RD", vdev_cmd_rd)
     else CHECK_DOS_CMD("C", vdev_cmd_c)
     else CHECK_DOS_CMD_B("P") {
-        channel_t *chan;
+        dos_channel *chan;
         uint32_t   pos;
 
         if (vdev->cur_chan->pos < 6) {
@@ -631,7 +764,7 @@ static void vdev_handle_command(struct vdev *vdev)
             vdev_set_status(vdev, DOS_ERR(NOT_READY));
         }
     } else CHECK_DOS_CMD_B("T") {
-        channel_t *chan;
+        dos_channel *chan;
 
         if (vdev->cur_chan->pos < 2) {
             vdev_set_status(vdev, DOS_ERR(SYNTAX_ERR));
@@ -662,7 +795,7 @@ static void vdev_handle_command(struct vdev *vdev)
     // clang-format on
 }
 
-void vdev_set_status(struct vdev *vdev, dos_status_t status)
+void vdev_set_status(struct vdev *vdev, dos_status status)
 {
     int len = snprintf((char *)vdev->chans[15].buf, 81, "%02u,%s,%02u,%02u\x0D",
         (unsigned)status.code,
@@ -676,9 +809,9 @@ void vdev_set_status(struct vdev *vdev, dos_status_t status)
 
 static void vdev_cmd_cd(struct vdev *vdev)
 {
-    size_t       len;
-    dirent_t     dent;
-    dos_status_t res;
+    size_t            len;
+    const cfs_dirent *dent;
+    dos_status        res;
 
     LOG_IF(dos1, "cd \"%s\"", vdev->cur_chan->name + 2);
 
@@ -694,13 +827,13 @@ static void vdev_cmd_cd(struct vdev *vdev)
         vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
     }
 
-    res = vdev->fs->stat(vdev->fs, vdev->pathbuf, &dent);
+    res = dos_status_from_cfs(cfs_stat(vdev->volume_id, vdev->pathbuf, &dent));
     if (res.code != D_OK) {
         vdev_set_status(vdev, res);
         return;
     }
 
-    if (dent.type != DOS_DIRENT_DIR) {
+    if (dent->type != CFS_DIRENT_DIRECTORY) {
         vdev_set_status(vdev, DOS_ERR(FILE_NOT_FOUND));
     }
 
@@ -717,8 +850,8 @@ static void vdev_cmd_cd(struct vdev *vdev)
 
 static void vdev_cmd_md(struct vdev *vdev)
 {
-    dirent_t     dent;
-    dos_status_t res;
+    const cfs_dirent *dent;
+    dos_status        res;
 
     LOG_IF(dos1, "md \"%s\"", vdev->cur_chan->name + 2);
 
@@ -726,19 +859,19 @@ static void vdev_cmd_md(struct vdev *vdev)
         return;
 
     vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
-    res = vdev->fs->stat(vdev->fs, vdev->pathbuf, &dent);
+    res = dos_status_from_cfs(cfs_stat(vdev->volume_id, vdev->pathbuf, &dent));
     if (res.code == D_OK) {
         vdev_set_status(vdev, DOS_ERR(FILE_EXISTS));
         return;
     }
 
-    res = vdev->fs->mkdir(vdev->fs, vdev->pathbuf);
+    res = dos_status_from_cfs(cfs_mkdir(vdev->volume_id, vdev->pathbuf));
     vdev_set_status(vdev, res);
 }
 
 static void vdev_cmd_rd(struct vdev *vdev)
 {
-    dos_status_t res;
+    dos_status res;
 
     LOG_IF(dos1, "rd \"%s\"", vdev->cur_chan->name + 2);
 
@@ -747,20 +880,20 @@ static void vdev_cmd_rd(struct vdev *vdev)
 
     vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
 
-    res = vdev->fs->rmdir(vdev->fs, vdev->pathbuf);
+    res = dos_status_from_cfs(cfs_rmdir(vdev->volume_id, vdev->pathbuf));
     vdev_set_status(vdev, res);
 }
 
 // `C`[_path_a_]`:`_target_name_`=`[_path_b_]`:`_source_name_[`,`...]
 static void vdev_cmd_c(struct vdev *vdev)
 {
-    dos_status_t status;
-    char        *copy = vdev->cur_chan->name + 1;
-    char        *copy_end = strchr(copy, ',');
-    char        *dest_path;
-    char        *eq;
-    file_t      *src, *dest;
-    channel_t    chan;
+    dos_status  status;
+    char       *copy = vdev->cur_chan->name + 1;
+    char       *copy_end = strchr(copy, ',');
+    char       *dest_path;
+    char       *eq;
+    dos_file   *src, *dest;
+    dos_channel chan;
 
     if (!vdev_ensure_fs_mounted(vdev)) {
         vdev_set_status(vdev, DOS_ERR(NOT_MOUNTED));
@@ -797,14 +930,15 @@ static void vdev_cmd_c(struct vdev *vdev)
 
         // 3. Copy the file
         // Open source and destination files
-        memset(&chan, 0, sizeof(channel_t));
-        status = vdev->fs->open(vdev->fs, vdev->pathbuf, DOS_OPEN_READ, false, &src, &chan.len);
+        memset(&chan, 0, sizeof(dos_channel));
+        status = vdev_cfs_file_open(vdev->volume_id, vdev->pathbuf, DOS_OPEN_READ, false, &src);
         if (status.code != D_OK) {
             LOG(dos, "vdev_cmd_c: failed to open src: %s", vdev->pathbuf);
             goto fail_status;
         }
+        chan.len = src->len;
 
-        status = vdev->fs->open(vdev->fs, dest_path, DOS_OPEN_WRITE, false, &dest, NULL);
+        status = vdev_cfs_file_open(vdev->volume_id, vdev->pathbuf, DOS_OPEN_WRITE, false, &dest);
         if (status.code != D_OK) {
             LOG(dos, "vdev_cmd_c: failed to open dest: %s", dest_path);
             goto fail_status;
@@ -847,7 +981,7 @@ fail_status:
     vdev_set_status(vdev, status);
 }
 
-dos_status_t dos_from_errno(int errn)
+dos_status dos_from_errno(int errn)
 {
     switch (errn) {
     case ENOENT:
@@ -892,16 +1026,12 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
     size_t out_len = 0;
     size_t left = sizeof(vdev->pathbuf) - 1;
     // path format: [[/relative prefix | //absolute prefix]:]<name>[*]
-    char     *prefix = path;
-    size_t    prefix_len;
-    char     *name;
-    size_t    name_len;
-    dir_t    *dir;
-    dirent_t *dent;
-
-    // If no FS is mounted, the path definitely cannot be resolved
-    if (vdev->fs == NULL)
-        return NULL;
+    char       *prefix = path;
+    size_t      prefix_len;
+    char       *name;
+    size_t      name_len;
+    dos_dir    *dir;
+    cfs_dirent *dent;
 
     // 1. Handle the section before :
     if ((name = strchr(path, ':')) != NULL) {
@@ -1021,7 +1151,8 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
         out_len = strlen(out);
         // Need to iterate the directory contents to
         // resolve the glob
-        if ((vdev->fs->opendir(vdev->fs, vdev->pathbuf, &dir)).code != D_OK)
+
+        if ((vdev_cfs_dir_open(vdev->volume_id, vdev->pathbuf, &dir)).code != D_OK)
             return NULL;
         *name = '/';
         name++;
@@ -1050,10 +1181,6 @@ static char *vdev_resolve_path(struct vdev *vdev, char *path)
 
 static bool vdev_ensure_fs_mounted(struct vdev *vdev)
 {
-    if (vdev->fs == nofs) {
-        vdev_set_status(vdev, DOS_ERR(NOT_MOUNTED));
-        return false;
-    } else {
-        return true;
-    }
+    // FIXME: Not needed anymore?
+    return true;
 }

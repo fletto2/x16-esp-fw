@@ -7,15 +7,14 @@
 
 #include "config.h"
 #include "defs.h"
-#include "disk.h"
 #include "dos.h"
 
 static dos_t *s_dos;
 
-void         dos_iface_start(struct device_iface *i);
-void         dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
-void         dos_iface_stop(struct device_iface *i);
-dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev);
+void       dos_iface_start(struct device_iface *i);
+void       dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data);
+void       dos_iface_stop(struct device_iface *i);
+dos_status dos_mount(dos_t *dos, char *location, struct vdev *vdev);
 
 static const char *DOS_CMD_NAMES[] = {
     "TALK", "TKSA", "UNTLK", "LISTN", "SECND", "UNLSN", "CIOUT", "ACPTR",
@@ -299,7 +298,7 @@ void dos_iface_cmd(struct device_iface *i, uint8_t cmd, uint8_t *data)
  *    auto
  *    none
  */
-dos_status_t dos_mount(dos_t *dos, char *location, struct vdev *vdev)
+dos_status dos_mount(dos_t *dos, char *location, struct vdev *vdev)
 {
     // FIXME: Validate volume id
     strncpy(vdev->volume_id, location, MAX_VOLUME_ID_LENGTH);
@@ -314,12 +313,23 @@ void dos_cmd_mount(dos_t *dos, struct vdev *vdev)
 
 void dos_cmd_unmount(dos_t *dos, struct vdev *vdev)
 {
-    if (vdev->fs == NULL) {
-        vdev_set_status(vdev, DOS_OK);
-        return;
-    }
-    LOG_IF(dos1, "unmount");
-    vdev->fs->unmount(vdev->fs);
-    vdev->fs = nofs;
+    strcpy(vdev->volume_id, "none");
     vdev_set_status(vdev, DOS_OK);
+}
+
+dos_status dos_status_from_cfs(cfs_err res)
+{
+    switch (res) {
+    case CFS_SUCCESS:
+        return DOS_OK;
+    case CFS_NOT_FOUND:
+        return DOS_ERR(FILE_NOT_FOUND);
+    case CFS_ALREADY_EXISTS:
+        return DOS_ERR(FILE_EXISTS);
+    case CFS_NOT_MOUNTED:
+    case CFS_GONE:
+        return DOS_ERR(NOT_MOUNTED);
+    default:
+        return DOS_ERR(NOT_READY);
+    }
 }

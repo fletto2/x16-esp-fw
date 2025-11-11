@@ -27,8 +27,6 @@ menu "Firmware Options"
             int "SCLK"
         config X_GPIO_FPGA_CS
             int "CS (from VERA)"
-        config X_GPIO_DEV_CS
-            int "CS"
     endmenu
 
     menu "RS-232 GPIO"

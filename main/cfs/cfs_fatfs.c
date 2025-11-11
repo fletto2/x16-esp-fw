@@ -39,6 +39,14 @@ static void cfs_fatfs_volume_init(
     volume->cfs_volume = (cfs_volume) {
         .open = cfs_fatfs_volume_open,
         .opendir = cfs_fatfs_volume_opendir,
+        .device_name = cfs_fatfs_volume_device_name,
+        .name = cfs_fatfs_volume_name,
+        .type = cfs_fatfs_volume_type,
+        .delete = cfs_fatfs_volume_delete,
+        .stat = cfs_fatfs_volume_stat,
+        .mkdir = cfs_fatfs_volume_mkdir,
+        .rmdir = cfs_fatfs_volume_rmdir,
+        .unmount = cfs_fatfs_volume_unmount,
     };
     cfs_volume_init((cfs_volume *)volume);
 }
@@ -372,9 +380,12 @@ cfs_err cfs_fatfs_dir_next(cfs_dir *cfs_dir, cfs_dirent **dirent_out)
     FRESULT           fatfs_res;
 
     fatfs_res = f_readdir(&dir->fatfs_dir, &fatfs_file_info);
-
-    dirent_from_filinfo(&dirent, &fatfs_file_info);
-    *dirent_out = &dirent;
+    if (fatfs_res != FR_OK || fatfs_file_info.fname[0] == 0) {
+        *dirent_out = NULL;
+    } else {
+        dirent_from_filinfo(&dirent, &fatfs_file_info);
+        *dirent_out = &dirent;
+    }
 
     return fresult_to_cfs_err(fatfs_res);
 }

@@ -8,22 +8,13 @@
 #include "dos.h"
 #include "spi.h"
 
-#ifndef CONFIG_X_DOS_ENABLE
-#define CONFIG_X_DOS_ENABLE 0
-#endif
-#ifndef CONFIG_X_NET_ENABLE
-#define CONFIG_X_NET_ENABLE 0
-#endif
-
-const size_t NIFACE = CONFIG_X_DOS_ENABLE + CONFIG_X_NET_ENABLE;
+const size_t NIFACE = 2;
 
 void     device_exec(struct device *dev);
 uint32_t device_loop(struct device *dev);
 uint32_t device_spi_xfer(struct device *dev, spi_slave_chan_t chan);
 
-#if CONFIG_X_NET_ENABLE == 1
 struct device_iface *net_init();
-#endif
 
 void device_task(void *arg)
 {
@@ -33,12 +24,8 @@ void device_task(void *arg)
         .iface = calloc(sizeof(struct device_iface), NIFACE)
     };
 
-#if CONFIG_X_DOS_ENABLE == 1
     dev.iface[i++] = dos_init();
-#endif
-#if CONFIG_X_NET_ENABLE == 1
     dev.iface[i++] = net_init();
-#endif
 
     device_exec(&dev);
 }

@@ -31,24 +31,24 @@ typedef struct {
     struct vfs_fs *fs;
 } vfs_dir_t;
 
-dos_status_t vfs_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len);
-dos_status_t vfs_fs_opendir(fs_t *fs, char *name, dir_t **out);
-dos_status_t vfs_fs_err(fs_t *fs);
+dos_status vfs_fs_open(fs_t *fs, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len);
+dos_status vfs_fs_opendir(fs_t *fs, char *name, dir_t **out);
+dos_status vfs_fs_err(fs_t *fs);
 void         vfs_fs_unmount(fs_t *fs);
 const char  *vfs_fs_name(fs_t *fs);
 const char  *vfs_fs_type(fs_t *fs);
-dos_status_t vfs_fs_delete(fs_t *fs, char *name);
-dos_status_t vfs_fs_stat(fs_t *fs, char *path, dirent_t *out);
-dos_status_t vfs_fs_mkdir(fs_t *fs, char *path);
-dos_status_t vfs_fs_rmdir(fs_t *fs, char *path);
-dos_status_t vfs_file_close(file_t *file);
-dos_status_t vfs_file_read(file_t *file, channel_t *chan);
-dos_status_t vfs_file_write(file_t *file, uint8_t *buf, size_t len);
-dos_status_t vfs_file_seek(file_t *file, uint32_t pos);
+dos_status vfs_fs_delete(fs_t *fs, char *name);
+dos_status vfs_fs_stat(fs_t *fs, char *path, dirent_t *out);
+dos_status vfs_fs_mkdir(fs_t *fs, char *path);
+dos_status vfs_fs_rmdir(fs_t *fs, char *path);
+dos_status vfs_file_close(file_t *file);
+dos_status vfs_file_read(file_t *file, dos_channel *chan);
+dos_status vfs_file_write(file_t *file, uint8_t *buf, size_t len);
+dos_status vfs_file_seek(file_t *file, uint32_t pos);
 dirent_t    *vfs_dir_next(dir_t *dir);
 void         vfs_dir_close(dir_t *dir);
 
-dos_status_t vfs_fs_mount(fs_t **out_fs, char *vfs_name)
+dos_status vfs_fs_mount(fs_t **out_fs, char *vfs_name)
 {
     int            res;
     struct vfs_fs *fs = malloc(sizeof(struct vfs_fs));
@@ -117,7 +117,7 @@ char *vfs_get_name2(struct vfs_fs *fs, char *prefix, char *name)
     return fs->path_buf;
 }
 
-dos_status_t vfs_fs_open(fs_t *fs_in, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len)
+dos_status vfs_fs_open(fs_t *fs_in, char *name, uint8_t mode, bool overwrite, file_t **out, uint32_t *len)
 {
     struct vfs_fs *fs = (struct vfs_fs *)fs_in;
     struct stat    st;
@@ -173,7 +173,7 @@ dos_status_t vfs_fs_open(fs_t *fs_in, char *name, uint8_t mode, bool overwrite, 
     return DOS_OK;
 }
 
-dos_status_t vfs_fs_opendir(fs_t *fs_in, char *name, dir_t **out)
+dos_status vfs_fs_opendir(fs_t *fs_in, char *name, dir_t **out)
 {
     struct vfs_fs *fs = (struct vfs_fs *)fs_in;
     vfs_dir_t     *dir = malloc(sizeof(vfs_dir_t));
@@ -205,7 +205,7 @@ const char *vfs_fs_type(fs_t *fs)
     return "FAT32";
 }
 
-dos_status_t vfs_fs_delete(fs_t *fs_in, char *name)
+dos_status vfs_fs_delete(fs_t *fs_in, char *name)
 {
     struct vfs_fs *fs = (struct vfs_fs *)fs_in;
     int            res = remove(vfs_get_name(fs, name));
@@ -215,7 +215,7 @@ dos_status_t vfs_fs_delete(fs_t *fs_in, char *name)
     return DOS_OK;
 }
 
-dos_status_t vfs_fs_stat(fs_t *fs_in, char *path, dirent_t *out)
+dos_status vfs_fs_stat(fs_t *fs_in, char *path, dirent_t *out)
 {
     struct vfs_fs *fs = (struct vfs_fs *)fs_in;
     struct stat    st;
@@ -229,7 +229,7 @@ dos_status_t vfs_fs_stat(fs_t *fs_in, char *path, dirent_t *out)
     return DOS_OK;
 }
 
-dos_status_t vfs_fs_mkdir(fs_t *fs_in, char *path)
+dos_status vfs_fs_mkdir(fs_t *fs_in, char *path)
 {
     struct vfs_fs *fs = (struct vfs_fs *)fs_in;
     if (mkdir(vfs_get_name(fs, path), S_IRWXU | S_IRWXG | S_IRWXO) == -1) {
@@ -239,7 +239,7 @@ dos_status_t vfs_fs_mkdir(fs_t *fs_in, char *path)
     }
 }
 
-dos_status_t vfs_fs_rmdir(fs_t *fs_in, char *path)
+dos_status vfs_fs_rmdir(fs_t *fs_in, char *path)
 {
     struct vfs_fs *fs = (struct vfs_fs *)fs_in;
     if (rmdir(vfs_get_name(fs, path)) == -1) {
@@ -249,7 +249,7 @@ dos_status_t vfs_fs_rmdir(fs_t *fs_in, char *path)
     }
 }
 
-dos_status_t vfs_file_close(file_t *file)
+dos_status vfs_file_close(file_t *file)
 {
     vfs_file_t *vfs_file = (vfs_file_t *)file;
     close(vfs_file->fd);
@@ -257,7 +257,7 @@ dos_status_t vfs_file_close(file_t *file)
     return DOS_OK;
 }
 
-dos_status_t vfs_file_read(file_t *file, channel_t *chan)
+dos_status vfs_file_read(file_t *file, dos_channel *chan)
 {
     int         res;
     vfs_file_t *vfs_file = (vfs_file_t *)file;
@@ -284,7 +284,7 @@ dos_status_t vfs_file_read(file_t *file, channel_t *chan)
     return DOS_OK;
 }
 
-dos_status_t vfs_file_write(file_t *file, uint8_t *buf, size_t len)
+dos_status vfs_file_write(file_t *file, uint8_t *buf, size_t len)
 {
     int         res;
     vfs_file_t *vfs_file = (vfs_file_t *)file;
@@ -296,7 +296,7 @@ dos_status_t vfs_file_write(file_t *file, uint8_t *buf, size_t len)
     return DOS_OK;
 }
 
-dos_status_t vfs_file_seek(file_t *file, uint32_t pos)
+dos_status vfs_file_seek(file_t *file, uint32_t pos)
 {
     vfs_file_t *vfs_file = (vfs_file_t *)file;
 

@@ -43,7 +43,7 @@ static void pinit()
         .intr_type = GPIO_INTR_DISABLE,
     };
 
-#if CONFIG_X_SD_ENABLE
+    // SD Card
     gpio_hold_en(CONFIG_X_GPIO_SD_EN);
     g.pin_bit_mask = (1ULL << CONFIG_X_GPIO_SD_EN);
     g.mode = GPIO_MODE_INPUT_OUTPUT;
@@ -55,16 +55,15 @@ static void pinit()
         | (1ULL << CONFIG_X_GPIO_SD_SCLK) | (1ULL << CONFIG_X_GPIO_SD_CS);
     g.mode = GPIO_MODE_INPUT;
     gpio_config(&g);
-#endif
 
-#if CONFIG_X_SPI_DEV_ENABLE
+    // Device mode SPI
     g.pin_bit_mask = (1ULL << CONFIG_X_GPIO_FPGA_MOSI) | (1ULL << CONFIG_X_GPIO_FPGA_MISO)
         | (1ULL << CONFIG_X_GPIO_FPGA_SCLK) | (1ULL << CONFIG_X_GPIO_FPGA_CS);
     g.mode = GPIO_MODE_INPUT;
     gpio_config(&g);
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_CS, GPIO_PULLUP_ONLY);
-#endif
 
+    // Reset & CDONE
     g.pin_bit_mask = (1ULL << CONFIG_X_GPIO_RESET) | (1ULL << CONFIG_X_GPIO_CDONE);
     g.mode = GPIO_MODE_INPUT_OUTPUT_OD;
     gpio_config(&g);
@@ -99,19 +98,11 @@ void app_main(void)
     xTaskCreate(lp_task, "Low Priority", 8192, NULL, 1, &g_lp_task);
     xTaskCreate(config_task, "Config", 4096, NULL, 1, &g_config_task);
 
-#if CONFIG_X_WEBDAV_ENABLE
     webdav_init();
-#endif
-
     hid_init();
 
-#if CONFIG_X_DOS_ENABLE
     xTaskCreate(device_task, "Device", 8192, NULL, 3, &g_dos_task);
-#endif
-
-#if CONFIG_X_USB_HOST_ENABLE
     xTaskCreate(usb_task, "USB", 4096, NULL, 2, NULL);
-#endif
 
     xTaskCreate(serial_task, "Serial", 4096, NULL, 1, NULL);
 

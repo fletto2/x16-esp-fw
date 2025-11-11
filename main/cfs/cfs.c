@@ -65,7 +65,6 @@ static void cfs_release_fd(cfs_fd fd)
 {
     assert(fd != -1);
     assert(fd < MAX_OPEN_FILES);
-    assert(s_cfs.handles[fd] != NULL);
 
     s_cfs.handles[fd] = NULL;
 }
@@ -240,6 +239,7 @@ cfs_err cfs_open(
     }
 
     res = volume->open(volume, path, mode, len_out, &handle);
+    LOG(cfs, "cfs_open %s, %s -> %d", volume_id, path, res);
     if (res != CFS_SUCCESS) {
         cfs_release_fd(fd);
         goto out;
@@ -429,5 +429,18 @@ cfs_err cfs_seek(
     cfs_err res = file->seek(file, pos);
 
     cfs_access_end(file);
+    return res;
+}
+
+cfs_err cfs_dir_next(
+    cfs_fd       fd,
+    cfs_dirent **dirent_out)
+{
+    cfs_dir *dir = (cfs_dir *)s_cfs.handles[fd];
+    cfs_access_start_or_fail(dir);
+
+    cfs_err res = dir->next(dir, dirent_out);
+
+    cfs_access_end(dir);
     return res;
 }
