@@ -60,16 +60,21 @@ const char *DAYS[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 const char *ALLOW_FILE = "PROPFIND,OPTIONS,DELETE,COPY,MOVE,HEAD,POST,PUT,LOCK,UNLOCK";
 const char *ALLOW_DIR = "PROPFIND,OPTIONS,DELETE,COPY,MOVE";
 
-static char s_pathbuf[PATH_MAX + 1] = "/sd0p0";
+static char s_pathbuf[PATH_MAX + 1] = "/";
 
 char *webdav_path(char *path)
 {
+    // FIXME: This previously added a device prefix like
+    // `/sd0p0/` but now since the device name is not included
+    // in the path it just adds a leading / if one's not there.
+    //
+    // It might not be necessary
     size_t path_len = strlen(path);
-    size_t off = 6;
+    size_t off = 1;
 
-    if (path[0] != '/') {
-        s_pathbuf[6] = '/';
-        off = 7;
+    if (path[0] == '/') {
+        path++;
+        path_len--;
     }
 
     assert(path_len + off < PATH_MAX);

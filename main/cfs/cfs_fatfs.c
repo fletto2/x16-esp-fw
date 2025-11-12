@@ -130,6 +130,9 @@ static void construct_fatfs_path(
     pathbuf[0] = '0' + volume->drive;
     pathbuf[1] = ':';
     pathbuf[2] = '/';
+    if (path[0] == '/') {
+        path++;
+    }
     strncpy(pathbuf + 3, path, CFS_FATFS_PATH_MAX - 4);
     pathbuf[CFS_FATFS_PATH_MAX - 1] = 0;
 }
@@ -275,6 +278,15 @@ cfs_err cfs_fatfs_volume_stat(cfs_volume *cfs_volume, const char *path, const cf
     FRESULT           fatfs_res;
     char              pathbuf[CFS_FATFS_PATH_MAX];
 
+    if (path[0] == '/' && path[1] == 0) {
+        // root directory, FATFS can't handle this,
+        // so we just make up our own directory entry
+        dirent.name = "/";
+        dirent.sz = 0;
+        dirent.type = CFS_DIRENT_DIRECTORY;
+        *dirent_out = &dirent;
+        return CFS_SUCCESS;
+    }
     construct_fatfs_path(path, pathbuf, volume);
 
     fatfs_res = f_stat(pathbuf, &fatfs_file_info);
