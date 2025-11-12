@@ -154,9 +154,11 @@ cfs_err cfs_fatfs_volume_open(
     if (mode & CFS_OPEN_READ)
         fatfs_mode |= FA_READ;
     if (mode & CFS_OPEN_WRITE)
-        fatfs_mode |= FA_WRITE;
+        fatfs_mode |= FA_WRITE | FA_OPEN_ALWAYS;
     if (mode & CFS_OPEN_APPEND)
         fatfs_mode |= FA_OPEN_APPEND;
+    if (mode & CFS_OPEN_OVERWRITE)
+        fatfs_mode |= FA_CREATE_ALWAYS;
 
     fatfs_res = f_open(&file->fatfs_file, pathbuf, fatfs_mode);
     if (fatfs_res != FR_OK) {
