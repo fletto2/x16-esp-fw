@@ -165,7 +165,8 @@ cfs_err cfs_fatfs_volume_open(
         res = fresult_to_cfs_err(fatfs_res);
         goto fail1;
     }
-    *len_out = f_size(&file->fatfs_file);
+    if (len_out != NULL)
+        *len_out = f_size(&file->fatfs_file);
 
     file->cfs_file = (cfs_file) {
         .handle = (cfs_handle) {
