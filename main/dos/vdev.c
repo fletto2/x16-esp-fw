@@ -373,12 +373,12 @@ dos_status vdev_cfs_dir_open(const char *volume_id, const char *path, dos_dir **
 
 cfs_dirent *vdev_cfs_dir_next(dos_dir *dir)
 {
-    dos_cfs_dir *cfs_dir = (dos_cfs_dir *)dir;
-    cfs_dirent  *out;
+    dos_cfs_dir      *cfs_dir = (dos_cfs_dir *)dir;
+    const cfs_dirent *out;
 
     cfs_dir_next(cfs_dir->fd, &out);
 
-    return out;
+    return (cfs_dirent *)out;
 }
 
 void vdev_cfs_dir_close(dos_dir *dir)

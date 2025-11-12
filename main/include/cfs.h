@@ -309,8 +309,8 @@ cfs_err cfs_seek(
 // Returns the next directory entry in dirent_out, or NULL if
 // all have been read already
 cfs_err cfs_dir_next(
-    cfs_fd       fd,
-    cfs_dirent **dirent_out);
+    cfs_fd             fd,
+    const cfs_dirent **dirent_out);
 
 // Initialize fields of a newly created cfs_volume
 void cfs_volume_init(
