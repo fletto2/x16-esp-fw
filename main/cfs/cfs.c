@@ -438,14 +438,30 @@ cfs_err cfs_seek(
     return res;
 }
 
+cfs_err cfs_rename(
+    const char *volume_id,
+    const char *orig_path,
+    const char *new_path)
+{
+
+    cfs_state_lock();
+    cfs_volume *volume = CFS_GET_VOLUME_OR_FAIL(volume_id);
+    cfs_err     res;
+
+    res = volume->rename(volume, orig_path, new_path);
+
+    cfs_state_unlock();
+    return res;
+}
+
 cfs_err cfs_dir_next(
-    cfs_fd       fd,
-    cfs_dirent **dirent_out)
+    cfs_fd             fd,
+    const cfs_dirent **dirent_out)
 {
     cfs_dir *dir = (cfs_dir *)s_cfs.handles[fd];
     cfs_access_start_or_fail(dir);
 
-    cfs_err res = dir->next(dir, dirent_out);
+    cfs_err res = dir->next(dir, (cfs_dirent **)dirent_out);
 
     cfs_access_end(dir);
     return res;

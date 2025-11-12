@@ -137,6 +137,12 @@ typedef struct cfs_volume {
         cfs_volume *volume,
         const char *path);
 
+    // Rename a file or directory
+    cfs_err (*rename)(
+        cfs_volume *volume,
+        const char *orig_path,
+        const char *new_path);
+
     // Unmount the volume and free all resources. Freeing the cfs_volume
     // will be done by cfs_volume_unmount
     void (*unmount)(
@@ -305,6 +311,12 @@ cfs_err cfs_write(
 cfs_err cfs_seek(
     cfs_fd fd,
     size_t pos);
+
+// Rename a file or folder from `orig_path` to `new_path`
+cfs_err cfs_rename(
+    const char *volume_id,
+    const char *orig_path,
+    const char *new_path);
 
 // Returns the next directory entry in dirent_out, or NULL if
 // all have been read already

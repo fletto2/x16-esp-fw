@@ -19,6 +19,7 @@ cfs_err     cfs_fatfs_volume_delete(cfs_volume *cfs_volume, const char *name);
 cfs_err     cfs_fatfs_volume_stat(cfs_volume *cfs_volume, const char *path, const cfs_dirent **dirent_out);
 cfs_err     cfs_fatfs_volume_mkdir(cfs_volume *cfs_volume, const char *path);
 cfs_err     cfs_fatfs_volume_rmdir(cfs_volume *cfs_volume, const char *path);
+cfs_err     cfs_fatfs_volume_rename(cfs_volume *cfs_volume, const char *orig_path, const char *new_path);
 void        cfs_fatfs_volume_unmount(cfs_volume *cfs_volume);
 cfs_err     cfs_fatfs_file_close(cfs_handle *cfs_handle);
 cfs_err     cfs_fatfs_file_read(cfs_file *cfs_file, uint8_t *buf, size_t len, size_t *len_out);
@@ -46,6 +47,7 @@ static void cfs_fatfs_volume_init(
         .stat = cfs_fatfs_volume_stat,
         .mkdir = cfs_fatfs_volume_mkdir,
         .rmdir = cfs_fatfs_volume_rmdir,
+        .rename = cfs_fatfs_volume_rename,
         .unmount = cfs_fatfs_volume_unmount,
     };
     cfs_volume_init((cfs_volume *)volume);
@@ -309,6 +311,21 @@ cfs_err cfs_fatfs_volume_rmdir(cfs_volume *cfs_volume, const char *path)
     construct_fatfs_path(path, pathbuf, volume);
 
     fatfs_res = f_unlink(pathbuf);
+
+    return fresult_to_cfs_err(fatfs_res);
+}
+
+cfs_err cfs_fatfs_volume_rename(cfs_volume *cfs_volume, const char *orig_path, const char *new_path)
+{
+    cfs_fatfs_volume *volume = (cfs_fatfs_volume *)cfs_volume;
+    FRESULT           fatfs_res;
+    char              pathbuf_orig[CFS_FATFS_PATH_MAX];
+    char              pathbuf_new[CFS_FATFS_PATH_MAX];
+
+    construct_fatfs_path(orig_path, pathbuf_orig, volume);
+    construct_fatfs_path(new_path, pathbuf_new, volume);
+
+    fatfs_res = f_rename(pathbuf_orig, pathbuf_new);
 
     return fresult_to_cfs_err(fatfs_res);
 }
