@@ -5,9 +5,6 @@
 #include <mdns.h>
 #include <nvs_flash.h>
 
-#include "esp_vfs.h"
-#include "esp_vfs_fat.h"
-
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
 #include <freertos/semphr.h>

@@ -298,7 +298,6 @@ dos_status vdev_cfs_file_open(const char *volume_id, const char *path, uint8_t m
         return dos_status_from_cfs(res);
     }
     *file_out = (dos_file *)cfs_file;
-    LOG(vdev, "cfs_file_open OK");
 
     return DOS_OK;
 }
@@ -396,7 +395,6 @@ void vdev_chan_read(struct vdev *vdev)
         return;
     vdev->cur_chan->bufpos = 0;
     vdev->cur_chan->file->read(vdev->cur_chan->file, vdev->cur_chan);
-    LOG(vdev, "chan read");
 }
 
 static void vdev_chan_free(struct vdev *device)
