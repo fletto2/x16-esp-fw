@@ -33,7 +33,6 @@ static ff_diskio_impl_t s_volume_diskio = {
 };
 
 static void disk_free_volumes(struct disk *disk);
-static void volume_unmount(disk_volume *vol, bool always);
 
 void disk_init()
 {
@@ -114,7 +113,8 @@ static void disk_free_volumes(struct disk *disk)
     disk_volume *volume = disk->volumes;
     while (volume != NULL) {
         disk_volume *next = volume->next;
-        cfs_volume_unmount((cfs_volume *)volume);
+        cfs_volume_unmount(volume->cfs_volume);
+        s_mounted_volumes[volume->drive] = NULL;
         free(volume);
         volume = next;
     }
@@ -154,24 +154,6 @@ void volume_mount(disk_volume *vol)
     s_mounted_volumes[drive] = vol;
 
     cfs_fatfs_mount(vol, &s_volume_diskio, drive);
-}
-
-// `g_volumes_lock` must be locked
-static void volume_unmount(disk_volume *vol, bool always)
-{
-    char fatfs_name[2];
-    fatfs_name[0] = vol->drive + '0';
-    fatfs_name[1] = ':';
-    char vfs_path[18];
-    *vfs_path = '/';
-    memcpy(vfs_path + 1, vol->name, 17);
-
-    s_mounted_volumes[vol->drive] = NULL;
-
-    f_mount(NULL, fatfs_name, 1);
-    ff_diskio_register(vol->drive, NULL);
-    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_vfs_fat_unregister_path(vfs_path));
-    // dos_handle_volume_deletion(vol);
 }
 
 DSTATUS ff_volume_init(uint8_t pdrv)

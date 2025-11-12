@@ -334,7 +334,6 @@ dos_status vdev_cfs_file_read(dos_file *file, dos_channel *chan)
         return dos_status_from_cfs(res);
     }
     chan->buflen = cnt;
-    LOG(vdev, "cfs read %u bytes from file", cnt);
     return DOS_OK;
 }
 

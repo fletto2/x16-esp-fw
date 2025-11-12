@@ -88,6 +88,7 @@ cfs_err cfs_fatfs_mount(
     }
 
     cfs_volume_mount((cfs_volume *)volume);
+    disk_volume->cfs_volume = (cfs_volume *)volume;
 
     LOG(cfs_fatfs, "mounted FAT volume");
     return CFS_SUCCESS;
@@ -127,7 +128,7 @@ static void construct_fatfs_path(
     pathbuf[0] = '0' + volume->drive;
     pathbuf[1] = ':';
     pathbuf[2] = '/';
-    strncpy(pathbuf, path, CFS_FATFS_PATH_MAX - 4);
+    strncpy(pathbuf + 3, path, CFS_FATFS_PATH_MAX - 4);
     pathbuf[CFS_FATFS_PATH_MAX - 1] = 0;
 }
 

@@ -10,11 +10,12 @@
 #include <ff.h>
 #include <string.h>
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+
 #include "config.h"
 #include "defs.h"
 #include "disk.h"
-#include "dos.h"
-#include "freertos/idf_additions.h"
 
 esp_err_t sd_disk_read(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
 esp_err_t sd_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count);
@@ -23,6 +24,7 @@ void      sd_unmount();
 static struct disk       *s_sd_disk;
 static sdspi_dev_handle_t s_sdspi_handle;
 static sdmmc_card_t       s_sdmmc_card;
+static SemaphoreHandle_t  s_sd_lock = NULL;
 char                      fat_volume_label[12] = "";
 
 esp_err_t sd_mount()
@@ -33,6 +35,10 @@ esp_err_t sd_mount()
     struct disk          *disk;
     esp_err_t             res;
     int                   retries = 3;
+
+    if (s_sd_lock == NULL) {
+        s_sd_lock = xSemaphoreCreateMutex();
+    }
 
     sdspi_host_init();
 
@@ -102,19 +108,17 @@ fail1:
 
 esp_err_t sd_disk_read(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count)
 {
+    xSemaphoreTake(s_sd_lock, portMAX_DELAY);
     esp_err_t res = sdmmc_read_sectors(&s_sdmmc_card, buf, sector, count);
-    if (res != ESP_OK) {
-        xTaskNotify(g_lp_task, LP_SD_MSG_UNMOUNT, eSetValueWithOverwrite);
-    }
+    xSemaphoreGive(s_sd_lock);
     return res;
 }
 
 esp_err_t sd_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count)
 {
+    xSemaphoreTake(s_sd_lock, portMAX_DELAY);
     esp_err_t res = sdmmc_write_sectors(&s_sdmmc_card, buf, sector, count);
-    if (res != ESP_OK) {
-        xTaskNotify(g_lp_task, LP_SD_MSG_UNMOUNT, eSetValueWithOverwrite);
-    }
+    xSemaphoreGive(s_sd_lock);
     return res;
 }
 
@@ -124,14 +128,11 @@ void sd_unmount()
         // Disk was already unmounted
         return;
     }
-    LOG(sd, "unmount a")
     disk_unregister(s_sd_disk);
-    LOG(sd, "unmount d")
     s_sd_disk = NULL;
     ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_remove_device(s_sdspi_handle));
     ESP_ERROR_CHECK_WITHOUT_ABORT(sdspi_host_deinit());
     ESP_ERROR_CHECK_WITHOUT_ABORT(spi_bus_free(SPI3_HOST));
-    LOG(sd, "unmount e")
 
     gpio_config_t gpio_cfg = {
         .pin_bit_mask = ((uint64_t)1 << CONFIG_X_GPIO_SD_MOSI) | ((uint64_t)1 << CONFIG_X_GPIO_SD_MISO)
@@ -142,7 +143,27 @@ void sd_unmount()
         .intr_type = GPIO_INTR_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&gpio_cfg));
-    LOG(sd, "unmount f")
 
     LOG_IF(sd, "unmounted");
+}
+
+void sd_check()
+{
+    if (s_sd_disk == NULL) {
+        // SD card not mounted, try to mount it
+        sd_mount();
+    } else {
+        xSemaphoreTake(s_sd_lock, portMAX_DELAY);
+        esp_err_t res = sdmmc_get_status(&s_sdmmc_card);
+        // We need to unlock s_sd_lock BEFORE unmounting
+        // since somebody might be waiting for it to do I/O,
+        // and we need that somebody to finish up and stop
+        // trying to use the SD card in order to unmount it
+        xSemaphoreGive(s_sd_lock);
+
+        if (res != ESP_OK) {
+            LOG(sd, "sd check failed, unmounting", res);
+            sd_unmount();
+        }
+    }
 }

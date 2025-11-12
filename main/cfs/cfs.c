@@ -144,7 +144,7 @@ void cfs_volume_unmount(cfs_volume *volume)
     unsigned int owned_fds = volume->owned_fds;
     unsigned int bit;
     while ((bit = ffs(owned_fds)) != 0) {
-        cfs_handle *handle = s_cfs.handles[bit];
+        cfs_handle *handle = s_cfs.handles[bit - 1];
         assert(handle != NULL);
 
         // Just remove access and close the handle to free
@@ -157,7 +157,7 @@ void cfs_volume_unmount(cfs_volume *volume)
         cfs_access_remove(&handle->access_flag);
         handle->close(handle);
 
-        owned_fds &= ~(1 << bit);
+        owned_fds &= ~(1 << (bit - 1));
     }
 
     // 2. Unmount the volume
@@ -239,11 +239,11 @@ cfs_err cfs_open(
     }
 
     res = volume->open(volume, path, mode, len_out, &handle);
-    LOG(cfs, "cfs_open %s, %s -> %d", volume_id, path, res);
     if (res != CFS_SUCCESS) {
         cfs_release_fd(fd);
         goto out;
     }
+    volume->owned_fds |= (1 << fd);
 
     s_cfs.handles[fd] = handle;
     *fd_out = fd;
@@ -274,6 +274,7 @@ cfs_err cfs_opendir(
         cfs_release_fd(fd);
         goto out;
     }
+    volume->owned_fds |= (1 << fd);
 
     s_cfs.handles[fd] = handle;
     *fd_out = fd;
@@ -378,6 +379,11 @@ cfs_err cfs_close(
         handle->close(handle);
     }
     free(handle);
+
+    for (int i = 0; i < MAX_VOLUMES; i++) {
+        s_cfs.volumes[i]->owned_fds &= ~(1 << fd);
+    }
+    cfs_release_fd(fd);
 
     cfs_state_unlock();
     return CFS_SUCCESS;
