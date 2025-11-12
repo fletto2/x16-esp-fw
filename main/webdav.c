@@ -10,6 +10,7 @@
 #include <esp_log.h>
 #include <sys/stat.h>
 
+#include "cfs.h"
 #include "config.h"
 #include "defs.h"
 
@@ -131,22 +132,23 @@ esp_err_t webdav_unimp(httpd_req_t *req)
 
 esp_err_t webdav_get(httpd_req_t *req)
 {
-    int         fd, res;
-    char        str[255];
-    struct stat st;
-    size_t      start, end, left;
-    char       *path = webdav_path((char *)req->uri);
-    uint8_t    *buf;
+    const cfs_dirent *dirent;
+    cfs_err           cfs_res;
+    cfs_fd            fd;
+    char              str[255];
+    size_t            start, end, left;
+    char             *path = webdav_path((char *)req->uri);
+    uint8_t          *buf;
 
     LOG_IF(webdav, "GET \"%s\"", req->uri);
 
-    if (stat(path, &st) < 0)
+    if ((cfs_res = cfs_stat("auto", path, &dirent)) != CFS_SUCCESS)
         return httpd_resp_send_404(req);
-    if (S_ISDIR(st.st_mode))
+    if (dirent->type == CFS_DIRENT_DIRECTORY)
         return httpd_resp_send(req, NULL, 0);
 
-    fd = open(path, O_RDONLY);
-    if (fd < 0)
+    cfs_res = cfs_open("auto", path, CFS_OPEN_READ, NULL, &fd);
+    if (cfs_res != CFS_SUCCESS)
         goto fail;
 
     if (httpd_req_get_hdr_value_str(req, "Range", str, 255) == ESP_OK) {
@@ -155,39 +157,40 @@ esp_err_t webdav_get(httpd_req_t *req)
         LOG_IF(webdav, "range: \"%s\", %u-%u", str, start, end);
 
         httpd_resp_set_status(req, "206 Partial Content");
-        snprintf(str, 255, "bytes %u-%u/%ld", start, end, st.st_size);
+        snprintf(str, 255, "bytes %u-%u/%lu", start, end, dirent->sz);
         httpd_resp_set_hdr(req, "Content-Range", str);
     } else {
         start = 0;
-        end = st.st_size - 1;
+        end = dirent->sz - 1;
     }
 
     left = end - start + 1;
     snprintf(str, 255, "%u", left);
     httpd_resp_set_hdr(req, "Content-Length", str);
 
-    lseek(fd, start, SEEK_SET);
+    cfs_seek(fd, start);
     buf = malloc(MIN(left, 32768));
     if (buf == 0) {
         LOG(webdav, "failed allocating buffer for GET");
         goto fail;
     }
 
+    size_t bytes_read;
     while (left != 0) {
-        res = read(fd, buf, MIN(left, 32768));
-        left -= res;
-        if (res < 0 || res == 0)
+        cfs_res = cfs_read(fd, buf, MIN(left, 32768), &bytes_read);
+        left -= bytes_read;
+        if (cfs_res != CFS_SUCCESS || bytes_read == 0)
             break;
-        httpd_resp_send_chunk(req, (char *)buf, res);
+        httpd_resp_send_chunk(req, (char *)buf, bytes_read);
     }
 
     free(buf);
-    close(fd);
+    cfs_close(fd);
     httpd_resp_send_chunk(req, NULL, 0);
     return ESP_OK;
 
 fail:
-    close(fd);
+    cfs_close(fd);
     return httpd_resp_send_500(req);
 }
 
@@ -206,15 +209,15 @@ esp_err_t webdav_options(httpd_req_t *req)
 
 esp_err_t webdav_propfind(httpd_req_t *req)
 {
-    char        str[9];
-    struct stat st;
-    bool        is_dir, recurse = true;
+    char              str[9];
+    const cfs_dirent *dirent;
+    bool              is_dir, recurse = true;
 
     LOG_IF(webdav, "PROPFIND \"%s\"", req->uri);
 
-    if (stat(webdav_path((char *)req->uri), &st) < 0)
+    if (cfs_stat("auto", webdav_path((char *)req->uri), &dirent) != CFS_SUCCESS)
         return httpd_resp_send_404(req);
-    is_dir = S_ISDIR(st.st_mode);
+    is_dir = dirent->type == CFS_DIRENT_DIRECTORY;
 
     httpd_resp_set_status(req, "207 Multi-Status");
     httpd_resp_set_type(req, "application/xml;charset=utf-8");
@@ -248,15 +251,14 @@ esp_err_t webdav_proppatch(httpd_req_t *req)
 
 void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
 {
-    char          *full_path = webdav_path(path);
-    struct tm     *mtime;
-    char           str[255];
-    int            res;
-    bool           is_dir;
-    DIR           *dir;
-    struct dirent *ent;
-    struct stat    st;
-    int            ret;
+    char             *full_path = webdav_path(path);
+    struct tm        *mtime;
+    char              str[255];
+    int               res;
+    bool              is_dir;
+    cfs_fd            dir;
+    const cfs_dirent *dirent;
+    int               ret;
 
     httpd_resp_sendstr_chunk(req, "<D:response><D:href>");
     if (path[0] == '/')
@@ -267,7 +269,7 @@ void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
     httpd_resp_send_chunk(req, str, ret);
     httpd_resp_sendstr_chunk(req, "</D:href><D:propstat>");
 
-    if (stat(full_path, &st) < 0) {
+    if (cfs_stat("auto", full_path, &dirent) != CFS_SUCCESS) {
         ESP_LOGE("webdav", "stat %s failed", full_path);
         httpd_resp_sendstr_chunk(req,
             "<D:status>"
@@ -277,12 +279,12 @@ void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
             "</D:response>");
         return;
     }
-    is_dir = S_ISDIR(st.st_mode);
+    is_dir = dirent->type == CFS_DIRENT_DIRECTORY;
 
     httpd_resp_sendstr_chunk(req, "<D:status>HTTP/1.1 200 OK</D:status>");
     httpd_resp_sendstr_chunk(req, "<D:prop><D:getlastmodified>");
 
-    mtime = gmtime(&st.st_mtime);
+    mtime = gmtime(&dirent->mtime.tv_sec);
     res = snprintf(str, 255, "%s, %02d %s %04d %02d:%02d:%02d GMT",
         DAYS[mtime->tm_wday], mtime->tm_mday, MONTHS[mtime->tm_mon],
         1900 + mtime->tm_year, mtime->tm_hour, mtime->tm_min, mtime->tm_sec);
@@ -295,7 +297,7 @@ void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
         httpd_resp_sendstr_chunk(req, "<D:resourcetype><D:collection/></D:resourcetype>");
     } else {
         httpd_resp_sendstr_chunk(req, "<D:resourcetype/><D:getcontentlength>");
-        res = snprintf(str, 255, "%ld", st.st_size);
+        res = snprintf(str, 255, "%lu", dirent->sz);
         assert(res >= 0);
         httpd_resp_send_chunk(req, str, res);
         httpd_resp_sendstr_chunk(req, "</D:getcontentlength>");
@@ -304,28 +306,28 @@ void webdav_prop_resp(httpd_req_t *req, char *path, bool recurse)
     httpd_resp_sendstr_chunk(req, "</D:prop></D:propstat></D:response>");
 
     if (is_dir && recurse) {
-        dir = opendir(full_path);
-        if (dir == NULL)
+        if (cfs_opendir("auto", full_path, &dir) != CFS_SUCCESS)
             return;
 
-        while ((ent = readdir(dir)) != NULL) {
+        while ((cfs_dir_next(dir, &dirent), dirent != NULL)) {
 #pragma GCC diagnostic ignored "-Wformat-truncation"
             if (path[strlen(path) - 1] == '/')
-                snprintf(str, 255, "%s%s", path, ent->d_name);
+                snprintf(str, 255, "%s%s", path, dirent->name);
             else
-                snprintf(str, 255, "%s/%s", path, ent->d_name);
+                snprintf(str, 255, "%s/%s", path, dirent->name);
             webdav_prop_resp(req, str, false);
         }
 
-        closedir(dir);
+        cfs_close(dir);
     }
 }
 
 esp_err_t webdav_delete(httpd_req_t *req)
 {
+    cfs_err res;
     LOG_IF(webdav, "DELETE \"%s\"", req->uri);
-    if (remove(webdav_path((char *)req->uri)) == -1) {
-        if (errno == ENOENT)
+    if ((res = cfs_delete("auto", (char *)req->uri)) != CFS_SUCCESS) {
+        if (res == CFS_NOT_FOUND)
             httpd_resp_send_404(req);
         else
             httpd_resp_send_500(req);
@@ -339,26 +341,30 @@ esp_err_t webdav_patch(httpd_req_t *req)
     size_t   start, end, left = req->content_len;
     uint8_t *buf = NULL;
     char    *path = webdav_path((char *)req->uri);
-    int      fd, res;
+    int      res;
+    cfs_err  cfs_res;
+    cfs_fd   fd;
 
     LOG_IF(webdav, "PATCH \"%s\"", req->uri);
 
-    if (access(path, F_OK) != 0)
-        httpd_resp_set_status(req, "201 Created");
-
-    fd = open(path, O_WRONLY | O_CREAT);
-    if (fd < 0)
+    cfs_res = cfs_open("auto", path, CFS_OPEN_WRITE, NULL, &fd);
+    if (cfs_res == CFS_NOT_FOUND)
+        return httpd_resp_send_404(req);
+    else if (cfs_res != CFS_SUCCESS)
         return httpd_resp_send_500(req);
 
     if (httpd_req_get_hdr_value_str(req, "X-Update-Range", str, 32) != ESP_OK)
         goto done;
 
     if (strncmp(str, "append", 6)) {
-        lseek(fd, 0, SEEK_END);
+        cfs_close(fd);
+        cfs_res = cfs_open("auto", path, CFS_OPEN_APPEND, NULL, &fd);
+        if (cfs_res != CFS_SUCCESS)
+            return httpd_resp_send_500(req);
     } else {
         if (webdav_range(str, &start, &end))
             goto done;
-        lseek(fd, start, SEEK_SET);
+        cfs_seek(fd, start);
     }
 
     buf = malloc(MIN(left, 32768));
@@ -370,41 +376,37 @@ esp_err_t webdav_patch(httpd_req_t *req)
             goto done;
         } else {
             left -= res;
-            res = write(fd, buf, res);
-            if (res < 0)
+            cfs_res = cfs_write(fd, buf, res);
+            if (cfs_res != CFS_SUCCESS)
                 goto done;
         }
     }
 
 done:
-    close(fd);
+    cfs_close(fd);
     free(buf);
     return httpd_resp_send(req, NULL, 0);
 }
 
 esp_err_t webdav_put(httpd_req_t *req)
 {
+    cfs_err  cfs_res;
+    cfs_fd   fd;
     uint8_t *buf = NULL;
     size_t   left = req->content_len;
     char    *path = webdav_path((char *)req->uri);
-    int      fd, res;
+    int      res;
     LOG_IF(webdav, "PUT \"%s\"", path);
 
-    if (access(path, F_OK) != 0)
-        httpd_resp_set_status(req, "201 Created");
-
-    fd = open(path, O_WRONLY | O_CREAT);
-    if (fd < 0)
+    cfs_res = cfs_open("auto", path, CFS_OPEN_WRITE | CFS_OPEN_OVERWRITE, NULL, &fd);
+    if (cfs_res != CFS_SUCCESS)
         return httpd_resp_send_500(req);
 
     buf = malloc(MIN(left, 8192));
     if (buf == NULL && left != 0) {
-        close(fd);
+        cfs_close(fd);
         return httpd_resp_send_500(req);
     }
-
-    if (ftruncate(fd, 0) < 0)
-        goto done;
 
     while (left != 0) {
         res = httpd_req_recv(req, (char *)buf, MIN(left, 8192));
@@ -414,30 +416,31 @@ esp_err_t webdav_put(httpd_req_t *req)
             goto done;
         } else {
             left -= res;
-            res = write(fd, buf, res);
-            if (res < 0)
+            cfs_res = cfs_write(fd, buf, res);
+            if (cfs_res != CFS_SUCCESS)
                 goto done;
         }
     }
 
 done:
-    close(fd);
+    cfs_close(fd);
     free(buf);
     return httpd_resp_send(req, NULL, 0);
 }
 
 esp_err_t webdav_mkcol(httpd_req_t *req)
 {
-    char *path = webdav_path((char *)req->uri);
+    cfs_err res;
+    char   *path = webdav_path((char *)req->uri);
 
     LOG_IF(webdav, "MKCOL \"%s\"", req->uri);
 
-    if (mkdir(path, S_IRWXU) == -1) {
-        switch (errno) {
-        case EEXIST:
+    if ((res = cfs_mkdir("auto", path)) != CFS_SUCCESS) {
+        switch (res) {
+        case CFS_ALREADY_EXISTS:
             httpd_resp_set_status(req, "405 Method Not Allowed");
             break;
-        case ENOENT:
+        case CFS_NOT_FOUND:
             httpd_resp_set_status(req, "409 Conflict");
             break;
         default:
@@ -480,17 +483,17 @@ esp_err_t webdav_unlock(httpd_req_t *req)
 
 esp_err_t webdav_head(httpd_req_t *req)
 {
-    char        str[21];
-    struct stat st;
-    char       *path = webdav_path((char *)req->uri);
+    char              str[21];
+    const cfs_dirent *dirent;
+    char             *path = webdav_path((char *)req->uri);
 
-    if (stat(path, &st) < 0)
+    if (cfs_stat("auto", path, &dirent) != CFS_SUCCESS)
         return httpd_resp_send_404(req);
 
-    if (S_ISDIR(st.st_mode))
+    if (dirent->type == CFS_DIRENT_DIRECTORY)
         return httpd_resp_send(req, NULL, 0);
 
-    snprintf(str, 21, "%lu", st.st_size);
+    snprintf(str, 21, "%lu", dirent->sz);
     httpd_resp_set_hdr(req, "Content-Length", str);
     return httpd_resp_send(req, NULL, 0);
 }
@@ -530,7 +533,7 @@ esp_err_t webdav_move(httpd_req_t *req)
         goto fail;
 
     LOG_IF(webdav, "MOVE %s -> %s", path, dest_path);
-    if (rename(path, dest_path) != 0) {
+    if (cfs_rename("auto", path, dest_path) != CFS_SUCCESS) {
         LOG(webdav, "MOVE rename() failed: %d", errno);
         goto fail;
     }
