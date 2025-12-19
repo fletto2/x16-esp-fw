@@ -21,8 +21,8 @@ driver	.block
         ram_bank = 0
         rom_bank = 1
 	bank_save = $93
-	mousey = $a888
-	mousex = $a886
+	mousey = $a88c
+	mousex = $a88a
 
         .section code
 spi_init:
