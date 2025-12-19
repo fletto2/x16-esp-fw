@@ -29,7 +29,7 @@ caly download SOURCE
 ```
 
 #### USB keyboard or mouse
-USB keyboards and mice can be connected to the built-in USB Type-A port on Calypso and will work just like PS/2 keyboards and mice do. Hubs are not currently supported, and some devices may not work.
+USB keyboards and mice can be connected to the built-in USB Type-A port on Calypso and will work just like PS/2 keyboards and mice do. A hub can be used to connect multiple devices.
 
 #### Load & run PRG on X16
 A PRG file can be run remotely from another computer. This feature (ab)uses the AUTOBOOT.X16 functionality, so your existing AUTOBOOT.X16 will not run.
