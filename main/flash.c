@@ -249,7 +249,7 @@ esp_err_t esp32_post(httpd_req_t *req)
         goto flash_esp32_fail2;
 
     httpd_resp_sendstr(req, "Update complete\n");
-    vTaskDelay(50);
+    vTaskDelay(500);
     esp_restart();
     return ESP_OK;
 
