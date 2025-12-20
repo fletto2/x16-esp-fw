@@ -117,6 +117,7 @@ void cfs_volume_mount(cfs_volume *volume)
         if (s_cfs.volumes[i] == NULL) {
             s_cfs.volumes[i] = volume;
             added_volume = true;
+            break;
         }
     }
 
@@ -192,8 +193,8 @@ void cfs_handle_init(cfs_handle *handle)
 // Returns NULL if the volume could not be found
 static cfs_volume *cfs_lookup_volume(const char *volume_id)
 {
-    // 'auto' --> Pick the first volume
-    if (strcmp(volume_id, "auto") == 0) {
+    if (strcasecmp(volume_id, "auto") == 0) {
+        // 'auto' --> Pick the first volume
         for (int i = 0; i < MAX_VOLUMES; i++) {
             if (s_cfs.volumes[i] != NULL) {
                 return s_cfs.volumes[i];
@@ -201,6 +202,14 @@ static cfs_volume *cfs_lookup_volume(const char *volume_id)
         }
 
         return NULL;
+    } else if (strncasecmp(volume_id, "vol", 3) == 0 && volume_id[3] == ':') {
+        // 'vol' --> Named volume
+        for (int i = 0; i < MAX_VOLUMES; i++) {
+            cfs_volume *volume = s_cfs.volumes[i];
+            if (volume != NULL && strcasecmp(volume_id + 4, volume->device_name(volume)) == 0) {
+                return volume;
+            }
+        }
     }
     return NULL;
 }
@@ -381,7 +390,8 @@ cfs_err cfs_close(
     free(handle);
 
     for (int i = 0; i < MAX_VOLUMES; i++) {
-        s_cfs.volumes[i]->owned_fds &= ~(1 << fd);
+        if (s_cfs.volumes[i] != NULL)
+            s_cfs.volumes[i]->owned_fds &= ~(1 << fd);
     }
     cfs_release_fd(fd);
 

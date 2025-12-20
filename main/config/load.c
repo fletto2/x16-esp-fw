@@ -73,9 +73,7 @@ void config_nvs_load(nvs_handle_t nvs)
         len = 32;
         buf[3] = '8' + i;
         res = nvs_get_str(nvs, buf, g_config.dos_volumes[i], &len);
-        // if (res != ESP_OK) {
-        if (true) {
-            LOG(config, "!!!!!!!! FIXME: forcing dos_volumes to auto !!!!!!!");
+        if (res != ESP_OK) {
             strcpy(g_config.dos_volumes[i], "auto");
         }
     }
