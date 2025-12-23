@@ -824,6 +824,12 @@ static void vdev_cmd_cd(struct vdev *vdev)
         vdev_resolve_path(vdev, vdev->cur_chan->name + 2);
     }
 
+    // Ensure we never end up with an empty path
+    if (strlen(vdev->pathbuf) == 0) {
+        vdev->pathbuf[0] = '/';
+        vdev->pathbuf[1] = 0;
+    }
+
     res = dos_status_from_cfs(cfs_stat(vdev->volume_id, vdev->pathbuf, &dent));
     if (res.code != D_OK) {
         vdev_set_status(vdev, res);
@@ -835,8 +841,8 @@ static void vdev_cmd_cd(struct vdev *vdev)
     }
 
     len = strlen(vdev->pathbuf);
-    // Add trailing / if one can fit
-    if (len <= sizeof(vdev->pathbuf) - 2) {
+    // Add trailing / if one can fit, unless / is the only character in the path
+    if (len <= sizeof(vdev->pathbuf) - 2 && len != 1) {
         vdev->pathbuf[len] = '/';
         vdev->pathbuf[len + 1] = 0;
     }
