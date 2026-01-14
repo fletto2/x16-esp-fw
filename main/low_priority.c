@@ -57,7 +57,11 @@ void lp_task_init()
 
 void lp_task_wait_for(uint32_t msg)
 {
-    assert(ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, portMAX_DELAY) == msg);
+    uint32_t received = ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, portMAX_DELAY);
+    if (received != msg) {
+        LOG(lp, "expected msg %u, got %u", msg, received);
+        assert(received == msg);
+    }
 }
 
 void lp_sd_check_timer_cb(TimerHandle_t timer)

@@ -441,5 +441,5 @@ void flash_handle_msg(uint32_t msg)
     }
 
     httpd_req_async_handler_complete(s_req);
-    xTaskNotifyIndexed(g_lp_task, LP_MAILBOX, LP_RESET_MSG_RESET, eSetValueWithOverwrite);
+    xTaskNotifyIndexed(g_lp_task, LP_MAILBOX, LP_RESET_MSG_RESET_LONG, eSetValueWithOverwrite);
 }
