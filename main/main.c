@@ -101,7 +101,7 @@ void app_main(void)
     xTaskCreate(device_task, "Device", 8192, NULL, 3, &g_dos_task);
     xTaskCreate(usb_task, "USB", 4096, NULL, 2, NULL);
 
-    // xTaskCreate(serial_task, "Serial", 4096, NULL, 1, NULL);
+    xTaskCreate(serial_task, "Serial", 4096, NULL, 1, NULL);
 
     remote_init();
     ntp_init();
