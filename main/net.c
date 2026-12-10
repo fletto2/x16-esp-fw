@@ -62,8 +62,8 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         return;
     }
 
-    buf->data = malloc(pb->len);
-    buf->len = pb->len;
+    buf->data = malloc(pb->tot_len);
+    buf->len = pb->tot_len;
     buf->pos = 0;
     buf->next = NULL;
     if (buf->data == NULL) {
@@ -72,7 +72,7 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         return;
     }
 
-    memcpy(buf->data, pb->payload, pb->len);
+    pbuf_copy_partial(pb, buf->data, pb->tot_len, 0);
 
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     if (s->btail != NULL)
@@ -140,8 +140,8 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     }
 
     net_sock_add_pbuf(s, pb);
-    tcp_recved(pcb, pb->len);
-    num_bytes += pb->len;
+    tcp_recved(pcb, pb->tot_len);
+    num_bytes += pb->tot_len;
 
     LOG_IF(net, "tcp_recv %u bytes", (unsigned)num_bytes);
     pbuf_free(pb);
