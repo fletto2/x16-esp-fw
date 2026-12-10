@@ -580,19 +580,34 @@ uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *i
     struct net_dns_found_cb_args args;
     ip_addr_t                    ip;
     err_t                        res;
+    bool                         found;
     data[data[0] + 1] = 0;
 
     LOG_IF(net, "net_gethostbyname(%s)", data + 1);
 
+    memset(&ip, 0, sizeof(ip));
     args.task = xTaskGetCurrentTaskHandle();
     args.ip = &ip;
+    args.found = false;
 
     LOCK_TCPIP_CORE();
     res = dns_gethostbyname((const char *)(data + 1), &ip, net_dns_found_cb, &args);
     UNLOCK_TCPIP_CORE();
 
     if (res == ERR_INPROGRESS) {
+        // The callback always comes, with no address when the
+        // lookup failed or timed out
         ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+        found = args.found;
+    } else {
+        // ERR_OK: the address was cached or the name is an address
+        found = (res == ERR_OK);
+    }
+
+    if (!found) {
+        LOG_IF(net, "-> not found (%d)", (int)res);
+        memset(ip_out, 0, sizeof(struct net_ip));
+        return 1;
     }
 
     LOG_IF(net, "-> %s", ipaddr_ntoa(&ip));
@@ -604,7 +619,12 @@ uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *i
 void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
 {
     struct net_dns_found_cb_args *args = (struct net_dns_found_cb_args *)arg;
-    *args->ip = *ip;
+
+    // ip is NULL when the name could not be resolved
+    if (ip != NULL) {
+        *args->ip = *ip;
+        args->found = true;
+    }
     xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
 }
 

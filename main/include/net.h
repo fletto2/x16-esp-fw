@@ -117,6 +117,7 @@ struct net_tcpip_send_args {
 struct net_dns_found_cb_args {
     TaskHandle_t task;
     ip_addr_t   *ip;
+    bool         found;
 };
 
 struct net_tcpip_open_raw_args {
