@@ -43,6 +43,7 @@ uint8_t net_sock_serial_recv(struct net_iface *net, uint8_t socket, uint8_t *dat
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 void net_sock_update_status(struct net_socket *s);
 void net_serial_did_receive();
+void net_tcp_free_pcb(struct net_socket *s);
 
 err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
 void  net_tcp_err_fn(void *arg, err_t err);
@@ -156,7 +157,9 @@ void net_tcp_err_fn(void *arg, err_t err)
         return;
 
     // If this function is called, the socket was automatically
-    // disconnected
+    // disconnected, and lwIP has already freed the pcb
+    s->tcp_pcb = NULL;
+
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->status &= ~SOCK_STAT_CONNECTED;
     switch (err) {
@@ -364,16 +367,7 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
         break;
     case NET_SOCK_TCP:
         LOCK_TCPIP_CORE();
-        if ((s->status & SOCK_STAT_CONNECTED) != 0) {
-            // The connection can outlive the socket (until the peer has
-            // acknowledged our FIN), and the socket can be opened again
-            // meanwhile: its events must not reach the socket anymore.
-            tcp_arg(s->tcp_pcb, NULL);
-            tcp_recv(s->tcp_pcb, NULL);
-            tcp_err(s->tcp_pcb, NULL);
-            tcp_sent(s->tcp_pcb, NULL);
-            tcp_close(s->tcp_pcb);
-        }
+        net_tcp_free_pcb(s);
         UNLOCK_TCPIP_CORE();
         break;
     case NET_SOCK_UDP:
@@ -403,6 +397,30 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
     xSemaphoreGive(s->socklock);
 
     return 0;
+}
+
+// Detaches the socket from its TCP connection and closes the connection.
+// Must be called with the TCPIP core locked.
+void net_tcp_free_pcb(struct net_socket *s)
+{
+    struct tcp_pcb *pcb = s->tcp_pcb;
+
+    // NULL after an error: lwIP has freed the pcb already
+    if (pcb == NULL)
+        return;
+
+    // The connection can outlive the socket (until the peer has
+    // acknowledged our FIN), and the socket can be opened again
+    // meanwhile: its events must not reach the socket anymore.
+    tcp_arg(pcb, NULL);
+    tcp_recv(pcb, NULL);
+    tcp_err(pcb, NULL);
+    tcp_sent(pcb, NULL);
+
+    if (tcp_close(pcb) != ERR_OK)
+        tcp_abort(pcb);
+
+    s->tcp_pcb = NULL;
 }
 
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out)
