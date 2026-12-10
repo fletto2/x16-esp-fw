@@ -105,8 +105,13 @@ err_t net_tcp_connected_fn(void *arg, struct tcp_pcb *pcb, err_t err)
 {
     struct net_socket *s = (struct net_socket *)arg;
 
+    if (s == NULL)
+        return ERR_OK;
+
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->status |= SOCK_STAT_CONNECTED;
     net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
 
     return ERR_OK;
 }
@@ -115,6 +120,15 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
 {
     static uint16_t    num_bytes = 0;
     struct net_socket *s = (struct net_socket *)arg;
+
+    if (s == NULL) {
+        // The socket was closed, nobody is left to read this
+        if (pb != NULL) {
+            tcp_recved(pcb, pb->tot_len);
+            pbuf_free(pb);
+        }
+        return ERR_OK;
+    }
 
     if (pb == NULL) {
         xSemaphoreTake(s->socklock, portMAX_DELAY);
@@ -137,6 +151,9 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
 void net_tcp_err_fn(void *arg, err_t err)
 {
     struct net_socket *s = (struct net_socket *)arg;
+
+    if (s == NULL)
+        return;
 
     // If this function is called, the socket was automatically
     // disconnected
@@ -347,8 +364,16 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
         break;
     case NET_SOCK_TCP:
         LOCK_TCPIP_CORE();
-        if ((s->status & SOCK_STAT_CONNECTED) != 0)
+        if ((s->status & SOCK_STAT_CONNECTED) != 0) {
+            // The connection can outlive the socket (until the peer has
+            // acknowledged our FIN), and the socket can be opened again
+            // meanwhile: its events must not reach the socket anymore.
+            tcp_arg(s->tcp_pcb, NULL);
+            tcp_recv(s->tcp_pcb, NULL);
+            tcp_err(s->tcp_pcb, NULL);
+            tcp_sent(s->tcp_pcb, NULL);
             tcp_close(s->tcp_pcb);
+        }
         UNLOCK_TCPIP_CORE();
         break;
     case NET_SOCK_UDP:
