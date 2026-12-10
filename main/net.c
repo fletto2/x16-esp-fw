@@ -699,11 +699,13 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
 {
     struct net_socket *s = (struct net_socket *)arg;
     struct net_buf    *buf = malloc(sizeof(struct net_buf));
-    size_t             buf_len = pb->len + sizeof(struct net_ip) + 2;
+    size_t             buf_len = pb->tot_len + sizeof(struct net_ip) + 2;
+    ip_addr_t          from = *addr;
 
     if (buf == NULL) {
         LOG(net, "failed to allocate udp net_buf");
         pbuf_free(pb);
+        return;
     }
 
     buf->data = malloc(buf_len);
@@ -715,11 +717,12 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
     }
 
     buf->len = buf_len;
+    buf->pos = 0;
     buf->next = NULL;
 
-    memcpy(buf->data, addr, sizeof(struct net_ip));
+    memcpy(buf->data, net_lwip2ip(&from), sizeof(struct net_ip));
     memcpy(buf->data + sizeof(struct net_ip), &port, 2);
-    memcpy(buf->data + sizeof(struct net_ip) + 2, pb->payload, pb->len);
+    pbuf_copy_partial(pb, buf->data + sizeof(struct net_ip) + 2, pb->tot_len, 0);
 
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     if (s->btail != NULL)
@@ -760,6 +763,7 @@ uint8_t net_sock_udp_recv(struct net_iface *net, uint8_t socket, uint8_t *data, 
     }
     xSemaphoreGive(s->socklock);
 
+    free(buf->data);
     free(buf);
 
     return 0;
