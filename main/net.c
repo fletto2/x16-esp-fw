@@ -251,7 +251,7 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
     } break;
     case NET_CMD_GETHOSTBYNAME:
         data[0] = 18;
-        data[19] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
+        data[18] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
         break;
     default:
         data[0] = 0;
