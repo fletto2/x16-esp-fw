@@ -437,6 +437,7 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         pb = pbuf_alloc(PBUF_IP, size, PBUF_RAM);
         memcpy(pb->payload, data, size);
         raw_sendto(s->raw_pcb, pb, net_ip2lwip(&s->ip));
+        pbuf_free(pb);
         UNLOCK_TCPIP_CORE();
 
         *size_out = size;
