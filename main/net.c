@@ -400,21 +400,29 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     }
         return 0;
     case NET_SOCK_TCP: {
-        err_t err;
+        err_t    err;
+        uint16_t took = 0;
 
         LOCK_TCPIP_CORE();
         if ((s->status & SOCK_STAT_CONNECTED) != 0) {
-            err = tcp_write(s->tcp_pcb, data, size, TCP_WRITE_FLAG_COPY);
-            if (err != ERR_OK)
-                LOG(net, "tcp_write error: %d", (int)err);
+            // Only take what fits in the send buffer, the caller
+            // sends the rest later
+            took = MIN(size, tcp_sndbuf(s->tcp_pcb));
+            if (took > 0) {
+                err = tcp_write(s->tcp_pcb, data, took, TCP_WRITE_FLAG_COPY);
+                if (err != ERR_OK) {
+                    LOG_IF(net, "tcp_write error: %d", (int)err);
+                    took = 0;
+                }
+            }
 
             err = tcp_output(s->tcp_pcb);
             if (err != ERR_OK)
-                LOG(net, "tcp_output error: %d", (int)err);
+                LOG_IF(net, "tcp_output error: %d", (int)err);
         }
         UNLOCK_TCPIP_CORE();
 
-        *size_out = size;
+        *size_out = took;
     }
         return 0;
     case NET_SOCK_DBG:
