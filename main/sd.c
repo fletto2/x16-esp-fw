@@ -162,7 +162,7 @@ void sd_check()
         xSemaphoreGive(s_sd_lock);
 
         if (res != ESP_OK) {
-            LOG(sd, "sd check failed, unmounting", res);
+            LOG(sd, "sd check failed (0x%x), unmounting", res);
             sd_unmount();
         }
     }
