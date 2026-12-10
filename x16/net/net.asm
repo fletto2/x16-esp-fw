@@ -181,7 +181,7 @@ net_recv .proc
 	lda net.recv.recv_sz + 1
 	pha
 	; Receive data
--	ldx #$ff
+-	ldx #0
 	ldy #0
 	lda net.recv.recv_sz + 1
 	beq +
