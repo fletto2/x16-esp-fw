@@ -392,7 +392,7 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 
     s->bhead = NULL;
     s->btail = NULL;
-    s->status &= ~SOCK_STAT_CONNECTED;
+    s->status &= ~(SOCK_STAT_CONNECTED | SOCK_STAT_HAS_DATA);
     net_sock_update_status(s);
     xSemaphoreGive(s->socklock);
 
