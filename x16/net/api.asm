@@ -51,6 +51,7 @@ SOCK_SERIAL   = 3
 SOCK_STAT_HAS_DATA  = 1
 SOCK_STAT_CONNECTED = 2
 SOCK_STAT_ERROR     = 4
+SOCK_STAT_PEER_CLOSED = 8   ; the peer closed its side; sending still works
 
 ; SOCK_DBG data looks like:
 ; tag [1 byte]

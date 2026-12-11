@@ -38,6 +38,7 @@ net {
     const byte SOCK_STAT_HAS_DATA  = 1
     const byte SOCK_STAT_CONNECTED = 2
     const byte SOCK_STAT_ERROR     = 4
+    const byte SOCK_STAT_PEER_CLOSED = 8   ; the peer closed its side; sending still works
 
     ; SOCK_DBG data looks like:
     ; tag [1 byte]

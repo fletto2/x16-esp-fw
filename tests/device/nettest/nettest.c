@@ -22,6 +22,10 @@ static unsigned char       buf[4096];
 static unsigned            fails;
 /* "HELLO" in ASCII, as it comes from the network */
 static const unsigned char hello[5] = { 0x48, 0x45, 0x4C, 0x4C, 0x4F };
+/* "GOT", "PING", "PONG" */
+static const unsigned char got[3]  = { 0x47, 0x4F, 0x54 };
+static const unsigned char ping[4] = { 0x50, 0x49, 0x4E, 0x47 };
+static const unsigned char pong[4] = { 0x50, 0x4F, 0x4E, 0x47 };
 
 static void call(unsigned addr)
 {
@@ -265,6 +269,69 @@ int main(void)
     n = *(unsigned *)ZP;
     printf("  net.bin caps %04x, firmware %04x\n", i, n);
     check(i != 0 && n == i, "caps word and net_caps agree");
+
+    /* T10: the server sends BYE and closes its side (FIN): bit 3 set,
+     * connected clear, and sending still works. The server tells what it
+     * got by UDP to port 8795. */
+    sopen(3, 4, NULL, 8795);
+    sopen(2, 1, pc_ip, 8794);
+    st = wait_stat(2, 8, 10);
+    printf("  half close: status %02x\n", st);
+    ok = (st & 8) != 0 && (st & 2) == 0;
+    n = srecv(2, buf, sizeof(buf), &res);
+    ok = ok && n == 5 && res == 0;
+    n = ssend(2, hello, 5, &res);
+    printf("  send after fin: %u bytes, res %u\n", n, res);
+    ok = ok && n == 5 && res == 0;
+    st = wait_stat(3, 1, 20);
+    n = srecv(3, buf, sizeof(buf), &res);
+    ok = ok && (st & 1) && n == 19 + 8 && memcmp(buf + 19, got, 3) == 0 && memcmp(buf + 22, hello, 5) == 0;
+    sclose(2);
+    ok = ok && (poll1(2) & 8) == 0;
+    sclose(3);
+    check(ok, "send after the peer closed its side");
+
+    /* T11: a failed net_open shows at once: TCP to address 0.0.0.0 */
+    res = sopen(2, 1, NULL, 8790);
+    st = poll1(2);
+    printf("  open 0.0.0.0: res %u, status %02x\n", res, st);
+    check(res != 0 && st == 0xE4, "failed open shows $e4");
+
+    /* T12: net_open on an open socket closes it: 24 times without
+     * net_close (more than lwIP's 16 pcbs), then an echo */
+    ok = 1;
+    for (i = 0; i < 24 && ok; i++) {
+        if (sopen(2, 1, pc_ip, 8790) != 0 || !(wait_stat(2, 2, 10) & 2))
+            ok = 0;
+    }
+    printf("  %u opens\n", i);
+    if (ok) {
+        ssend(2, hello, 5, &res);
+        st = wait_stat(2, 1, 10);
+        n = srecv(2, buf, sizeof(buf), &res);
+        ok = (st & 1) && n == 5 && memcmp(buf, hello, 5) == 0;
+    }
+    sclose(2);
+    check(ok, "reopen without close");
+
+    /* T13: UDP send: PING to the server's UDP echo on 8796, which
+     * answers PONG + the data to the sending port */
+    ok = sopen(3, 4, NULL, 8796) == 0;
+    memset(buf, 0, 19);
+    memcpy(buf, pc_ip, 4);
+    buf[16] = 4;
+    buf[17] = (unsigned char)8796;
+    buf[18] = 8796 >> 8;
+    memcpy(buf + 19, ping, 4);
+    n = ssend(3, buf, 19 + 4, &res);
+    printf("  udp send: %u bytes, res %u\n", n, res);
+    ok = ok && n == 19 + 4 && res == 0;
+    st = wait_stat(3, 1, 10);
+    n = srecv(3, buf, sizeof(buf), &res);
+    ok = ok && (st & 1) && n == 19 + 8 && memcmp(buf, pc_ip, 4) == 0 && buf[17] == (unsigned char)8796 &&
+        memcmp(buf + 19, pong, 4) == 0 && memcmp(buf + 23, ping, 4) == 0;
+    sclose(3);
+    check(ok, "udp send and answer");
 
     printf("%u failed\n", fails);
     return 0;

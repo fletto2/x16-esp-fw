@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Servers for NETTEST.PRG: 8790 echo, 8791 says BYE and closes, 8793 slow
-sink (checks the pattern), then sends one UDP datagram to the X16 on 8792.
+sink (checks the pattern), then sends one UDP datagram to the X16 on 8792;
+8794 says BYE, closes its side and sends what it then gets ("GOT" + data) by
+UDP to the X16's port 8795; UDP 8796 answers "PONG" + the data.
 calypso_net_testsrv.py X16_IP"""
 import socket, sys, threading, time
 
@@ -66,8 +68,37 @@ def sink(c):
         time.sleep(1)
     print("udp sent; echo connections %d, bye connections %d" % (n_echo, n_bye), flush=True)
 
-for p, f in ((8790, echo), (8791, bye), (8793, sink)):
+def half(c):
+    c.sendall(b"BYE\r\n")
+    c.shutdown(socket.SHUT_WR)
+    c.settimeout(20)
+    d = b""
+    try:
+        while len(d) < 5:
+            r = c.recv(64)
+            if not r:
+                break
+            d += r
+    except OSError:
+        pass
+    print("half close: got %r" % d, flush=True)
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for _ in range(3):
+        u.sendto(b"GOT" + d, (X16, 8795))
+        time.sleep(0.5)
+    c.close()
+
+def udp_echo():
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    u.bind(("", 8796))
+    while True:
+        d, a = u.recvfrom(2048)
+        print("udp 8796: %r from %s:%d" % (d, a[0], a[1]), flush=True)
+        u.sendto(b"PONG" + d, a)
+
+for p, f in ((8790, echo), (8791, bye), (8793, sink), (8794, half)):
     threading.Thread(target=serve, args=(p, f), daemon=True).start()
+threading.Thread(target=udp_echo, daemon=True).start()
 print("ready", flush=True)
 while True:
     time.sleep(60)
