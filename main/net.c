@@ -138,8 +138,11 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     }
 
     if (pb == NULL) {
+        // The peer closed its side (FIN). We can still send until
+        // the socket is closed, so the pcb stays.
         xSemaphoreTake(s->socklock, portMAX_DELAY);
         s->status &= ~SOCK_STAT_CONNECTED;
+        s->status |= SOCK_STAT_PEER_CLOSED;
         net_sock_update_status(s);
         xSemaphoreGive(s->socklock);
         return ERR_OK;
@@ -196,7 +199,7 @@ err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
 
 uint16_t net_caps(void)
 {
-    uint16_t caps = NET_CAP_SET1;
+    uint16_t caps = NET_CAP_SET1 | NET_CAP_SET2;
 #ifdef CONFIG_X_VERA_SD
     caps |= NET_CAP_VERA_SD;
 #endif
@@ -380,12 +383,29 @@ struct net_ip *net_lwip2ip(ip_addr_t *ip)
     return &net_ip;
 }
 
+// Marks a socket that could not be opened: the error shows in its
+// status at once, so nobody waits for it to connect.
+static uint8_t net_open_failed(struct net_socket *s)
+{
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    s->type = NET_SOCK_INVALID;
+    s->status = SOCK_STAT_ERROR | SOCK_ERR_OTHER;
+    net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
+
+    return 1;
+}
+
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg0, uint8_t arg1)
 {
     struct net_socket *s;
     LOG(net, "net_open(%s, %u, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0, (unsigned)arg1);
 
     s = &net->s[socket];
+    // Still open: close it first, or its connection would leak
+    if (s->type != NET_SOCK_INVALID)
+        net_close(net, socket);
+
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->type = type;
     s->ip = *ip;
@@ -399,8 +419,7 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         s->raw_pcb = raw_new(arg0);
         if (s->raw_pcb == NULL) {
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         raw_recv(s->raw_pcb, net_raw_recv_fn, s);
         UNLOCK_TCPIP_CORE();
@@ -410,12 +429,17 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         err_t           err;
 
         LOCK_TCPIP_CORE();
+        // No address: a name that did not resolve
+        if (ip_addr_isany(net_ip2lwip(&s->ip))) {
+            UNLOCK_TCPIP_CORE();
+            LOG_IF(net, "net_open: no address");
+            return net_open_failed(s);
+        }
         // NULL when all pcbs are in use
         pcb = tcp_new();
         if (pcb == NULL) {
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         s->tcp_pcb = pcb;
         // the callbacks before the connect: an error can come at once
@@ -429,8 +453,7 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
             LOG(net, "tcp_connect error: %d", (int)err);
             net_tcp_free_pcb(s);
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         UNLOCK_TCPIP_CORE();
     } break;
@@ -440,15 +463,15 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         return serial_set_params(arg0, arg1);
     case NET_SOCK_UDP:
         LOCK_TCPIP_CORE();
-        s->udp_pcb = udp_new();
+        // any type: datagrams can go to IPv4 and IPv6 addresses
+        s->udp_pcb = udp_new_ip_type(IPADDR_TYPE_ANY);
         // NULL when all pcbs are in use; bind fails if the port is taken
         if (s->udp_pcb == NULL || udp_bind(s->udp_pcb, IP_ANY_TYPE, (uint16_t)arg0 | ((uint16_t)arg1 << 8)) != ERR_OK) {
             if (s->udp_pcb != NULL)
                 udp_remove(s->udp_pcb);
             s->udp_pcb = NULL;
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         udp_recv(s->udp_pcb, net_udp_recv_fn, s);
         UNLOCK_TCPIP_CORE();
@@ -498,7 +521,7 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 
     s->bhead = NULL;
     s->btail = NULL;
-    s->status &= ~(SOCK_STAT_CONNECTED | SOCK_STAT_HAS_DATA);
+    s->status &= ~(SOCK_STAT_CONNECTED | SOCK_STAT_PEER_CLOSED | SOCK_STAT_HAS_DATA);
     net_sock_update_status(s);
     xSemaphoreGive(s->socklock);
 
@@ -563,9 +586,11 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         // Only report what lwIP took, so the caller sends the rest later.
         // With a full send buffer tcp_write takes nothing (ERR_MEM): take
         // what fits instead, 0 while it is full, which is not an error.
+        // Sending is possible once connected, and still after the peer
+        // has closed its side (CLOSE_WAIT).
         *size_out = 0;
         LOCK_TCPIP_CORE();
-        if ((s->status & SOCK_STAT_CONNECTED) != 0 && s->tcp_pcb != NULL) {
+        if (s->tcp_pcb != NULL && (s->tcp_pcb->state == ESTABLISHED || s->tcp_pcb->state == CLOSE_WAIT)) {
             took = MIN(size, tcp_sndbuf(s->tcp_pcb));
             err = took > 0 ? tcp_write(s->tcp_pcb, data, took, TCP_WRITE_FLAG_COPY) : ERR_OK;
             if (err == ERR_MEM) {
@@ -583,6 +608,43 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         UNLOCK_TCPIP_CORE();
 
         return err == ERR_OK ? 0 : 1;
+    }
+    case NET_SOCK_UDP: {
+        // A datagram starts with its destination, in the format
+        // net_recv gives the sender in: address (struct net_ip),
+        // then the port (2 bytes, low byte first)
+        const uint16_t hdr = sizeof(struct net_ip) + 2;
+        struct net_ip  ip;
+        uint16_t       port;
+        struct pbuf   *pb;
+        err_t          err;
+
+        *size_out = 0;
+        if (size < hdr || s->udp_pcb == NULL)
+            return 1;
+
+        memcpy(&ip, data, sizeof(struct net_ip));
+        port = (uint16_t)data[sizeof(struct net_ip)] | ((uint16_t)data[sizeof(struct net_ip) + 1] << 8);
+
+        LOCK_TCPIP_CORE();
+        pb = pbuf_alloc(PBUF_TRANSPORT, size - hdr, PBUF_RAM);
+        if (pb == NULL) {
+            UNLOCK_TCPIP_CORE();
+            return 1;
+        }
+        memcpy(pb->payload, data + hdr, size - hdr);
+        err = udp_sendto(s->udp_pcb, pb, net_ip2lwip(&ip), port);
+        // udp_sendto doesn't take the pbuf
+        pbuf_free(pb);
+        UNLOCK_TCPIP_CORE();
+
+        if (err != ERR_OK) {
+            LOG_IF(net, "udp_sendto error: %d", (int)err);
+            return 1;
+        }
+
+        *size_out = size;
+        return 0;
     }
     case NET_SOCK_DBG:
         *size_out = size;

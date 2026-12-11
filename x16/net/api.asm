@@ -13,6 +13,7 @@ CMD_CAPS           = 15
 ; capability bits, as in net_caps.h (one bit per release's set of features)
 CAP_SET1       = $0001
 CAP_VERA_SD    = $0002
+CAP_SET2       = $0004
 ; features, as in net_caps.h: several share a bit
 CAP_NET_CAPS   = CAP_SET1
 CAP_SOCK_ERROR = CAP_SET1
@@ -29,6 +30,10 @@ CAP_JP1        = CAP_SET1
 CAP_DIR_FILTER = CAP_SET1
 CAP_DRIVE0     = CAP_SET1
 CAP_EOF_ST     = CAP_SET1
+CAP_TCP_HALF_CLOSE = CAP_SET2
+CAP_OPEN_STATUS    = CAP_SET2
+CAP_REOPEN         = CAP_SET2
+CAP_UDP_SEND       = CAP_SET2
 ; the bits a NET.BIN file has by itself; the firmware sets its own as it
 ; sends NET.BIN
 CAPS_NETBIN    = CAP_SET1

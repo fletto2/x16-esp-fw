@@ -43,6 +43,9 @@
 #define SOCK_STAT_HAS_DATA  1
 #define SOCK_STAT_CONNECTED 2
 #define SOCK_STAT_ERROR     4
+// The peer closed its side of the connection (FIN). Sending is still
+// possible until the socket is closed.
+#define SOCK_STAT_PEER_CLOSED 8
 
 #define SOCK_ERR_ABRT  (0 << 5)
 #define SOCK_ERR_RST   (1 << 5)

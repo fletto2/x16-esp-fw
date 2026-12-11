@@ -49,7 +49,8 @@ firmware's bits then.
 |-------|-----------------|-----|
 | 0     | NET_CAP_SET1    | set 1, the first after release 9 |
 | 1     | NET_CAP_VERA_SD | VERA's SD card usable next to Calypso's (build option `X_VERA_SD`) |
-| 2..15 | reserved        | 0 |
+| 2     | NET_CAP_SET2    | set 2: more of the socket API |
+| 3..15 | reserved        | 0 |
 
 Test a feature by its own name; several names give the same bit:
 
@@ -71,6 +72,10 @@ Test a feature by its own name; several names give the same bit:
 | NET_CAP_DRIVE0     | 0 | `0:NAME`, `@0:NAME`, `S0:NAME` |
 | NET_CAP_EOF_ST     | 0 | ST 64 after the last `GET#`, 2 on a timeout |
 | NET_CAP_VERA_SD    | 1 | VERA's SD card usable next to Calypso's |
+| NET_CAP_TCP_HALF_CLOSE | 2 | `net_poll` bit 3 when the peer closed its side; `net_send` still works until `net_close` |
+| NET_CAP_OPEN_STATUS    | 2 | a failed `net_open` shows in `net_poll` at once (`$E4`), also a TCP address of all zeros |
+| NET_CAP_REOPEN         | 2 | `net_open` closes a socket that is still open |
+| NET_CAP_UDP_SEND       | 2 | `net_send` on a UDP socket |
 
 The same names are in `api.asm` (`net.CAP_URL`, ..., `net.BIN_CAPS` = $a0fe; without the `NET_` prefix)
 and `net.p8`.
@@ -103,7 +108,7 @@ Types of sockets include:
 ##### SOCK_TCP
 Bidirectional TCP sockets. Currently, these sockets always behave as if `TCP_NODELAY` was set, but that may become a configurable option in the future.
 
-`net_open` starts the connection and returns at once. Poll the socket until the connected bit is set before sending. When the server closes the connection, the connected bit is cleared; data already received can still be read. Always `net_close` a TCP socket before opening it again: this frees the connection on the ESP32, also when the server closed it first.
+`net_open` starts the connection and returns at once. Poll the socket until the connected bit is set before sending. When the server closes the connection, the connected bit is cleared and bit 3 is set; data already received can still be read, and data can still be sent until the socket is closed. `net_close` frees the connection on the ESP32, also when the server closed it first. `net_open` on a socket that is still open closes it first.
 
 `net_send` takes what fits in the send buffer (about 5.7 KB) and returns that size. A size of 0 with result 0 means the buffer is full: poll and send the rest later.
 
@@ -153,15 +158,15 @@ Pinout
 | RI (in)   | R5     | 4       | USER0 | Unused                     |
 
 ##### SOCK_UDP
-UDP socket. `net_open` binds it to the local port in arg0 (low byte) and arg1 (high byte); the IP address is not used.
+UDP socket. `net_open` binds it to the local port in arg0 (low byte) and arg1 (high byte); port 0 takes any free port. The IP address is not used.
 
-Each `net_recv` returns one datagram, prefixed with its sender:
+Every datagram, sent or received, starts with a 19 byte header: the address and port of the other side. `net_send` sends the data after the header to that address and port, and its "size sent" includes the header. Each `net_recv` returns one datagram, prefixed with its sender:
 
 | Offset | Size | Contents |
 |--------|------|----------|
-| 0      | 16   | Sender IP address (IPv4 in the first 4 bytes) |
+| 0      | 16   | IP address of the other side (IPv4 in the first 4 bytes) |
 | 16     | 1    | Address type, 4 or 6 |
-| 17     | 2    | Sender port, low byte first |
+| 17     | 2    | Port of the other side, low byte first |
 | 19     | n    | Payload |
 
 A datagram longer than the buffer is cut to the buffer size; the rest is lost.
@@ -170,9 +175,11 @@ A datagram longer than the buffer is cut to the buffer size; the rest is lost.
 | Value | Meaning |
 |-------|---------|
 | 0     | Success |
-| 1     | Failure: no free connection, connect refused at once, UDP port already in use, invalid socket type, send error, or a host name that did not resolve |
+| 1     | Failure: no free connection, a TCP address of all zeros, connect refused at once, UDP port already in use, invalid socket type, send error, or a host name that did not resolve |
 
 Other non-zero values are failures too.
+
+When `net_open` fails, the socket's status shows an error with code 7 (`$E4`: error, SOCK_ERR_OTHER) at once, so a caller that only polls does not wait for a connection that will never come.
 
 ## Subroutines
 
@@ -245,7 +252,10 @@ None
 [bit 0] - Data is available for reading (SOCK_STAT_HAS_DATA)
 [bit 1] - Connected (SOCK_STAT_CONNECTED)
 [bit 2] - An error occurred (SOCK_STAT_ERROR); bits 5-7 are only valid with it
-[bits 3-4] - Reserved
+[bit 3] - The peer closed its side of the connection; "Connected" is
+          clear, but sending is still possible until the socket is closed
+          (SOCK_STAT_PEER_CLOSED)
+[bit 4] - Reserved
 [bits 5-7] - Error code (if applicable):
     0 - Connection aborted (SOCK_ERR_ABRT)
     1 - Connection reset (SOCK_ERR_RST)
