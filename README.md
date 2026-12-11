@@ -38,6 +38,10 @@ git clone --recursive https://github.com/fletto2/x16-esp-fw
 cd x16-esp-fw
 idf.py build
 ```
+ESP-IDF 5.5.1 has a crash in the SPI bus lock interrupt (ESP-IDF issue 18527,
+fixed upstream in commit a16c003). When the IDF does not have the fix, the
+build compiles a fixed copy of `spi_bus_lock.c` in place of the IDF's
+(`CMakeLists.txt`); the IDF itself is not changed.
 The X16 programs (`DRVINST.PRG`, `CFG.PRG`, `NET.BIN`) are built with
 [64tass](https://tass64.sourceforge.net/) by `make -C x16`. The firmware embeds
 the files in `x16/build`, so rebuild those first after changing the X16 code.
