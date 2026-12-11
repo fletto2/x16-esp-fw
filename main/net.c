@@ -138,8 +138,11 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     }
 
     if (pb == NULL) {
+        // The peer closed its side (FIN). We can still send until
+        // the socket is closed, so the pcb stays.
         xSemaphoreTake(s->socklock, portMAX_DELAY);
         s->status &= ~SOCK_STAT_CONNECTED;
+        s->status |= SOCK_STAT_PEER_CLOSED;
         net_sock_update_status(s);
         xSemaphoreGive(s->socklock);
         return ERR_OK;
@@ -498,7 +501,7 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 
     s->bhead = NULL;
     s->btail = NULL;
-    s->status &= ~(SOCK_STAT_CONNECTED | SOCK_STAT_HAS_DATA);
+    s->status &= ~(SOCK_STAT_CONNECTED | SOCK_STAT_PEER_CLOSED | SOCK_STAT_HAS_DATA);
     net_sock_update_status(s);
     xSemaphoreGive(s->socklock);
 
@@ -563,9 +566,11 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         // Only report what lwIP took, so the caller sends the rest later.
         // With a full send buffer tcp_write takes nothing (ERR_MEM): take
         // what fits instead, 0 while it is full, which is not an error.
+        // Sending is possible once connected, and still after the peer
+        // has closed its side (CLOSE_WAIT).
         *size_out = 0;
         LOCK_TCPIP_CORE();
-        if ((s->status & SOCK_STAT_CONNECTED) != 0 && s->tcp_pcb != NULL) {
+        if (s->tcp_pcb != NULL && (s->tcp_pcb->state == ESTABLISHED || s->tcp_pcb->state == CLOSE_WAIT)) {
             took = MIN(size, tcp_sndbuf(s->tcp_pcb));
             err = took > 0 ? tcp_write(s->tcp_pcb, data, took, TCP_WRITE_FLAG_COPY) : ERR_OK;
             if (err == ERR_MEM) {
