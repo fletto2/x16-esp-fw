@@ -548,9 +548,11 @@ X16 programs can open TCP, UDP and raw IP sockets with `NET.BIN`. See
 - `tests/device/nettest`: `NETTEST.PRG` and its PC server
   (`calypso_net_testsrv.py X16_IP`) check the socket API from the X16: DNS,
   TCP echo, a server that closes first, a 200 KB send to a slow reader, and
-  the UDP sender address, a UDP port in use, and the error bit of a refused
-  connect. The server uses TCP ports 8790, 8791 and 8793 and
-  sends to UDP port 8792 on the X16. The PC's address is compiled in:
+  the UDP sender address, a UDP port in use, the error bit of a refused
+  connect, the capability word, sending after the server closed its side, a
+  failed open, reopening an open socket, and UDP send. The server uses TCP
+  ports 8790, 8791, 8793 and 8794 and UDP port 8796, and sends to UDP ports
+  8792 and 8795 on the X16. The PC's address is compiled in:
   `cl65 -t cx16 -O -DPC_IP=192,168,1,78 -o NETTEST.PRG nettest.c` (the
   included `NETTEST.PRG` uses that one). Load it again before each `RUN`.
 
