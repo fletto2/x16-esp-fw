@@ -383,6 +383,19 @@ struct net_ip *net_lwip2ip(ip_addr_t *ip)
     return &net_ip;
 }
 
+// Marks a socket that could not be opened: the error shows in its
+// status at once, so nobody waits for it to connect.
+static uint8_t net_open_failed(struct net_socket *s)
+{
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    s->type = NET_SOCK_INVALID;
+    s->status = SOCK_STAT_ERROR | SOCK_ERR_OTHER;
+    net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
+
+    return 1;
+}
+
 uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8_t type, uint8_t arg0, uint8_t arg1)
 {
     struct net_socket *s;
@@ -402,8 +415,7 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         s->raw_pcb = raw_new(arg0);
         if (s->raw_pcb == NULL) {
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         raw_recv(s->raw_pcb, net_raw_recv_fn, s);
         UNLOCK_TCPIP_CORE();
@@ -413,12 +425,17 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         err_t           err;
 
         LOCK_TCPIP_CORE();
+        // No address: a name that did not resolve
+        if (ip_addr_isany(net_ip2lwip(&s->ip))) {
+            UNLOCK_TCPIP_CORE();
+            LOG_IF(net, "net_open: no address");
+            return net_open_failed(s);
+        }
         // NULL when all pcbs are in use
         pcb = tcp_new();
         if (pcb == NULL) {
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         s->tcp_pcb = pcb;
         // the callbacks before the connect: an error can come at once
@@ -432,8 +449,7 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
             LOG(net, "tcp_connect error: %d", (int)err);
             net_tcp_free_pcb(s);
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         UNLOCK_TCPIP_CORE();
     } break;
@@ -450,8 +466,7 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
                 udp_remove(s->udp_pcb);
             s->udp_pcb = NULL;
             UNLOCK_TCPIP_CORE();
-            s->type = NET_SOCK_INVALID;
-            return 1;
+            return net_open_failed(s);
         }
         udp_recv(s->udp_pcb, net_udp_recv_fn, s);
         UNLOCK_TCPIP_CORE();

@@ -170,9 +170,11 @@ A datagram longer than the buffer is cut to the buffer size; the rest is lost.
 | Value | Meaning |
 |-------|---------|
 | 0     | Success |
-| 1     | Failure: no free connection, connect refused at once, UDP port already in use, invalid socket type, send error, or a host name that did not resolve |
+| 1     | Failure: no free connection, a TCP address of all zeros, connect refused at once, UDP port already in use, invalid socket type, send error, or a host name that did not resolve |
 
 Other non-zero values are failures too.
+
+When `net_open` fails, the socket's status shows an error with code 7 (`$E4`: error, SOCK_ERR_OTHER) at once, so a caller that only polls does not wait for a connection that will never come.
 
 ## Subroutines
 
