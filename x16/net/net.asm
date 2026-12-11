@@ -181,7 +181,7 @@ net_recv .proc
 	lda net.recv.recv_sz + 1
 	pha
 	; Receive data
--	ldx #$ff
+-	ldx #0
 	ldy #0
 	lda net.recv.recv_sz + 1
 	beq +
@@ -221,6 +221,18 @@ net_poll .proc
 	.if emu == 0
 	lda #1
 	sta spi_mutex
+
+	; After a command the ESP re-arms its SPI slave (which resets it)
+	; and only then sets the handshake byte back to 1. A register read
+	; during the re-arm can return wrong bytes, so only read the status
+	; while the ESP is ready for a request: the handshake byte is 1
+	; (twice in a row) before the read, and still 1 after it.
+again	ldy #2
+ready	jsr handshake
+	bne again
+	dey
+	bne ready
+
 	#enable_cs_autotx
 
 	; CMD = Rd_BUF
@@ -251,7 +263,42 @@ net_poll .proc
 
 	#disable_cs
 
+	jsr handshake
+	bne again
+
 	stz spi_mutex
+	rts
+
+	; Z set when the handshake byte (Rd_BUF address 0) is 1:
+	; the ESP is ready for a request
+handshake
+	#enable_cs
+
+	; CMD = Rd_BUF
+	lda #2
+	sta VERA_SPI_DATA
+
+	; ADDR = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+
+	; DUMMY = 0
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+
+	#wait_busy_or_nop
+	ldx VERA_SPI_DATA
+
+	#disable_cs
+	nop
+	nop
+	nop
+
+	cpx #1
+	rts
 	.else
 	; (CMD_POLL doesn't exist anymore)
 	wdm #99

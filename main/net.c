@@ -43,6 +43,7 @@ uint8_t net_sock_serial_recv(struct net_iface *net, uint8_t socket, uint8_t *dat
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 void net_sock_update_status(struct net_socket *s);
 void net_serial_did_receive();
+void net_tcp_free_pcb(struct net_socket *s);
 
 err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
 void  net_tcp_err_fn(void *arg, err_t err);
@@ -61,8 +62,8 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         return;
     }
 
-    buf->data = malloc(pb->len);
-    buf->len = pb->len;
+    buf->data = malloc(pb->tot_len);
+    buf->len = pb->tot_len;
     buf->pos = 0;
     buf->next = NULL;
     if (buf->data == NULL) {
@@ -71,7 +72,7 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         return;
     }
 
-    memcpy(buf->data, pb->payload, pb->len);
+    pbuf_copy_partial(pb, buf->data, pb->tot_len, 0);
 
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     if (s->btail != NULL)
@@ -105,8 +106,13 @@ err_t net_tcp_connected_fn(void *arg, struct tcp_pcb *pcb, err_t err)
 {
     struct net_socket *s = (struct net_socket *)arg;
 
+    if (s == NULL)
+        return ERR_OK;
+
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->status |= SOCK_STAT_CONNECTED;
     net_sock_update_status(s);
+    xSemaphoreGive(s->socklock);
 
     return ERR_OK;
 }
@@ -115,6 +121,15 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
 {
     static uint16_t    num_bytes = 0;
     struct net_socket *s = (struct net_socket *)arg;
+
+    if (s == NULL) {
+        // The socket was closed, nobody is left to read this
+        if (pb != NULL) {
+            tcp_recved(pcb, pb->tot_len);
+            pbuf_free(pb);
+        }
+        return ERR_OK;
+    }
 
     if (pb == NULL) {
         xSemaphoreTake(s->socklock, portMAX_DELAY);
@@ -125,8 +140,8 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     }
 
     net_sock_add_pbuf(s, pb);
-    tcp_recved(pcb, pb->len);
-    num_bytes += pb->len;
+    tcp_recved(pcb, pb->tot_len);
+    num_bytes += pb->tot_len;
 
     LOG_IF(net, "tcp_recv %u bytes", (unsigned)num_bytes);
     pbuf_free(pb);
@@ -138,8 +153,13 @@ void net_tcp_err_fn(void *arg, err_t err)
 {
     struct net_socket *s = (struct net_socket *)arg;
 
+    if (s == NULL)
+        return;
+
     // If this function is called, the socket was automatically
-    // disconnected
+    // disconnected, and lwIP has already freed the pcb
+    s->tcp_pcb = NULL;
+
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->status &= ~SOCK_STAT_CONNECTED;
     switch (err) {
@@ -251,7 +271,7 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
     } break;
     case NET_CMD_GETHOSTBYNAME:
         data[0] = 18;
-        data[19] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
+        data[18] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
         break;
     default:
         data[0] = 0;
@@ -347,8 +367,7 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
         break;
     case NET_SOCK_TCP:
         LOCK_TCPIP_CORE();
-        if ((s->status & SOCK_STAT_CONNECTED) != 0)
-            tcp_close(s->tcp_pcb);
+        net_tcp_free_pcb(s);
         UNLOCK_TCPIP_CORE();
         break;
     case NET_SOCK_UDP:
@@ -373,11 +392,35 @@ uint8_t net_close(struct net_iface *net, uint8_t socket)
 
     s->bhead = NULL;
     s->btail = NULL;
-    s->status &= ~SOCK_STAT_CONNECTED;
+    s->status &= ~(SOCK_STAT_CONNECTED | SOCK_STAT_HAS_DATA);
     net_sock_update_status(s);
     xSemaphoreGive(s->socklock);
 
     return 0;
+}
+
+// Detaches the socket from its TCP connection and closes the connection.
+// Must be called with the TCPIP core locked.
+void net_tcp_free_pcb(struct net_socket *s)
+{
+    struct tcp_pcb *pcb = s->tcp_pcb;
+
+    // NULL after an error: lwIP has freed the pcb already
+    if (pcb == NULL)
+        return;
+
+    // The connection can outlive the socket (until the peer has
+    // acknowledged our FIN), and the socket can be opened again
+    // meanwhile: its events must not reach the socket anymore.
+    tcp_arg(pcb, NULL);
+    tcp_recv(pcb, NULL);
+    tcp_err(pcb, NULL);
+    tcp_sent(pcb, NULL);
+
+    if (tcp_close(pcb) != ERR_OK)
+        tcp_abort(pcb);
+
+    s->tcp_pcb = NULL;
 }
 
 uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t size, uint16_t *size_out)
@@ -394,27 +437,36 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         pb = pbuf_alloc(PBUF_IP, size, PBUF_RAM);
         memcpy(pb->payload, data, size);
         raw_sendto(s->raw_pcb, pb, net_ip2lwip(&s->ip));
+        pbuf_free(pb);
         UNLOCK_TCPIP_CORE();
 
         *size_out = size;
     }
         return 0;
     case NET_SOCK_TCP: {
-        err_t err;
+        err_t    err;
+        uint16_t took = 0;
 
         LOCK_TCPIP_CORE();
         if ((s->status & SOCK_STAT_CONNECTED) != 0) {
-            err = tcp_write(s->tcp_pcb, data, size, TCP_WRITE_FLAG_COPY);
-            if (err != ERR_OK)
-                LOG(net, "tcp_write error: %d", (int)err);
+            // Only take what fits in the send buffer, the caller
+            // sends the rest later
+            took = MIN(size, tcp_sndbuf(s->tcp_pcb));
+            if (took > 0) {
+                err = tcp_write(s->tcp_pcb, data, took, TCP_WRITE_FLAG_COPY);
+                if (err != ERR_OK) {
+                    LOG_IF(net, "tcp_write error: %d", (int)err);
+                    took = 0;
+                }
+            }
 
             err = tcp_output(s->tcp_pcb);
             if (err != ERR_OK)
-                LOG(net, "tcp_output error: %d", (int)err);
+                LOG_IF(net, "tcp_output error: %d", (int)err);
         }
         UNLOCK_TCPIP_CORE();
 
-        *size_out = size;
+        *size_out = took;
     }
         return 0;
     case NET_SOCK_DBG:
@@ -580,19 +632,34 @@ uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *i
     struct net_dns_found_cb_args args;
     ip_addr_t                    ip;
     err_t                        res;
+    bool                         found;
     data[data[0] + 1] = 0;
 
     LOG_IF(net, "net_gethostbyname(%s)", data + 1);
 
+    memset(&ip, 0, sizeof(ip));
     args.task = xTaskGetCurrentTaskHandle();
     args.ip = &ip;
+    args.found = false;
 
     LOCK_TCPIP_CORE();
     res = dns_gethostbyname((const char *)(data + 1), &ip, net_dns_found_cb, &args);
     UNLOCK_TCPIP_CORE();
 
     if (res == ERR_INPROGRESS) {
+        // The callback always comes, with no address when the
+        // lookup failed or timed out
         ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
+        found = args.found;
+    } else {
+        // ERR_OK: the address was cached or the name is an address
+        found = (res == ERR_OK);
+    }
+
+    if (!found) {
+        LOG_IF(net, "-> not found (%d)", (int)res);
+        memset(ip_out, 0, sizeof(struct net_ip));
+        return 1;
     }
 
     LOG_IF(net, "-> %s", ipaddr_ntoa(&ip));
@@ -604,7 +671,12 @@ uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *i
 void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
 {
     struct net_dns_found_cb_args *args = (struct net_dns_found_cb_args *)arg;
-    *args->ip = *ip;
+
+    // ip is NULL when the name could not be resolved
+    if (ip != NULL) {
+        *args->ip = *ip;
+        args->found = true;
+    }
     xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
 }
 
@@ -627,11 +699,13 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
 {
     struct net_socket *s = (struct net_socket *)arg;
     struct net_buf    *buf = malloc(sizeof(struct net_buf));
-    size_t             buf_len = pb->len + sizeof(struct net_ip) + 2;
+    size_t             buf_len = pb->tot_len + sizeof(struct net_ip) + 2;
+    ip_addr_t          from = *addr;
 
     if (buf == NULL) {
         LOG(net, "failed to allocate udp net_buf");
         pbuf_free(pb);
+        return;
     }
 
     buf->data = malloc(buf_len);
@@ -643,11 +717,12 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
     }
 
     buf->len = buf_len;
+    buf->pos = 0;
     buf->next = NULL;
 
-    memcpy(buf->data, addr, sizeof(struct net_ip));
+    memcpy(buf->data, net_lwip2ip(&from), sizeof(struct net_ip));
     memcpy(buf->data + sizeof(struct net_ip), &port, 2);
-    memcpy(buf->data + sizeof(struct net_ip) + 2, pb->payload, pb->len);
+    pbuf_copy_partial(pb, buf->data + sizeof(struct net_ip) + 2, pb->tot_len, 0);
 
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     if (s->btail != NULL)
@@ -688,6 +763,7 @@ uint8_t net_sock_udp_recv(struct net_iface *net, uint8_t socket, uint8_t *data, 
     }
     xSemaphoreGive(s->socklock);
 
+    free(buf->data);
     free(buf);
 
     return 0;
