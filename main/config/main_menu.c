@@ -67,9 +67,10 @@ static void draw_main_menu(struct cli *cli)
         cli_println(cli, "Note: this board has the CDONE LED bug: the LED on VERA's CDONE");
         char msg[80];
         cli_println(cli, "line keeps it below the ESP32's high level, so CDONE was forced");
-        snprintf(msg, sizeof(msg), "low after %u ms. Patch: 15-22k resistor in series with that LED.",
+        snprintf(msg, sizeof(msg), "low after %u ms. Fix: remove the red LED (D7), replace it with a",
             (unsigned)CONFIG_X_CDONE_TIMEOUT_MS);
         cli_println(cli, msg);
+        cli_println(cli, "green InGaN one, or put two diodes or 15-22k in series with it.");
     }
 }
 
