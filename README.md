@@ -43,9 +43,12 @@ The X16 programs (`DRVINST.PRG`, `CFG.PRG`, `NET.BIN`) are built with
 the files in `x16/build`, so rebuild those first after changing the X16 code.
 
 Firmware options are under `idf.py menuconfig`, "Calypso":
-- `X_VERA_SD` (default off): keep VERA's own SD card usable next to Calypso's.
+- `X_VERA_SD` (default on): keep VERA's own SD card usable next to Calypso's.
   VERA's card is only on the SPI bus while CDONE is high, so CDONE is left
-  high instead of being driven low once VERA is configured.
+  high instead of being driven low once VERA is configured. Using both cards
+  needs a ROM whose CMDR-DOS takes the SPI lock; with a stock ROM, leave
+  VERA's slot empty. Turn the option off to get the upstream behaviour
+  (CDONE driven low, VERA's card always off the bus).
 - `X_CDONE_TIMEOUT_MS` (default 1000): on DV1/DV2/EV2 boards the CDONE LED
   holds the line at about 1.6 V and the ESP32 may never read it high; the
   firmware takes the bus after this delay anyway. 0 waits for ever.

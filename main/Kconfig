@@ -56,7 +56,7 @@ menu "Firmware Options"
         default 0
     config X_VERA_SD
         bool "Keep VERA's SD card usable (leave CDONE high)"
-        default n
+        default y
         help
             VERA's SD card is only on the SPI bus while CDONE is high.
             With this on, CDONE is left high (if it reads high) instead of
