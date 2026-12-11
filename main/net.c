@@ -199,7 +199,7 @@ err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
 
 uint16_t net_caps(void)
 {
-    uint16_t caps = NET_CAP_SET1;
+    uint16_t caps = NET_CAP_SET1 | NET_CAP_SET2;
 #ifdef CONFIG_X_VERA_SD
     caps |= NET_CAP_VERA_SD;
 #endif

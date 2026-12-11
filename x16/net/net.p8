@@ -102,6 +102,7 @@ net {
     ; capability bits, as in net_caps.h (one bit per release's set of features)
     const uword CAP_SET1    = $0001
     const uword CAP_VERA_SD = $0002
+    const uword CAP_SET2    = $0004
     ; features, as in net_caps.h: several share a bit
     const uword CAP_NET_CAPS   = CAP_SET1
     const uword CAP_SOCK_ERROR = CAP_SET1
@@ -118,6 +119,10 @@ net {
     const uword CAP_DIR_FILTER = CAP_SET1
     const uword CAP_DRIVE0     = CAP_SET1
     const uword CAP_EOF_ST     = CAP_SET1
+    const uword CAP_TCP_HALF_CLOSE = CAP_SET2
+    const uword CAP_OPEN_STATUS    = CAP_SET2
+    const uword CAP_REOPEN         = CAP_SET2
+    const uword CAP_UDP_SEND       = CAP_SET2
 
     ; the loaded NET.BIN's capability bits;
     ; $0000 = older NET.BIN without net_caps (don't call it then)

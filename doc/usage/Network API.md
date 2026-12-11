@@ -49,7 +49,8 @@ firmware's bits then.
 |-------|-----------------|-----|
 | 0     | NET_CAP_SET1    | set 1, the first after release 9 |
 | 1     | NET_CAP_VERA_SD | VERA's SD card usable next to Calypso's (build option `X_VERA_SD`) |
-| 2..15 | reserved        | 0 |
+| 2     | NET_CAP_SET2    | set 2: more of the socket API |
+| 3..15 | reserved        | 0 |
 
 Test a feature by its own name; several names give the same bit:
 
@@ -71,6 +72,10 @@ Test a feature by its own name; several names give the same bit:
 | NET_CAP_DRIVE0     | 0 | `0:NAME`, `@0:NAME`, `S0:NAME` |
 | NET_CAP_EOF_ST     | 0 | ST 64 after the last `GET#`, 2 on a timeout |
 | NET_CAP_VERA_SD    | 1 | VERA's SD card usable next to Calypso's |
+| NET_CAP_TCP_HALF_CLOSE | 2 | `net_poll` bit 3 when the peer closed its side; `net_send` still works until `net_close` |
+| NET_CAP_OPEN_STATUS    | 2 | a failed `net_open` shows in `net_poll` at once (`$E4`), also a TCP address of all zeros |
+| NET_CAP_REOPEN         | 2 | `net_open` closes a socket that is still open |
+| NET_CAP_UDP_SEND       | 2 | `net_send` on a UDP socket |
 
 The same names are in `api.asm` (`net.CAP_URL`, ..., `net.BIN_CAPS` = $a0fe; without the `NET_` prefix)
 and `net.p8`.

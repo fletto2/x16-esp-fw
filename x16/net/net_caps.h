@@ -2,7 +2,7 @@
 /* Calypso capability bits: the word at $a0fe of NET.BIN, and what net_caps
  * ($a012) returns. A bit stands for a set of features that came out together
  * in a release, so the last official release (9) and older have $0000 there.
- * Each later set of features gets the next bit; bits 2-15 are reserved and
+ * Each later set of features gets the next bit; bits 3-15 are reserved and
  * read 0. Programs test the feature names below, which give the bit of
  * the set the feature came with. x16/net/api.asm and net.p8 repeat these values.
  *
@@ -16,7 +16,8 @@
 #define NET_CAP_SET1       0x0001 /* set 1, the first after release 9 */
 #define NET_CAP_VERA_SD    0x0002 /* build option X_VERA_SD: VERA's SD card usable
                                      next to Calypso's */
-/* 0x0004-0x8000 reserved */
+#define NET_CAP_SET2       0x0004 /* set 2: more of the socket API */
+/* 0x0008-0x8000 reserved */
 
 /* the features: test the one you need, several share a bit */
 #define NET_CAP_NET_CAPS   NET_CAP_SET1 /* net_caps at $a012 */
@@ -35,6 +36,12 @@
 #define NET_CAP_DRIVE0     NET_CAP_SET1 /* 0:NAME, @0:NAME, S0:NAME */
 #define NET_CAP_EOF_ST     NET_CAP_SET1 /* ST 64 after the last GET#, 2 on a timeout */
 /* NET_CAP_VERA_SD is a feature and a bit */
+#define NET_CAP_TCP_HALF_CLOSE NET_CAP_SET2 /* net_poll bit 3: the peer closed its side,
+                                               net_send still works until net_close */
+#define NET_CAP_OPEN_STATUS    NET_CAP_SET2 /* a failed net_open shows in net_poll at once
+                                               ($e4), also a TCP address of all zeros */
+#define NET_CAP_REOPEN         NET_CAP_SET2 /* net_open closes a socket that is still open */
+#define NET_CAP_UDP_SEND       NET_CAP_SET2 /* net_send on a UDP socket (19 byte header) */
 
 #define NET_CAPS_ADDR      0xA0FE /* the word in NET.BIN, low byte first */
 #define NET_CAPS_CALL      0xA012
