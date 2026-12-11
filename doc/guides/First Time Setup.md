@@ -17,7 +17,7 @@ The microSD card used in Calypso must use MBR and have a single FAT32 partition.
 Before installing Calypso, check the CDONE LED (D7) on DV1, DV2 and EV2 boards: the red LED must be removed, replaced with a green one, or have two diodes in series. See [the hardware note in the README](../../README.md#hardware-note-the-cdone-led).
 
 1. Turn off your X16
-2. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. No SD card should be in the integrated SD card on VERA, unless your ROM's CMDR-DOS takes the SPI lock (see `X_VERA_SD` in the README).
+2. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. No SD card should be in the integrated SD card on VERA. The VERA SD build of the firmware (`x16_esp_fw_vera_sd.bin`) keeps that card usable, but only with a ROM whose CMDR-DOS takes the SPI lock; with a stock ROM it hangs the X16 at boot (see `X_VERA_SD` in the README).
 3. Turn your X16 on and run the MENU command
 
 ![X16 startup screen with MENU typed in](images/x16_1.png)

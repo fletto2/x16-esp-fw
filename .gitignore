@@ -4,6 +4,7 @@ main/build
 rom.bin
 rom_i2c.bin
 build
+build_vera_sd
 .cache
 .idea
 sdkconfig.old

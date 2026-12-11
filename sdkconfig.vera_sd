@@ -1,0 +1,3 @@
+# The VERA SD build: sdkconfig plus these, see "How to build" in README.md
+CONFIG_X_VERA_SD=y
+CONFIG_X_FW_VERSION="Release 9.7 VERA SD"

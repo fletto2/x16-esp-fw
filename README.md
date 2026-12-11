@@ -38,6 +38,10 @@ git clone --recursive https://github.com/fletto2/x16-esp-fw
 cd x16-esp-fw
 idf.py build
 ```
+The VERA SD build (`X_VERA_SD` on, see below) goes to its own directory:
+```
+idf.py -B build_vera_sd -D SDKCONFIG=build_vera_sd/sdkconfig -D SDKCONFIG_DEFAULTS="sdkconfig;sdkconfig.vera_sd" build
+```
 ESP-IDF 5.5.1 has a crash in the SPI bus lock interrupt (ESP-IDF issue 18527,
 fixed upstream in commit a16c003). When the IDF does not have the fix, the
 build compiles a fixed copy of `spi_bus_lock.c` in place of the IDF's
@@ -50,12 +54,15 @@ Capability bits (`x16/net/net_caps.h`, the same values in `api.asm` and
 takes the next bit for all of them, and `net_caps()` in `main/net.c` sets it.
 
 Firmware options are under `idf.py menuconfig`, "Calypso":
-- `X_VERA_SD` (default on): keep VERA's own SD card usable next to Calypso's.
+- `X_VERA_SD` (default off): keep VERA's own SD card usable next to Calypso's.
   VERA's card is only on the SPI bus while CDONE is high, so CDONE is left
-  high instead of being driven low once VERA is configured. Using both cards
-  needs a ROM whose CMDR-DOS takes the SPI lock; with a stock ROM, leave
-  VERA's slot empty. Turn the option off to get the upstream behaviour
-  (CDONE driven low, VERA's card always off the bus).
+  high instead of being driven low once VERA is configured. This needs a ROM
+  whose CMDR-DOS takes the SPI lock: with a stock ROM the X16 hangs at boot
+  (blue screen, or a part of the boot animation), with or without a card in
+  VERA's slot. Off is the upstream behaviour: CDONE driven low, VERA's card
+  always off the bus. Releases come in two builds: `x16_esp_fw.bin` (off, for
+  any ROM) and `x16_esp_fw_vera_sd.bin` (on; its version string ends in
+  "VERA SD").
 - `X_CDONE_TIMEOUT_MS` (default 1000): on DV1/DV2/EV2 boards the CDONE LED
   holds the line at about 1.6 V and the ESP32 may never read it high; the
   firmware takes the bus after this delay anyway. 0 waits for ever.
