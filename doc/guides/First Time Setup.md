@@ -1,6 +1,6 @@
 # Calypso First Time Setup
 ## 1. Update X16 ROM & Calypso Driver
-Follow [this guide](Updating%20ROM%20&%20Driver.md) update your X16 ROM and the Calypso driver.
+Follow [this guide](Updating%20ROM%20&%20Driver.md) to update your X16 ROM and the Calypso driver.
 
 ## 2. Format your microSD card & insert it into Calypso
 The microSD card used in Calypso must use MBR and have a single FAT32 partition. The partition can be any size.
@@ -15,7 +15,7 @@ The microSD card used in Calypso must use MBR and have a single FAT32 partition.
 
 ## 3. Install & enable Calypso
 1. Turn off your X16
-2. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. No SD card should be in the integrated SD card on VERA.
+2. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. No SD card should be in the integrated SD card on VERA (unless the firmware is built with `X_VERA_SD`, see the README).
 3. Turn your X16 on and run the MENU command
 
 ![X16 startup screen with MENU typed in](images/x16_1.png)

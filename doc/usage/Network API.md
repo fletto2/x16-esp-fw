@@ -34,7 +34,7 @@ To make code easier to read & write, headers are provided for 64tass and prog8 t
 Some subroutines may utilize IP addresses in the `r1` through `r9l` registers. These consist of the bytes of an IPv4 or IPv6 in `r1` through `r8`, and the number `4` or `6` in `r9l`.
 
 #### Sockets
-Sockets are numbered from 0. The amount of available sockets is implementation-defined, but guaranted to be at least 4.
+Sockets are numbered from 0. The amount of available sockets is implementation-defined, but guaranteed to be at least 4. Calypso has 4 (0-3).
 
 Types of sockets include:
 
@@ -51,7 +51,11 @@ Types of sockets include:
 `SOCK_RAW` sockets are raw IP sockets. Data sent to a `SOCK_RAW` socket must not include the IP header. Data received from a `SOCK_RAW` socket will include the IP header, however.
 
 ##### SOCK_TCP
-Bidirectional TCP sockets. Currently, these sockets always behave as if `TCP_NODELAY` was set, but athat may become a configurable option in the future.
+Bidirectional TCP sockets. Currently, these sockets always behave as if `TCP_NODELAY` was set, but that may become a configurable option in the future.
+
+`net_open` starts the connection and returns at once. Poll the socket until the connected bit is set before sending. When the server closes the connection, the connected bit is cleared; data already received can still be read. Always `net_close` a TCP socket before opening it again: this frees the connection on the ESP32, also when the server closed it first.
+
+`net_send` takes what fits in the send buffer (about 5.7 KB) and returns that size. A size of 0 with result 0 means the buffer is full: poll and send the rest later.
 
 ##### SOCK_DBG  
 `SOCK_DBG` sockets are used to provide simple and extensible formatted output for debugging purposes.
@@ -99,10 +103,26 @@ Pinout
 | RI (in)   | R5     | 4       | USER0 | Unused                     |
 
 ##### SOCK_UDP
-UDP socket
+UDP socket. `net_open` binds it to the local port in arg0 (low byte) and arg1 (high byte); the IP address is not used.
+
+Each `net_recv` returns one datagram, prefixed with its sender:
+
+| Offset | Size | Contents |
+|--------|------|----------|
+| 0      | 16   | Sender IP address (IPv4 in the first 4 bytes) |
+| 16     | 1    | Address type, 4 or 6 |
+| 17     | 2    | Sender port, low byte first |
+| 19     | n    | Payload |
+
+A datagram longer than the buffer is cut to the buffer size; the rest is lost.
 
 #### Result codes
-TBD
+| Value | Meaning |
+|-------|---------|
+| 0     | Success |
+| 1     | Failure: no free connection, connect refused at once, invalid socket type, send error, or a host name that did not resolve |
+
+Other non-zero values are failures too.
 
 ## Subroutines
 
@@ -134,7 +154,7 @@ None (subject to change)
 
 ### net_send
 Send data to socket. See above regarding specific considerations for `SOCK_RAW` and `SOCK_DBG` sockets.
-##### Arugments
+##### Arguments
 ```
 r1l      - Socket
 r1h..r2l - Size of data
@@ -145,6 +165,7 @@ r2h..r3l - Address of data
 r1l      - Result code (see above)
 r1h..r2l - Size sent successfully
 ```
+At most 16384 bytes per call. For TCP the size sent can be less than the size given (see `SOCK_TCP`).
 
 ### net_recv
 Receive data from socket. See above regarding specific considerations for `SOCK_RAW` sockets.
@@ -159,6 +180,7 @@ r2h..r3l - Address of buffer
 r1l      - Result code (see above)
 r1h..r2l - Size received
 ```
+At most 16384 bytes per call. A size of 0 means no data is waiting.
 
 ### net_poll
 Retrieve the current status of all sockets.
@@ -172,14 +194,15 @@ None
 
 [bit 0] - Data is available for reading (SOCK_STAT_HAS_DATA)
 [bit 1] - Connected (SOCK_STAT_CONNECTED)
-[bit 2] - An error occured (SOCK_STAT_ERROR)
+[bit 2] - An error occurred (SOCK_STAT_ERROR)
 [bits 3-4] - Reserved
 [bits 5-7] - Error code (if applicable):
     0 - Connection aborted (SOCK_ERR_ABRT)
     1 - Connection reset (SOCK_ERR_RST)
     2 - Connection closed (SOCK_ERR_CLSD)
-    7 - Other error occured (SOCK_ERR_OTHER)
+    7 - Other error occurred (SOCK_ERR_OTHER)
 ```
+`net_poll` waits until the ESP32 is ready to answer before it reads the status (the ESP32 resets its SPI slave for each queued transfer, and a read during that gives wrong bits). The wait is bounded; after it the status is read anyway.
 
 ### net_gethostbyname
 Resolve a hostname to an IP address.
@@ -193,3 +216,4 @@ r2l      - Length of name
 r1..r9l  - IP address (see above)
 r9h      - Result code (see above)
 ```
+A name that is already an address (`192.168.1.5`) is converted without a DNS query. A name that does not resolve returns 1 and the address 0.

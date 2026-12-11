@@ -52,7 +52,8 @@ net_send .proc
 	pha
 	lda #1
 	sta spi_mutex
-        #spi_start_request
+	stz esp_dead
+        #spi_start_request_or net_no_ready
 
         #spi_send_cmd
 
@@ -70,7 +71,9 @@ net_send .proc
         #wait_busy_or_nop
         sta VERA_SPI_DATA
 
-        ; Send data
+        ; Send data (loop zeroes buf_sz, save low byte for padding)
+	lda net.send.buf_sz
+	pha
 -	ldx #$00
 	ldy #0
 	lda net.send.buf_sz + 1
@@ -91,7 +94,7 @@ net_send .proc
 	bra --
 
         ; Pad to 4 bytes
-+	lda net.send.buf_sz
++	pla
 	and #%00000111
 	beq +
 -	sta VERA_SPI_DATA
@@ -100,7 +103,7 @@ net_send .proc
 	bne -
 +
         #spi_end_request
-        #spi_start_response
+        #spi_start_response_or net_no_reply
 
 	#wait_busy_or_nop
 	; Receive length
@@ -134,7 +137,8 @@ net_recv .proc
         pha
 	lda #1
 	sta spi_mutex
-        #spi_start_request
+	stz esp_dead
+        #spi_start_request_or net_no_ready
 
         #spi_send_cmd
 
@@ -153,7 +157,7 @@ net_recv .proc
         sta VERA_SPI_DATA
 
         #spi_end_request
-        #spi_start_response
+        #spi_start_response_or net_no_reply
         #wait_busy_or_nop
         ; Receive length of return values
         stz VERA_SPI_DATA
@@ -181,7 +185,7 @@ net_recv .proc
 	lda net.recv.recv_sz + 1
 	pha
 	; Receive data
--	ldx #0
+-	ldx #$00	; 256 bytes per full page
 	ldy #0
 	lda net.recv.recv_sz + 1
 	beq +
@@ -221,18 +225,27 @@ net_poll .proc
 	.if emu == 0
 	lda #1
 	sta spi_mutex
+	stz esp_dead
 
-	; After a command the ESP re-arms its SPI slave (which resets it)
-	; and only then sets the handshake byte back to 1. A register read
-	; during the re-arm can return wrong bytes, so only read the status
-	; while the ESP is ready for a request: the handshake byte is 1
-	; (twice in a row) before the read, and still 1 after it.
-again	ldy #2
-ready	jsr handshake
-	bne again
+	; Each queued transfer resets the ESP's SPI slave (spi_ll_slave_reset),
+	; and a status read during that returns wrong bytes. The handshake byte
+	; (Rd_BUF address 0) is 1 once the ESP waits for a request: read the
+	; status only while it is 1 twice in a row, and again after the read.
+	; Bounded: a busy or dead ESP gives the status as it is read.
+	lda #8			; up to 8 status reads
+	pha
+again	ldx #0			; 256 handshake reads
+	ldy #2
+-	jsr handshake
+	bne +
 	dey
-	bne ready
+	bne -
+	bra read
++	ldy #2
+	dex
+	bne -
 
+read	#begin_cs
 	#enable_cs_autotx
 
 	; CMD = Rd_BUF
@@ -264,46 +277,39 @@ ready	jsr handshake
 	#disable_cs
 
 	jsr handshake
+	beq done
+	pla
+	dec a
+	pha
 	bne again
-
+done	pla
 	stz spi_mutex
 	rts
 
-	; Z set when the handshake byte (Rd_BUF address 0) is 1:
-	; the ESP is ready for a request
+	; Z set when the handshake byte is 1. Clobbers A.
 handshake
-	#enable_cs
-
-	; CMD = Rd_BUF
+	#begin_cs
+	; CMD = Rd_BUF, ADDR = 0, DUMMY, DATA
 	lda #2
 	sta VERA_SPI_DATA
-
-	; ADDR = 0
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-
-	; DUMMY = 0
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-
 	#wait_busy_or_nop
 	stz VERA_SPI_DATA
-
 	#wait_busy_or_nop
-	ldx VERA_SPI_DATA
-
+	lda VERA_SPI_DATA
+	pha
 	#disable_cs
-	nop
-	nop
-	nop
-
-	cpx #1
+	pla
+	cmp #1
 	rts
 	.else
 	; (CMD_POLL doesn't exist anymore)
 	wdm #99
-	.endif
 	rts
+	.endif
 	.endproc
 
 net_gethostbyname .proc
@@ -313,7 +319,8 @@ net_gethostbyname .proc
 	pha
 	lda #1
 	sta spi_mutex
-	#spi_start_request
+	stz esp_dead
+	#spi_start_request_or net_no_ready
 
         #spi_send_cmd
 
@@ -341,7 +348,7 @@ net_gethostbyname .proc
 	bne -
 +
 	#spi_end_request
-	#spi_start_response
+	#spi_start_response_or net_no_reply
 
 	#wait_busy_or_nop
 	; Receive length
@@ -368,10 +375,28 @@ net_gethostbyname .proc
 	rts
 	.endproc
 
+; ESP timeout: return res = 1, no bytes transferred. Releases spi_mutex.
+; net_no_ready also drops the 2 bytes pushed for the request.
+net_no_ready
+	pla
+	pla
+net_no_reply
+	lda #1
+	sta net.zp_args
+	stz net.zp_args + 1
+	stz net.zp_args + 2
+	stz spi_mutex
+	rts
+
+; Read and ack a stale reply (spi_poll_status). Clobbers A, keeps X/Y.
+spi_drain_reply
+	#spi_drain_reply_code
+
 spi_txrx_zp .proc
 	lda #1
 	sta spi_mutex
-	#spi_start_request
+	stz esp_dead
+	#spi_start_request_or net_no_ready
 
 	; Garbage padding bytes
 	pha
@@ -398,7 +423,7 @@ spi_txrx_zp .proc
 	bne -
 
 	#spi_end_request
-	#spi_start_response
+	#spi_start_response_or net_no_reply
 
 	#wait_busy_or_nop
 	; Receive length

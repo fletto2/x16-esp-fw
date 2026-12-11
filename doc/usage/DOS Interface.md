@@ -13,15 +13,15 @@ Of the core feature set, these are the supported functions:
 | Writing                   | `,?,W`                        | yes       |         |
 | Appending                 | `,?,A`                        | yes       |         |
 | Modifying                 | `,?,M`                        | yes       |         |
-| Types                     | `,S`/`,P`/`,U`/`,L`           | yes       | ignored on FAT32 |
+| Types                     | `,S`/`,P`/`,U`/`,L`           | yes       | ignored on FAT32; options are matched by their first letter (`,SEQ,WRITE`), an unknown one gives `30,SYNTAX ERROR` |
 | Overwriting               | `@:`                          | yes       |         |
 | Magic channels 0/1        |                               | yes       |         |
 | Channel 15 command        | _command_`:`_args_...         | yes       |         |
 | Channel 15 status         | _code_`,`_string_`,`_a_`,`_b_ | yes       |         |
-| CMD partition syntax      | `0:`/`1:`/...                 | never     |         |
+| CMD partition syntax      | `0:`/`1:`/...                 | partly    | drive 0 is accepted (`0:NAME`, `S0:NAME`, `@0:NAME`), other numbers are not |
 | CMD subdirectory syntax   | `//DIR/:`/`/DIR/:`            | yes       |         |
 | Directory listing         | `$`                           | yes       |         |
-| Dir with name filtering   | `$:FIL*`                      | not yet   |         |
+| Dir with name filtering   | `$:FIL*`                      | yes       | `?` is one character, `*` the rest of the name |
 | Dir with name and type filtering   | `$:*=P`/`$:*=D`/`$:*=A` | yes    |         |
 | Dir with timestamps       | `$=T`                         | yes       | with ISO-8601 times |
 | Dir with time filtering   | `$=T<`/`$=T>`                 | not yet   |         |
@@ -104,3 +104,26 @@ The following special file syntax and `OPEN` options are from CMDR-DOS:
 |-----------------------|-------------|--------------------------------------------------------------------------------|-----------|
 | Open for Read & Write | `,?,M`      | Allows arbitrarily reading, writing and setting the position (`P`)<sup>1</sup> | yes |
 | Get current working directory | `$=C` | Produces a directory listing containing the name of the current working directory followed by all parent directory names all the way up to `/` | yes |
+
+### Calypso commands
+These commands are specific to Calypso. They are described in the README.
+
+| Syntax | Description |
+|--------|-------------|
+| `X-M:vol:`_volume_ / `X-M:smb://`_user_`@`_host_`/`_share_ | Mount a volume or an SMB share on this device number |
+| `X-U` | Unmount the volume |
+| `X-F:`_file_ | Write a firmware file from the volume to the inactive slot and restart; `X-F` alone reports progress |
+| `X-R` | Boot the other firmware slot |
+| `X-J1` / `X-J0` | Route VERA's SPI select to its configuration flash, or back (for CX16-UPDATE without the JP1 jumper) |
+
+Special file names:
+
+| Name | Description |
+|------|-------------|
+| `SER:`[_baud_][`,8N1`][`,HW`/`,SW`/`,NONE`] | The RS-232 port as a file |
+| `HTTP://`..., `HTTPS://`..., `FTP://`... | A file on a server, read only; also as the source of `C` and the target of `CD` |
+| `JSON:`_name_`?`_path_ | One value of a JSON document |
+| _name_`.ZIP/`..., _name_`.GZ/`... | A file in an archive |
+
+Reads that end with the end of the file set ST to 64; a read that times out
+sets ST to 2.

@@ -10,7 +10,7 @@ What ROM and Calypso driver (if any) are already on your X16 determine what you 
 
 1. Download the following files and put them on your X16's SD card:
 - The latest custom Calypso ROM release from [here](https://codeberg.org/smrobtzz/x16-rom/releases). The file you want is called `rom.bin`.
-- The latest Calypso driver [here](https://codeberg.org/smrobtzz/x16-esp-fw/releases). The file you want is called `drvinst.prg`.
+- The latest Calypso driver [here](https://github.com/fletto2/x16-esp-fw/releases). The file you want is called `drvinst.prg`.
 - X16 update utility from [here](https://github.com/FlightControl-User/x16-flash/releases/download/r3.0.0/CX16-UPDATE-R3.0.0.PRG).
 
 2. If Calypso is currently installed on your X16, power your X16 off and remove Calypso.
@@ -26,7 +26,7 @@ What ROM and Calypso driver (if any) are already on your X16 determine what you 
 ## Updating Driver Only
 
 1. Download the following file and put it on your X16's SD card:
-- The latest Calypso driver [here](https://codeberg.org/smrobtzz/x16-esp-fw/releases). The file you want is called `drvinst.prg`.
+- The latest Calypso driver [here](https://github.com/fletto2/x16-esp-fw/releases). The file you want is called `drvinst.prg`.
 
 2. If the write enable jumper for the ROM (located above the ROM on Otter-X and left of the power button on X16) is not installed, install it now.
 

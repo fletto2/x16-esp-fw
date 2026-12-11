@@ -28,6 +28,8 @@ cfs_err     cfs_fatfs_file_seek(cfs_file *cfs_file, size_t pos);
 cfs_err     cfs_fatfs_dir_close(cfs_handle *cfs_handle);
 cfs_err     cfs_fatfs_dir_next(cfs_dir *cfs_dir, cfs_dirent **dirent_out);
 
+static cfs_err cfs_fatfs_volume_free_space(cfs_volume *cfs_volume, uint64_t *free_bytes, uint64_t *total_bytes);
+
 static void cfs_fatfs_volume_init(
     cfs_fatfs_volume *volume,
     uint8_t           drive,
@@ -48,6 +50,7 @@ static void cfs_fatfs_volume_init(
         .mkdir = cfs_fatfs_volume_mkdir,
         .rmdir = cfs_fatfs_volume_rmdir,
         .rename = cfs_fatfs_volume_rename,
+        .free_space = cfs_fatfs_volume_free_space,
         .unmount = cfs_fatfs_volume_unmount,
     };
     cfs_volume_init((cfs_volume *)volume);
@@ -258,6 +261,24 @@ cfs_err cfs_fatfs_volume_delete(cfs_volume *cfs_volume, const char *name)
     return fresult_to_cfs_err(fatfs_res);
 }
 
+// FAT date and time words as seconds since 1970. The card holds no time
+// zone: the time is taken as it was written.
+static time_t fat_time(uint16_t fdate, uint16_t ftime)
+{
+    static const uint16_t before[12] = { 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 };
+    unsigned year = 1980 + (fdate >> 9), mon = (fdate >> 5) & 15, day = fdate & 31;
+    unsigned y = year - 1970;
+    uint32_t days;
+
+    // a file without a date
+    if (mon < 1 || mon > 12 || day < 1)
+        return 0;
+    days = y * 365 + (y + 1) / 4 + before[mon - 1] + (day - 1);
+    if (mon > 2 && year % 4 == 0)
+        days++;
+    return (time_t)days * 86400 + (ftime >> 11) * 3600 + ((ftime >> 5) & 63) * 60 + (ftime & 31) * 2;
+}
+
 static void dirent_from_filinfo(cfs_dirent *dirent, FILINFO *filinfo)
 {
     dirent->name = filinfo->fname;
@@ -265,8 +286,8 @@ static void dirent_from_filinfo(cfs_dirent *dirent, FILINFO *filinfo)
     dirent->type = ((filinfo->fattrib & AM_DIR) != 0)
         ? CFS_DIRENT_DIRECTORY
         : CFS_DIRENT_FILE;
-    // FIXME: convert silly fatfs date format to unix time
-    // dirent->mtime = whatever;
+    dirent->mtime.tv_sec = fat_time(filinfo->fdate, filinfo->ftime);
+    dirent->mtime.tv_nsec = 0;
 }
 
 cfs_err cfs_fatfs_volume_stat(cfs_volume *cfs_volume, const char *path, const cfs_dirent **dirent_out)
@@ -284,6 +305,7 @@ cfs_err cfs_fatfs_volume_stat(cfs_volume *cfs_volume, const char *path, const cf
         dirent.name = "/";
         dirent.sz = 0;
         dirent.type = CFS_DIRENT_DIRECTORY;
+        dirent.mtime = (struct timespec) { 0 };
         *dirent_out = &dirent;
         return CFS_SUCCESS;
     }
@@ -325,6 +347,21 @@ cfs_err cfs_fatfs_volume_rmdir(cfs_volume *cfs_volume, const char *path)
     fatfs_res = f_unlink(pathbuf);
 
     return fresult_to_cfs_err(fatfs_res);
+}
+
+static cfs_err cfs_fatfs_volume_free_space(cfs_volume *cfs_volume, uint64_t *free_bytes, uint64_t *total_bytes)
+{
+    cfs_fatfs_volume *volume = (cfs_fatfs_volume *)cfs_volume;
+    char              drive[3] = { (char)('0' + volume->drive), ':', 0 };
+    FATFS            *fs;
+    DWORD             nclst;
+    FRESULT           fatfs_res = f_getfree(drive, &nclst, &fs);
+
+    if (fatfs_res != FR_OK)
+        return fresult_to_cfs_err(fatfs_res);
+    *free_bytes = (uint64_t)nclst * fs->csize * fs->ssize;
+    *total_bytes = (uint64_t)(fs->n_fatent - 2) * fs->csize * fs->ssize;
+    return CFS_SUCCESS;
 }
 
 cfs_err cfs_fatfs_volume_rename(cfs_volume *cfs_volume, const char *orig_path, const char *new_path)
@@ -381,6 +418,9 @@ cfs_err cfs_fatfs_file_write(cfs_file *cfs_file, const uint8_t *buf, size_t len)
     FRESULT         fatfs_res;
 
     fatfs_res = f_write(&file->fatfs_file, buf, len, &len_out);
+    // FR_OK with a short count means the disk is full
+    if (fatfs_res == FR_OK && len_out != len)
+        return CFS_OUT_OF_RESOURCES;
 
     return fresult_to_cfs_err(fatfs_res);
 }
@@ -407,17 +447,15 @@ cfs_err cfs_fatfs_dir_close(cfs_handle *cfs_handle)
 
 cfs_err cfs_fatfs_dir_next(cfs_dir *cfs_dir, cfs_dirent **dirent_out)
 {
-    static cfs_dirent dirent;
-    static FILINFO    fatfs_file_info;
-    cfs_fatfs_dir    *dir = (cfs_fatfs_dir *)cfs_dir;
-    FRESULT           fatfs_res;
+    cfs_fatfs_dir *dir = (cfs_fatfs_dir *)cfs_dir;
+    FRESULT        fatfs_res;
 
-    fatfs_res = f_readdir(&dir->fatfs_dir, &fatfs_file_info);
-    if (fatfs_res != FR_OK || fatfs_file_info.fname[0] == 0) {
+    fatfs_res = f_readdir(&dir->fatfs_dir, &dir->info);
+    if (fatfs_res != FR_OK || dir->info.fname[0] == 0) {
         *dirent_out = NULL;
     } else {
-        dirent_from_filinfo(&dirent, &fatfs_file_info);
-        *dirent_out = &dirent;
+        dirent_from_filinfo(&dir->dirent, &dir->info);
+        *dirent_out = &dir->dirent;
     }
 
     return fresult_to_cfs_err(fatfs_res);

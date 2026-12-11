@@ -19,8 +19,10 @@ $(BUILD)/net_emu.bin: $(BUILD) $(NET_SRC)
 $(BUILD)/cfg.prg: $(BUILD) $(CFG_SRC)
 	$(AS) $(ASFLAGS) -l $(BUILD)/cfg.sym -L $(BUILD)/cfg.list -o $@ $(CFG_SRC)
 
-$(BUILD)/drvinst.prg: $(BUILD) $(DRVINST_SRC) driver/driver.asm driver/i2c.asm
-	$(AS) $(ASFLAGS) -l $(BUILD)/drvinst.sym -L $(BUILD)/drvinst.list -o $@ $(DRVINST_SRC)
+# two passes: drvsum.py sums the driver image of the first, the second embeds it
+$(BUILD)/drvinst.prg: $(BUILD) $(DRVINST_SRC) driver/driver.asm driver/i2c.asm drvsum.py
+	$(AS) $(ASFLAGS) -D DRVSUM=0 -o $@ $(DRVINST_SRC)
+	$(AS) $(ASFLAGS) -D DRVSUM=$$(python3 drvsum.py $@) -l $(BUILD)/drvinst.sym -L $(BUILD)/drvinst.list -o $@ $(DRVINST_SRC)
 
 run_cfg: $(BUILD)/cfg.prg
 	curl -X POST --data-binary @$(BUILD)/cfg.prg http://calypso.local:8080/run.prg

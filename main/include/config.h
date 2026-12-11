@@ -39,6 +39,7 @@ void config_hostname_menu(struct cli *cli);
 void config_log_menu(struct cli *cli);
 void config_key_repeat_menu(struct cli *cli);
 void config_ntp_menu(struct cli *cli);
+void config_bt_menu(struct cli *cli);
 
 void config_nvs_update(nvs_handle_t nvs);
 
@@ -93,6 +94,7 @@ struct log_options {
             uint32_t sd : 1;
             uint32_t reset : 1;
             uint32_t net : 1;
+            uint32_t ble : 1;
 
             // Keep wifi at the end so the memset(..., sizeof(struct log_options) - 1)
             // in reset_cfg_log works as intended

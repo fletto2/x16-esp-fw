@@ -114,10 +114,12 @@ struct net_tcpip_send_args {
     uint16_t           size;
 };
 
+#define NET_DNS_MAILBOX 1
+
 struct net_dns_found_cb_args {
-    TaskHandle_t task;
-    ip_addr_t   *ip;
-    bool         found;
+    TaskHandle_t  task;
+    ip_addr_t    *ip;
+    volatile bool found;
 };
 
 struct net_tcpip_open_raw_args {

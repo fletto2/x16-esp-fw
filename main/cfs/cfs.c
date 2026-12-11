@@ -337,10 +337,34 @@ cfs_err cfs_stat(
     const char        *path,
     const cfs_dirent **dirent_out)
 {
+    // The drivers return a pointer to one static entry. Each task gets its
+    // own copy, taken under the lock: the DOS task and the web server both
+    // call this, and one would read the other's result. (The name still
+    // points into the driver.)
+    static __thread cfs_dirent t_dirent;
+
     cfs_state_lock();
     cfs_volume *volume = CFS_GET_VOLUME_OR_FAIL(volume_id);
 
     cfs_err res = volume->stat(volume, path, dirent_out);
+    if (res == CFS_SUCCESS && *dirent_out != NULL) {
+        t_dirent = **dirent_out;
+        *dirent_out = &t_dirent;
+    }
+
+    cfs_state_unlock();
+    return res;
+}
+
+cfs_err cfs_free_space(
+    const char *volume_id,
+    uint64_t   *free_bytes,
+    uint64_t   *total_bytes)
+{
+    cfs_state_lock();
+    cfs_volume *volume = CFS_GET_VOLUME_OR_FAIL(volume_id);
+
+    cfs_err res = volume->free_space != NULL ? volume->free_space(volume, free_bytes, total_bytes) : CFS_FAIL;
 
     cfs_state_unlock();
     return res;

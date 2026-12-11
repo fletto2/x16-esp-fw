@@ -54,6 +54,20 @@ menu "Firmware Options"
     config X_GPIO_RESET
         int "Reset pin"
         default 0
+    config X_VERA_SD
+        bool "Keep VERA's SD card usable (leave CDONE high)"
+        default n
+        help
+            VERA's SD card is only on the SPI bus while CDONE is high.
+            With this on, CDONE is left high (if it reads high) instead of
+            being driven low once VERA is configured, so the X16 can use
+            VERA's card too. Needs a ROM whose CMDR-DOS takes the SPI lock.
+    config X_CDONE_TIMEOUT_MS
+        int "Take CDONE this long after VERA reset release (0 = never)"
+        default 1000
+        help
+            On DV1/DV2/EV2 the CDONE LED clamps the line to about 1.6 V, so
+            the ESP may never read it high. Take it anyway after this delay.
 
     config X_I2C_ENABLE
         bool "I2C interface"

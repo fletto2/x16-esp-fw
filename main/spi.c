@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <driver/gpio.h>
+#include <esp_private/gpio.h>
+#include <esp_rom_gpio.h>
+#include <soc/gpio_sig_map.h>
 #include <driver/gpio_filter.h>
 #include <driver/gptimer.h>
 #include <driver/spi_slave.h>
@@ -18,6 +21,7 @@
 #include "hal/spi_types.h"
 #include "hid.h"
 #include "net.h"
+#include "remote.h"
 
 #define SPI_STATUS_REQUEST  1
 #define SPI_STATUS_RESPONSE 2
@@ -39,6 +43,9 @@
 //     16     - I2C register value
 //     17     - I2C register offset
 //     18     - I2C address, bit 7 = write
+// 20     - Screen dump: row the driver sends next + 1, 0 = none
+// 21-61  - Screen dump chunk: tag (row, bit 7 = second half) + 40 codes
+// 62-63  - Capabilities: "LF" = MACPTR answers length-first when asked
 
 // cmd byte + padding      [               4 bytes]
 // net_send args + padding [               4 bytes]
@@ -60,8 +67,12 @@ static bool IRAM_ATTR cb_sent(void *arg, spi_slave_hd_event_t *event, BaseType_t
     return false;
 }
 
+volatile size_t g_spi_rx_len;
+unsigned        g_spi_rx_bad, g_spi_rx_merged;
+
 static bool IRAM_ATTR cb_recv(void *arg, spi_slave_hd_event_t *event, BaseType_t *awoken)
 {
+    g_spi_rx_len = event->trans->trans_len;
     xTaskNotifyIndexedFromISR(
         g_dos_task,
         DOS_MAILBOX,
@@ -163,6 +174,8 @@ static bool IRAM_ATTR cb_buffer_rx(void *arg, spi_slave_hd_event_t *event, BaseT
         xQueueSendFromISR(g_hid_event_queue, &hid_event, NULL);
     }
 
+    remote_scr_chunk_isr(awoken);
+
     return true;
 }
 
@@ -202,24 +215,25 @@ void spi_start()
     };
     spi_dev_t *spi2 = SPI_LL_GET_HW(1);
 
-    gpio_config_t gpio_cfg = {
-        .pin_bit_mask = (1ULL << CONFIG_X_GPIO_FPGA_MISO),
-        .mode = GPIO_MODE_OUTPUT,
-        .pull_up_en = GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type = GPIO_INTR_DISABLE
-    };
-    gpio_config(&gpio_cfg);
-
+    // MISO is left to the SPI driver, a plain output would fight VERA's SD card
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_MOSI, GPIO_PULLUP_ONLY);
     gpio_set_pull_mode(CONFIG_X_GPIO_FPGA_SCLK, GPIO_PULLUP_ONLY);
 
     spi_slave_hd_init(SPI2_HOST, &buscfg, &slvcfg);
-    gpio_new_pin_glitch_filter(&glitch_cfg, &s_glitch);
-    // ESP_ERROR_CHECK(gpio_glitch_filter_enable(s_glitch));
+    // SCLK rings with VERA's SD card on the bus; the filter drops pulses
+    // under 25 ns, VERA's shortest half-period is 40 ns
+    if (gpio_new_pin_glitch_filter(&glitch_cfg, &s_glitch) != ESP_OK
+        || gpio_glitch_filter_enable(s_glitch) != ESP_OK)
+        LOG(spi, "SCLK glitch filter not enabled");
 
-    // Set GPIO_FUNC110_IN_INV_SEL = 1
-    *(uint32_t *)(0x60004000 + 0x154 + 0x4 * 110) |= (1 << 6);
+    // Selected when VERA's select is high, i.e. when its SD card isn't
+    esp_rom_gpio_connect_in_signal(CONFIG_X_GPIO_FPGA_CS, FSPICS0_IN_IDX, true);
+
+    // the driver routes FSPID/FSPICS0 out too, but VERA drives MOSI and CS
+    esp_rom_gpio_connect_out_signal(CONFIG_X_GPIO_FPGA_MOSI, SIG_GPIO_OUT_IDX, false, false);
+    gpio_output_disable(CONFIG_X_GPIO_FPGA_MOSI);
+    esp_rom_gpio_connect_out_signal(CONFIG_X_GPIO_FPGA_CS, SIG_GPIO_OUT_IDX, false, false);
+    gpio_output_disable(CONFIG_X_GPIO_FPGA_CS);
 
     s_xfer.len = SPIBUF_SIZE;
     s_xfer.data = s_spibuf;
@@ -229,13 +243,23 @@ void spi_start()
 
     uint8_t buf = 0x42;
     spi_slave_hd_write_buffer(SPI2_HOST, 9, &buf, 1);
+
+    // capabilities for the driver: "LF" = MACPTR can answer length-first
+    uint8_t caps[2] = { 'L', 'F' };
+    spi_slave_hd_write_buffer(SPI2_HOST, SPI_BUF_CAPS, caps, 2);
+
+    // no screen dump in progress
+    buf = 0;
+    spi_slave_hd_write_buffer(SPI2_HOST, SPI_BUF_SCR_REQ, &buf, 1);
+    buf = 0xff;
+    spi_slave_hd_write_buffer(SPI2_HOST, SPI_BUF_SCR_TAG, &buf, 1);
 }
 
 void spi_end()
 {
     spi_slave_hd_deinit(SPI2_HOST);
 
-    // ESP_ERROR_CHECK(gpio_glitch_filter_disable(s_glitch));
+    gpio_glitch_filter_disable(s_glitch);
     gpio_del_glitch_filter(s_glitch);
 
     gpio_config_t g = {

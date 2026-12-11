@@ -4,7 +4,7 @@
 #include "config.h"
 #include "defs.h"
 
-#define NUM_MENU_OPTS 6
+#define NUM_MENU_OPTS 7
 
 char *main_menu_opts[] = {
     "WiFi                  ",
@@ -12,6 +12,7 @@ char *main_menu_opts[] = {
     "Logging               ",
     "Key Repeat            ",
     "NTP Date/Time         ",
+    "Bluetooth             ",
     "Save Settings to Flash",
 };
 
@@ -29,7 +30,11 @@ static void draw_main_menu(struct cli *cli)
     cli_putc(cli, '\n');
 
     cli_print(cli, "SSID: ");
-    cli_print(cli, g_config.known_aps[g_config.cur_ap].ssid);
+    // cur_ap is 255 while not connected
+    if (g_config.cur_ap < sizeof(g_config.known_aps) / sizeof(g_config.known_aps[0]))
+        cli_print(cli, g_config.known_aps[g_config.cur_ap].ssid);
+    else
+        cli_print(cli, "(not connected)");
     cli_putc(cli, '\n');
 
     snprintf(buf, 24, "IP: " IPSTR, IP2STR(&g_config.ip));
@@ -55,6 +60,13 @@ static void draw_main_menu(struct cli *cli)
     cli_print(cli, "Q");
     cli_reverse_off(cli);
     cli_print(cli, " to return to BASIC");
+
+    if (reset_cdone_led_bug()) {
+        cli_print(cli, "\n\n");
+        cli_println(cli, "Note: this board has the CDONE LED bug: the LED on VERA's CDONE");
+        cli_println(cli, "line keeps it below the ESP32's high level, so CDONE was forced");
+        cli_println(cli, "low after 1 s. Patch: 15-22k resistor in series with that LED.");
+    }
 }
 
 bool config_main_menu(struct cli *cli)
@@ -103,6 +115,9 @@ bool config_main_menu(struct cli *cli)
                 config_ntp_menu(cli);
                 break;
             case 5:
+                config_bt_menu(cli);
+                break;
+            case 6:
                 if ((res = nvs_open("calypso", NVS_READWRITE, &nvs)) != ESP_OK) {
                     LOG(config, "nvs_open failed: %s", esp_err_to_name(res));
                     continue;

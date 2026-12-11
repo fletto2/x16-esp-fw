@@ -81,16 +81,31 @@ struct config;
 #endif
 
 extern httpd_req_t *s_req;
+bool                flash_req_claim(httpd_req_t *req);
+void                flash_req_complete(void);
 
 void i2c_task(void *);
 
 void lp_task(void *);
 void lp_task_wait_for(uint32_t);
+bool lp_task_wait_for_timeout(uint32_t, TickType_t);
+bool lp_task_wait_i2c();
 
 void usb_task(void *);
 
 void reset_init();
 void reset_handle_msg(uint32_t);
+bool reset_pending();
+bool reset_cdone_led_bug();
+void reset_hold();
+bool reset_flash_select(bool close);
+void reset_check();
+int  reset_cdone_report(char *, size_t);
+void logbuf_init();
+char *logbuf_copy(size_t *);
+// one firmware (OTA slot) write at a time: HTTP update, X-F, X-R (flash.c)
+bool ota_claim(void);
+void ota_release(void);
 void flash_init();
 void flash_handle_msg(uint32_t);
 void i2c_handle_msg(uint32_t);

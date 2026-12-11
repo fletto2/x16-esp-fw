@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <esp_log.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 #include <esp_private/msc_scsi_bot.h>
 #include <usb/msc_host.h>
@@ -13,9 +15,12 @@ esp_err_t msc_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint3
 struct msc_disk {
     struct disk              disk;
     msc_host_device_handle_t device;
+    // set on unplug, device is uninstalled after that
+    bool                     gone;
 };
 
-static struct msc_disk *s_msc_disk = NULL;
+static struct msc_disk  *s_msc_disk = NULL;
+static SemaphoreHandle_t s_msc_lock = NULL;
 
 void usb_msc_handle_driver_event(
     const msc_host_event_t event,
@@ -31,7 +36,12 @@ void usb_msc_handle_driver_event(
         if (s_msc_disk != NULL)
             return;
 
-        disk = malloc(sizeof(struct msc_disk));
+        if (s_msc_lock == NULL && (s_msc_lock = xSemaphoreCreateMutex()) == NULL) {
+            LOG(usb, "failed to create msc lock");
+            return;
+        }
+
+        disk = calloc(1, sizeof(struct msc_disk));
         if (disk == NULL) {
             LOG(usb, "failed to allocate msc_disk");
             return;
@@ -69,7 +79,13 @@ void usb_msc_handle_driver_event(
     } break;
     case MSC_DEVICE_DISCONNECTED:
         if (s_msc_disk != NULL && event.device.handle == s_msc_disk->device) {
+            // stop I/O before the device goes away, like sd_unmount()
+            xSemaphoreTake(s_msc_lock, portMAX_DELAY);
+            s_msc_disk->gone = true;
             msc_host_uninstall_device(s_msc_disk->device);
+            xSemaphoreGive(s_msc_lock);
+
+            // the unmount may still write: gone makes that fail
             disk_unregister((struct disk *)s_msc_disk);
             s_msc_disk = NULL;
         }
@@ -80,11 +96,23 @@ void usb_msc_handle_driver_event(
 esp_err_t msc_disk_read(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count)
 {
     struct msc_disk *msc_disk = (struct msc_disk *)disk;
-    return scsi_cmd_read10(msc_disk->device, buf, sector, count, disk->sector_size);
+    esp_err_t        res = ESP_ERR_INVALID_STATE;
+
+    xSemaphoreTake(s_msc_lock, portMAX_DELAY);
+    if (!msc_disk->gone)
+        res = scsi_cmd_read10(msc_disk->device, buf, sector, count, disk->sector_size);
+    xSemaphoreGive(s_msc_lock);
+    return res;
 }
 
 esp_err_t msc_disk_write(struct disk *disk, uint8_t *buf, uint32_t sector, uint32_t count)
 {
     struct msc_disk *msc_disk = (struct msc_disk *)disk;
-    return scsi_cmd_write10(msc_disk->device, buf, sector, count, disk->sector_size);
+    esp_err_t        res = ESP_ERR_INVALID_STATE;
+
+    xSemaphoreTake(s_msc_lock, portMAX_DELAY);
+    if (!msc_disk->gone)
+        res = scsi_cmd_write10(msc_disk->device, buf, sector, count, disk->sector_size);
+    xSemaphoreGive(s_msc_lock);
+    return res;
 }

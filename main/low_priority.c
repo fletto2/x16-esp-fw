@@ -38,6 +38,10 @@ void lp_task(void *arg)
         } else {
             LOG(lp, "unhandled lp task message: %lu", msg);
         }
+
+        // the reset message may have been eaten by one of the waits above
+        if (reset_pending())
+            reset_handle_msg(LP_RESET_MSG_RESET_SHORT);
     }
 }
 
@@ -55,16 +59,51 @@ void lp_task_init()
     xTimerStart(s_sd_check_timer, portMAX_DELAY);
 }
 
+// drops anything else; a dropped reset is picked up via reset_pending()
 void lp_task_wait_for(uint32_t msg)
 {
-    uint32_t received = ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, portMAX_DELAY);
-    if (received != msg) {
-        LOG(lp, "expected msg %u, got %u", msg, received);
-        assert(received == msg);
+    uint32_t received;
+
+    while ((received = ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, portMAX_DELAY)) != msg) {
+        if (received != LP_RESET_MSG_RESET_SHORT)
+            LOG(lp, "expected msg %lu, got %lu", msg, received);
+    }
+}
+
+// lp_task_wait_for() with a timeout, false if nothing came
+bool lp_task_wait_for_timeout(uint32_t msg, TickType_t ticks)
+{
+    uint32_t received = ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, ticks);
+    if (received == 0)
+        return false;
+    if (received != msg)
+        LOG(lp, "expected msg %lu, got %lu", msg, received);
+    return received == msg;
+}
+
+// The X16 only does the access while its Calypso driver runs: give up after
+// 1 s, or at once on a reset
+bool lp_task_wait_i2c()
+{
+    TickType_t start = xTaskGetTickCount();
+    TickType_t limit = pdMS_TO_TICKS(1000);
+
+    for (;;) {
+        TickType_t spent = xTaskGetTickCount() - start;
+        if (spent >= limit)
+            return false;
+        uint32_t received = ulTaskNotifyTakeIndexed(LP_MAILBOX, pdTRUE, limit - spent);
+        if (received == LP_I2C_MSG_I2C_ACCESS_DONE)
+            return true;
+        if (reset_pending())
+            return false;
+        if (received)
+            LOG(lp, "dropped msg %lu during I2C access", received);
     }
 }
 
 void lp_sd_check_timer_cb(TimerHandle_t timer)
 {
+    reset_check();
     sd_check();
 }

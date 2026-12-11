@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/idf_additions.h>
 #include <usb/hid_host.h>
 
 #include "config.h"
@@ -14,7 +16,8 @@ void hid_init()
 {
     g_hid_event_queue = xQueueCreate(4, sizeof(struct hid_event));
     g_key_queue = xQueueCreate(128, 1);
-    xTaskCreate(hid_event_task, "HID", 8192, NULL, 2, NULL);
+    // stack in PSRAM to save internal RAM, this task never writes flash
+    xTaskCreateWithCaps(hid_event_task, "HID", 8192, NULL, 2, NULL, MALLOC_CAP_SPIRAM);
 }
 
 static void hid_event_task(void *arg)

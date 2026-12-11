@@ -17,9 +17,10 @@
 typedef struct dos_file dos_file;
 typedef struct dos_dir  dos_dir;
 
+// KERNAL ST bits: 0 = write timeout, 1 = read timeout
 #define DOS_STATUS_OK            0
-#define DOS_STATUS_TIMEOUT_READ  (1 << 0)
-#define DOS_STATUS_TIMEOUT_WRITE (1 << 1)
+#define DOS_STATUS_TIMEOUT_READ  (1 << 1)
+#define DOS_STATUS_TIMEOUT_WRITE (1 << 0)
 #define DOS_STATUS_EOF           (1 << 6)
 #define DOS_STATUS_NOT_PRESENT   (1 << 7)
 
@@ -36,14 +37,19 @@ typedef struct dos_dir  dos_dir;
 // File is included with the firmware and
 // may not exist on any filesystem
 #define DOS_OPEN_FW (1 << 4)
+// serial stream: no EOF, empty read is a timeout
+#define DOS_OPEN_STREAM (1 << 5)
 
 // http://cini.classiccmp.org/pdf/Commodore/CBM%20DOS%20Quick%20Ref.pdf
 #define D_OK             0
+#define D_WRITE_PROTECT  26
 #define D_SYNTAX_ERR     30
 #define D_CONNECT_FAIL   35
 #define D_INVALID_URL    36
 #define D_FILE_NOT_FOUND 62
 #define D_FILE_EXISTS    63
+#define D_FILE_TYPE_MISMATCH 64
+#define D_NO_CHANNEL     70
 #define D_NOT_READY      74
 #define D_NOT_MOUNTED    75
 
@@ -117,6 +123,9 @@ typedef struct {
     // The name of the directory
     char *name;
 
+    // The volume that is listed, for its free space
+    const char *volume_id;
+
     // A directory entry for '..' should be returned
     bool should_dot_dot;
 
@@ -169,6 +178,9 @@ struct vdev {
     dos_t *dos;
 
     char             cwd[255];
+    // current directory when it is a URL (dos/url_file.c), else NULL; cwd
+    // keeps the directory on the volume meanwhile
+    char            *url_cwd;
     size_t           cwd_len;
     dos_listing_file listing;
     dos_cwd_dir      cwd_dir;
@@ -180,6 +192,7 @@ typedef struct dos_t {
     struct device_iface i;
     uint8_t             talking;
     uint8_t             listening;
+    uint8_t             bus_status;  // last ACPTR/CIOUT status, UNTLK/UNLSN repeat it
     bool                opening;
     struct vdev         devices[4];
 } dos_t;

@@ -143,6 +143,12 @@ typedef struct cfs_volume {
         const char *orig_path,
         const char *new_path);
 
+    // Free and total space of the volume in bytes. May be NULL.
+    cfs_err (*free_space)(
+        cfs_volume *volume,
+        uint64_t   *free_bytes,
+        uint64_t   *total_bytes);
+
     // Unmount the volume and free all resources. Freeing the cfs_volume
     // will be done by cfs_volume_unmount
     void (*unmount)(
@@ -311,6 +317,12 @@ cfs_err cfs_write(
 cfs_err cfs_seek(
     cfs_fd fd,
     size_t pos);
+
+// Free and total space of the volume in bytes
+cfs_err cfs_free_space(
+    const char *volume_id,
+    uint64_t   *free_bytes,
+    uint64_t   *total_bytes);
 
 // Rename a file or folder from `orig_path` to `new_path`
 cfs_err cfs_rename(

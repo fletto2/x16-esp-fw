@@ -43,10 +43,10 @@ uint8_t net_sock_serial_recv(struct net_iface *net, uint8_t socket, uint8_t *dat
 void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb);
 void net_sock_update_status(struct net_socket *s);
 void net_serial_did_receive();
-void net_tcp_free_pcb(struct net_socket *s);
 
 err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err);
 void  net_tcp_err_fn(void *arg, err_t err);
+void  net_tcp_free_pcb(struct net_socket *s);
 err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len);
 
 void    net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, uint16_t port);
@@ -72,6 +72,7 @@ void net_sock_add_pbuf(struct net_socket *s, struct pbuf *pb)
         return;
     }
 
+    // pb can be a chain
     pbuf_copy_partial(pb, buf->data, pb->tot_len, 0);
 
     xSemaphoreTake(s->socklock, portMAX_DELAY);
@@ -106,6 +107,7 @@ err_t net_tcp_connected_fn(void *arg, struct tcp_pcb *pcb, err_t err)
 {
     struct net_socket *s = (struct net_socket *)arg;
 
+    // closed meanwhile, see net_tcp_free_pcb()
     if (s == NULL)
         return ERR_OK;
 
@@ -122,8 +124,8 @@ err_t net_tcp_recv_fn(void *arg, struct tcp_pcb *pcb, struct pbuf *pb, err_t err
     static uint16_t    num_bytes = 0;
     struct net_socket *s = (struct net_socket *)arg;
 
+    // the socket was closed while the connection was still shutting down
     if (s == NULL) {
-        // The socket was closed, nobody is left to read this
         if (pb != NULL) {
             tcp_recved(pcb, pb->tot_len);
             pbuf_free(pb);
@@ -158,9 +160,8 @@ void net_tcp_err_fn(void *arg, err_t err)
 
     // If this function is called, the socket was automatically
     // disconnected, and lwIP has already freed the pcb
-    s->tcp_pcb = NULL;
-
     xSemaphoreTake(s->socklock, portMAX_DELAY);
+    s->tcp_pcb = NULL;
     s->status &= ~SOCK_STAT_CONNECTED;
     switch (err) {
     case ERR_ABRT:
@@ -231,9 +232,40 @@ void net_iface_start(struct device_iface *i)
 {
 }
 
+#define NSOCKETS (sizeof(((struct net_iface *)0)->s) / sizeof(struct net_socket))
+
 void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
 {
     struct net_iface *net = (struct net_iface *)di;
+
+    // all of these index net->s with the socket arg
+    if (cmd == NET_CMD_OPEN || cmd == NET_CMD_CLOSE || cmd == NET_CMD_SEND || cmd == NET_CMD_RECV) {
+        size_t off;
+        switch (cmd) {
+        case NET_CMD_OPEN:
+            off = offsetof(struct net_open_args, socket);
+            break;
+        case NET_CMD_CLOSE:
+            off = offsetof(struct net_close_args, socket);
+            break;
+        case NET_CMD_SEND:
+            off = offsetof(struct net_send_args, socket);
+            break;
+        default:
+            off = offsetof(struct net_recv_args, socket);
+            break;
+        }
+        uint8_t socket = data[4 + off];
+        if (socket >= NSOCKETS) {
+            // reply length, result 1, and for send/recv a size of 0
+            data[0] = (cmd == NET_CMD_SEND || cmd == NET_CMD_RECV) ? 3 : 1;
+            data[1] = 1;
+            data[2] = 0;
+            data[3] = 0;
+            return;
+        }
+    }
+
     switch (cmd) {
     case NET_CMD_OPEN: {
         struct net_open_args args;
@@ -270,6 +302,7 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         data[1] = net_recv(net, args.socket, data + 4, args.size, (uint16_t *)(data + 2));
     } break;
     case NET_CMD_GETHOSTBYNAME:
+        // 18 bytes: the address (17) and the result code
         data[0] = 18;
         data[18] = net_gethostbyname(net, data + 4, (struct net_ip *)(data + 1));
         break;
@@ -325,15 +358,32 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         UNLOCK_TCPIP_CORE();
     } break;
     case NET_SOCK_TCP: {
-        LOCK_TCPIP_CORE();
-        s->tcp_pcb = tcp_new();
-        tcp_connect(s->tcp_pcb, net_ip2lwip(&s->ip), (uint16_t)arg0 | ((uint16_t)arg1 << 8), net_tcp_connected_fn);
+        struct tcp_pcb *pcb;
+        err_t           err;
 
-        tcp_arg(s->tcp_pcb, s);
-        tcp_recv(s->tcp_pcb, net_tcp_recv_fn);
-        tcp_err(s->tcp_pcb, net_tcp_err_fn);
-        tcp_sent(s->tcp_pcb, net_tcp_sent_fn);
-        tcp_nagle_disable(s->tcp_pcb);
+        LOCK_TCPIP_CORE();
+        // NULL when all pcbs are in use
+        pcb = tcp_new();
+        if (pcb == NULL) {
+            UNLOCK_TCPIP_CORE();
+            s->type = NET_SOCK_INVALID;
+            return 1;
+        }
+        s->tcp_pcb = pcb;
+        // the callbacks before the connect: an error can come at once
+        tcp_arg(pcb, s);
+        tcp_recv(pcb, net_tcp_recv_fn);
+        tcp_err(pcb, net_tcp_err_fn);
+        tcp_sent(pcb, net_tcp_sent_fn);
+        tcp_nagle_disable(pcb);
+        err = tcp_connect(pcb, net_ip2lwip(&s->ip), (uint16_t)arg0 | ((uint16_t)arg1 << 8), net_tcp_connected_fn);
+        if (err != ERR_OK) {
+            LOG(net, "tcp_connect error: %d", (int)err);
+            net_tcp_free_pcb(s);
+            UNLOCK_TCPIP_CORE();
+            s->type = NET_SOCK_INVALID;
+            return 1;
+        }
         UNLOCK_TCPIP_CORE();
     } break;
     case NET_SOCK_DBG:
@@ -417,9 +467,10 @@ void net_tcp_free_pcb(struct net_socket *s)
     tcp_err(pcb, NULL);
     tcp_sent(pcb, NULL);
 
+    // Also when not connected: a pcb still connecting, or closed by the
+    // peer, would leak otherwise (lwIP has 16)
     if (tcp_close(pcb) != ERR_OK)
         tcp_abort(pcb);
-
     s->tcp_pcb = NULL;
 }
 
@@ -435,8 +486,14 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
 
         LOCK_TCPIP_CORE();
         pb = pbuf_alloc(PBUF_IP, size, PBUF_RAM);
+        if (pb == NULL) {
+            UNLOCK_TCPIP_CORE();
+            *size_out = 0;
+            return 1;
+        }
         memcpy(pb->payload, data, size);
         raw_sendto(s->raw_pcb, pb, net_ip2lwip(&s->ip));
+        // raw_sendto doesn't take the pbuf
         pbuf_free(pb);
         UNLOCK_TCPIP_CORE();
 
@@ -444,31 +501,33 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
     }
         return 0;
     case NET_SOCK_TCP: {
-        err_t    err;
-        uint16_t took = 0;
+        err_t    err = ERR_CONN;
+        uint16_t took;
 
+        // Only report what lwIP took, so the caller sends the rest later.
+        // With a full send buffer tcp_write takes nothing (ERR_MEM): take
+        // what fits instead, 0 while it is full, which is not an error.
+        *size_out = 0;
         LOCK_TCPIP_CORE();
-        if ((s->status & SOCK_STAT_CONNECTED) != 0) {
-            // Only take what fits in the send buffer, the caller
-            // sends the rest later
+        if ((s->status & SOCK_STAT_CONNECTED) != 0 && s->tcp_pcb != NULL) {
             took = MIN(size, tcp_sndbuf(s->tcp_pcb));
-            if (took > 0) {
-                err = tcp_write(s->tcp_pcb, data, took, TCP_WRITE_FLAG_COPY);
-                if (err != ERR_OK) {
-                    LOG_IF(net, "tcp_write error: %d", (int)err);
-                    took = 0;
-                }
+            err = took > 0 ? tcp_write(s->tcp_pcb, data, took, TCP_WRITE_FLAG_COPY) : ERR_OK;
+            if (err == ERR_MEM) {
+                // out of segments (TCP_SND_QUEUELEN): also "later"
+                err = ERR_OK;
+            } else if (err != ERR_OK) {
+                LOG(net, "tcp_write error: %d", (int)err);
+            } else if (took > 0) {
+                *size_out = took;
+                // queued either way, a failed output is retried by lwIP
+                if (tcp_output(s->tcp_pcb) != ERR_OK)
+                    LOG(net, "tcp_output error");
             }
-
-            err = tcp_output(s->tcp_pcb);
-            if (err != ERR_OK)
-                LOG_IF(net, "tcp_output error: %d", (int)err);
         }
         UNLOCK_TCPIP_CORE();
 
-        *size_out = took;
+        return err == ERR_OK ? 0 : 1;
     }
-        return 0;
     case NET_SOCK_DBG:
         *size_out = size;
         return net_sock_dbg_send(data, size);
@@ -614,6 +673,11 @@ uint8_t net_sock_serial_recv(struct net_iface *net, uint8_t socket, uint8_t *dat
     size_t             left = 0;
     struct net_socket *s = &net->s[socket];
 
+    // SER: channel has the port
+    if (serial_kernal_claimed()) {
+        *size_out = 0;
+        return 0;
+    }
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     *size_out = uart_read_bytes(UART_NUM, data, len, 4);
     uart_get_buffered_data_len(UART_NUM, &left);
@@ -632,33 +696,31 @@ uint8_t net_gethostbyname(struct net_iface *net, uint8_t *data, struct net_ip *i
     struct net_dns_found_cb_args args;
     ip_addr_t                    ip;
     err_t                        res;
-    bool                         found;
     data[data[0] + 1] = 0;
 
     LOG_IF(net, "net_gethostbyname(%s)", data + 1);
 
-    memset(&ip, 0, sizeof(ip));
     args.task = xTaskGetCurrentTaskHandle();
     args.ip = &ip;
     args.found = false;
+    ip_addr_set_zero(&ip);
 
+    // own notification index, index 0 is the DOS mailbox
+    xTaskNotifyStateClearIndexed(NULL, NET_DNS_MAILBOX);
     LOCK_TCPIP_CORE();
     res = dns_gethostbyname((const char *)(data + 1), &ip, net_dns_found_cb, &args);
     UNLOCK_TCPIP_CORE();
 
-    if (res == ERR_INPROGRESS) {
-        // The callback always comes, with no address when the
-        // lookup failed or timed out
-        ulTaskNotifyTakeIndexed(0, pdFALSE, portMAX_DELAY);
-        found = args.found;
-    } else {
-        // ERR_OK: the address was cached or the name is an address
-        found = (res == ERR_OK);
-    }
+    // lwIP always calls back, also on timeout, so args stays valid
+    if (res == ERR_INPROGRESS)
+        ulTaskNotifyTakeIndexed(NET_DNS_MAILBOX, pdTRUE, portMAX_DELAY);
+    else
+        args.found = (res == ERR_OK);
 
-    if (!found) {
-        LOG_IF(net, "-> not found (%d)", (int)res);
-        memset(ip_out, 0, sizeof(struct net_ip));
+    if (!args.found) {
+        LOG_IF(net, "-> not found");
+        ip_addr_set_zero(&ip);
+        memcpy(ip_out, net_lwip2ip(&ip), sizeof(struct net_ip));
         return 1;
     }
 
@@ -677,7 +739,7 @@ void net_dns_found_cb(const char *name, const ip_addr_t *ip, void *arg)
         *args->ip = *ip;
         args->found = true;
     }
-    xTaskNotifyIndexed(args->task, 0, 1, eSetValueWithOverwrite);
+    xTaskNotifyIndexed(args->task, NET_DNS_MAILBOX, 1, eSetValueWithOverwrite);
 }
 
 void net_serial_did_receive()
@@ -700,7 +762,6 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
     struct net_socket *s = (struct net_socket *)arg;
     struct net_buf    *buf = malloc(sizeof(struct net_buf));
     size_t             buf_len = pb->tot_len + sizeof(struct net_ip) + 2;
-    ip_addr_t          from = *addr;
 
     if (buf == NULL) {
         LOG(net, "failed to allocate udp net_buf");
@@ -720,7 +781,10 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
     buf->pos = 0;
     buf->next = NULL;
 
-    memcpy(buf->data, net_lwip2ip(&from), sizeof(struct net_ip));
+    // lwIP's ip_addr_t is not a struct net_ip: its type byte is 0 or 6
+    struct net_ip from = { .type = (addr->type == IPADDR_TYPE_V4) ? IP_V4 : IP_V6 };
+    memcpy(from.data, &addr->u_addr, sizeof(from.data));
+    memcpy(buf->data, &from, sizeof(struct net_ip));
     memcpy(buf->data + sizeof(struct net_ip), &port, 2);
     pbuf_copy_partial(pb, buf->data + sizeof(struct net_ip) + 2, pb->tot_len, 0);
 
@@ -742,18 +806,22 @@ void net_udp_recv_fn(void *arg, struct udp_pcb *pcb, struct pbuf *pb, const ip_a
 uint8_t net_sock_udp_recv(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t len, uint16_t *size_out)
 {
     struct net_socket *s = &net->s[socket];
-    struct net_buf    *buf = s->bhead;
+    struct net_buf    *buf;
     uint16_t           received = 0;
 
     *size_out = 0;
-    if (buf == NULL)
+    // the tcpip task appends to the list meanwhile
+    xSemaphoreTake(s->socklock, portMAX_DELAY);
+    buf = s->bhead;
+    if (buf == NULL) {
+        xSemaphoreGive(s->socklock);
         return 0;
+    }
 
     received = MIN(buf->len, len);
     memcpy(data, buf->data, received);
     *size_out = received;
 
-    xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->bhead = buf->next;
 
     if (s->bhead == NULL) {

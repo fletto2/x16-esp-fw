@@ -27,10 +27,26 @@ scl_high .macro
 	lda #SCL
 	trb ddr
 
+	lda pr
+	and #SCL
+	bne done
+	; clock stretching: wait at most ~100 ms at 8 MHz (also runs in the IRQ)
+	phx
+	phy
+	ldx #0
+	ldy #0
 wait_for_clk:
 	lda pr
 	and #SCL
-	beq wait_for_clk
+	bne waited
+	dex
+	bne wait_for_clk
+	dey
+	bne wait_for_clk
+waited:
+	ply
+	plx
+done:
 .endblock
 .endmacro
 

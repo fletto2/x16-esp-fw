@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <freertos/FreeRTOS.h>
+#include <freertos/idf_additions.h>
 #include <freertos/timers.h>
 
 #include <esp_log.h>
@@ -62,7 +63,8 @@ void usb_task(void *arg)
     if (s_usb_driver_event_queue == NULL)
         goto fail;
 
-    xTaskCreate(usb_task2, "USB2", 8192, NULL, 2, NULL);
+    // stack in PSRAM to save internal RAM, this task never writes flash
+    xTaskCreateWithCaps(usb_task2, "USB2", 8192, NULL, 2, NULL, MALLOC_CAP_SPIRAM);
 
     usb_host_config_t usb_host_config = {
         .skip_phy_setup = false,

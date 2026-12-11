@@ -32,6 +32,7 @@ SCREEN_MODE = $ff5f
 EXTAPI = $feab
 	E_SCNSIZ = $0d
 SETNAM = $ffbd
+RDTIM = $ffde
 SETLFS = $ffba
 LOAD = $ffd5
 enter_basic = $ff47
@@ -44,6 +45,7 @@ ram_bank = $00
 	.endblock
 
 strptr = $22
+dosxt_devn = $02b2	; KERNAL: bit n = device 8+n is the DOS extension
 
 	.section main
 main
@@ -55,8 +57,15 @@ main
 	ldy #>net_bin_str
 	jsr kernal.SETNAM
 
-	lda #0
+	; load NET.BIN from the first Calypso unit (8 if none mapped)
 	ldx #8
+	lda dosxt_devn
+	beq +
+-	lsr a
+	bcs +
+	inx
+	bra -
++	lda #0
 	ldy #2
 	jsr kernal.SETLFS
 
@@ -64,6 +73,15 @@ main
 	ldy #>$a000
 	lda #0
 	jsr kernal.LOAD
+	bcc net_loaded
+	ldx #0
+-	lda net_load_err_str, x
+	beq +
+	jsr kernal.CHROUT
+	inx
+	bra -
++	rts
+net_loaded
 
 	jsr do_80x24
 
@@ -84,12 +102,29 @@ main
 	sta net.open.socket_ty
 	jsr net.open
 
+	; give up if the ESP doesn't connect within ~4 s
+	jsr kernal.RDTIM
+	sta conn_t0
 -	jsr net.poll
 	lda net.poll.socket
 	and #net.SOCK_STAT_CONNECTED
-	beq -
-
-	jmp ansi_term
+	bne +
+	jsr kernal.RDTIM
+	sec
+	sbc conn_t0
+	cmp #240
+	bcc -
+	lda prev_screen_mode
+	clc
+	jsr kernal.SCREEN_MODE
+	ldx #0
+-	lda net_conn_err_str, x
+	beq ++
+	jsr kernal.CHROUT
+	inx
+	bra -
++	jmp ansi_term
++	rts
 	.endsection
 
 	.section code
@@ -106,6 +141,9 @@ do_80x24 .proc
 
 	.section data
 net_bin_str .text "NET.BIN"
+net_load_err_str .null "CAN'T LOAD NET.BIN FROM THE CALYPSO", 13
+net_conn_err_str .null "NO ANSWER FROM THE CALYPSO", 13
 chrbuf	.fill 50, 0
 prev_screen_mode .byte ?
+conn_t0 .byte ?
 	.endsection

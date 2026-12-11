@@ -24,6 +24,10 @@ typedef struct cfs_fatfs_file {
 typedef struct cfs_fatfs_dir {
     cfs_dir cfs_dir;
     FF_DIR  fatfs_dir;
+    // the entry that next() returns: per directory, so that two tasks
+    // listing at the same time do not write over each other's entry
+    cfs_dirent dirent;
+    FILINFO    info;
 } cfs_fatfs_dir;
 
 // Mount a FAT volume, and register it with CFS

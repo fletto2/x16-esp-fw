@@ -116,8 +116,8 @@ void wifi_configure(char *ssid, char *password, bool user_requested)
     wifi_config_t wifi_config = {
         .sta = {
             .threshold.authmode = ESP_WIFI_SCAN_AUTH_MODE_THRESHOLD,
-            // With several access points of the same name, join the strongest
-            // instead of the first one found
+            // With several access points of the same name the fast scan joins
+            // the first one heard, which can be a distant, weak one
             .scan_method = WIFI_ALL_CHANNEL_SCAN,
             .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
         },

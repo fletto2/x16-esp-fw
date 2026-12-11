@@ -22,6 +22,7 @@ static char *LOG_OPTIONS[] = {
     "SD",
     "Reset",
     "Net",
+    "Bluetooth",
     "WiFi (includes SSID and password!)"
 };
 
