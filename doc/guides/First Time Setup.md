@@ -14,7 +14,7 @@ The microSD card used in Calypso must use MBR and have a single FAT32 partition.
 - Format it with FAT32.
 
 ## 3. Install & enable Calypso
-Before installing Calypso, check the CDONE LED (D7) on DV1, DV2 and EV2 boards: the red LED must be removed, replaced with a green one, or have a diode in series. See [the hardware note in the README](../../README.md#hardware-note-the-cdone-led).
+Before installing Calypso, check the CDONE LED (D7) on DV1, DV2 and EV2 boards: the red LED must be removed, replaced with a green one, or have two diodes in series. See [the hardware note in the README](../../README.md#hardware-note-the-cdone-led).
 
 1. Turn off your X16
 2. Ensure Calypso is disconnected from power and install it on top of the VERA module on your X16. No SD card should be in the integrated SD card on VERA (unless the firmware is built with `X_VERA_SD`, see the README).
