@@ -134,3 +134,8 @@ struct net_tcpip_send_raw_args {
 };
 
 void net_serial_did_receive();
+
+// capability bits (x16/net/net_caps.h) of this firmware
+uint16_t net_caps(void);
+// NET.BIN with net_caps() in its capability word
+const uint8_t *net_bin_image(size_t *len);

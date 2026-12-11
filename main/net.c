@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include <stddef.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <driver/spi_slave_hd.h>
 #include <driver/uart.h>
+#include <esp_heap_caps.h>
 #include <esp_log.h>
 
 #include <lwip/dns.h>
@@ -20,6 +22,8 @@
 #include "config.h"
 #include "device.h"
 #include "net.h"
+// shared with X16 programs
+#include "../x16/net/net_caps.h"
 #include "serial.h"
 
 static struct net_socket *s_sockets;
@@ -190,6 +194,38 @@ err_t net_tcp_sent_fn(void *arg, struct tcp_pcb *pcb, uint16_t len)
     return ERR_OK;
 }
 
+uint16_t net_caps(void)
+{
+    uint16_t caps = NET_CAP_SET1;
+#ifdef CONFIG_X_VERA_SD
+    caps |= NET_CAP_VERA_SD;
+#endif
+    return caps;
+}
+
+extern const uint8_t net_bin_start[] asm("_binary_net_bin_start");
+extern const uint8_t net_bin_end[] asm("_binary_net_bin_end");
+
+const uint8_t *net_bin_image(size_t *len)
+{
+    // a copy with this firmware's capability word, made once and kept
+    static uint8_t *s_img;
+    size_t          n = net_bin_end - net_bin_start;
+    uint16_t        off = NET_CAPS_ADDR - 0xA000;
+
+    *len = n;
+    if (s_img == NULL && n >= off + 2u) {
+        uint8_t *img = heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+        if (img == NULL)
+            return net_bin_start;
+        memcpy(img, net_bin_start, n);
+        img[off] = net_caps() & 0xFF;
+        img[off + 1] = net_caps() >> 8;
+        s_img = img;
+    }
+    return s_img != NULL ? s_img : net_bin_start;
+}
+
 struct device_iface *net_init()
 {
     ip_addr_t         dns_ip;
@@ -303,6 +339,11 @@ void net_iface_cmd(struct device_iface *di, uint8_t cmd, uint8_t *data)
         data[0] = 3;
         data[1] = net_recv(net, args.socket, data + 4, args.size, (uint16_t *)(data + 2));
     } break;
+    case NET_CMD_CAPS:
+        data[0] = 2;
+        data[1] = net_caps() & 0xFF;
+        data[2] = net_caps() >> 8;
+        break;
     case NET_CMD_GETHOSTBYNAME:
         // 18 bytes: the address (17) and the result code
         data[0] = 18;

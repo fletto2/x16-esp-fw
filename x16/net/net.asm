@@ -13,7 +13,11 @@
 	jmp net_recv
 	jmp net_poll
 	jmp net_gethostbyname
-	.fill $a100 - *
+	jmp net_caps
+	.fill $a0fe - *
+	; capability bits (net_caps.h); the firmware puts its own here when it
+	; sends NET.BIN. Older NET.BINs have $0000 here (zero fill).
+	.word net.CAPS_NETBIN
 	.endsection
 
 	.section code
@@ -377,6 +381,55 @@ net_gethostbyname .proc
 
 ; ESP timeout: return res = 1, no bytes transferred. Releases spi_mutex.
 ; net_no_ready also drops the 2 bytes pushed for the request.
+; The firmware's capability bits in r1, $0000 if it has no such command.
+; The frame is sent with zero padding so an older firmware, which leaves an
+; unknown command's frame as the reply, answers with length 0.
+net_caps .proc
+	.if emu == 0
+	lda #1
+	sta spi_mutex
+	stz esp_dead
+	stz net.zp_args
+	stz net.zp_args + 1
+	#spi_start_request_or no_answer
+	; the request's last header byte may still be in flight
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda #net.CMD_CAPS
+	sta VERA_SPI_DATA
+	#wait_busy_or_nop
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	#spi_end_request
+	#spi_start_response_or no_answer
+
+	#wait_busy_or_nop
+	; Receive length, only 2 is an answer
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	cmp #2
+	bne +
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta net.zp_args
+	stz VERA_SPI_DATA
+	#wait_busy_or_nop
+	lda VERA_SPI_DATA
+	sta net.zp_args + 1
++	#spi_end_response
+no_answer	stz spi_mutex
+	.else
+	stz net.zp_args
+	stz net.zp_args + 1
+	.endif
+	rts
+	.endproc
+
 net_no_ready
 	pla
 	pla

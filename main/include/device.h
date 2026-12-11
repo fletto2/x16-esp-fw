@@ -22,7 +22,8 @@
 #define NET_CMD_SEND          12
 #define NET_CMD_RECV          13
 #define NET_CMD_GETHOSTBYNAME 14
-#define NET_CMD_END           NET_CMD_GETHOSTBYNAME
+#define NET_CMD_CAPS          15
+#define NET_CMD_END           NET_CMD_CAPS
 
 struct device_iface {
     void (*start)(struct device_iface *i);

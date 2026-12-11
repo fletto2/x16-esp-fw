@@ -19,6 +19,7 @@
 #include "config.h"
 #include "defs.h"
 #include "dos.h"
+#include "net.h"
 #include "serial.h"
 #include "url_file.h"
 #include "url_name.h"
@@ -86,8 +87,6 @@ static const char NO_MOUNT_MSG[] =
     "\x01\x01\x08\x00@\"X-M:VOL:SD0P0\"\x00";
 // clang-format on
 
-extern const uint8_t net_bin_start[] asm("_binary_net_bin_start");
-extern const uint8_t net_bin_end[] asm("_binary_net_bin_end");
 extern const uint8_t cfg_prg_start[] asm("_binary_cfg_prg_start");
 extern const uint8_t cfg_prg_end[] asm("_binary_cfg_prg_end");
 
@@ -315,9 +314,10 @@ void vdev_chan_open(struct vdev *vdev)
                 chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
                 vdev_set_status(vdev, DOS_OK);
             } else if (strcasecmp(vdev->pathbuf, "/NET.BIN") == 0) {
-                chan->buf = (uint8_t *)net_bin_start;
-                chan->buflen = net_bin_end - net_bin_start;
-                chan->len = net_bin_end - net_bin_start;
+                size_t len;
+                chan->buf = (uint8_t *)net_bin_image(&len);
+                chan->buflen = len;
+                chan->len = len;
                 chan->mode = DOS_OPEN_READ | DOS_OPEN_FW;
                 vdev_set_status(vdev, DOS_OK);
             } else {

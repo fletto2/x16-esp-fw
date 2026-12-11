@@ -41,6 +41,9 @@ idf.py build
 The X16 programs (`DRVINST.PRG`, `CFG.PRG`, `NET.BIN`) are built with
 [64tass](https://tass64.sourceforge.net/) by `make -C x16`. The firmware embeds
 the files in `x16/build`, so rebuild those first after changing the X16 code.
+Capability bits (`x16/net/net_caps.h`, the same values in `api.asm` and
+`net.p8`): a release with new features that X16 programs may want to detect
+takes the next bit for all of them, and `net_caps()` in `main/net.c` sets it.
 
 Firmware options are under `idf.py menuconfig`, "Calypso":
 - `X_VERA_SD` (default on): keep VERA's own SD card usable next to Calypso's.
@@ -562,7 +565,10 @@ Compared with upstream:
 - DOS names as CMDR-DOS takes them (`0:NAME`, `@0:NAME`, open options by
   first letter), status after `GET#` (ST 64 at end of file, 2 on timeout).
 - Socket API fixes, including the bug fixes of upstream pull request #4 by
-  gillham, merged here with his commits.
+  gillham, merged here with his commits. Capability bits at `$a0fe` of
+  NET.BIN and `net_caps` (`$a012`), defined in `x16/net/net_caps.h`: one bit
+  per release's set of new features (release 9 has none), so a program can
+  tell this firmware from release 9 and see what it has.
 - Every wait in the X16 driver, `CFG.PRG` and `NET.BIN` has a time limit; a
   Calypso that does not answer gives "device not present" instead of a hang.
 

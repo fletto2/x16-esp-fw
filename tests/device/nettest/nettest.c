@@ -257,6 +257,15 @@ int main(void)
     check((st & 2) != 0 && (st & 4) == 0, "reopen clears the error bit");
     sclose(2);
 
+    /* T9: the capability word of the NET.BIN read from the Calypso is the
+     * firmware's, the same as net_caps ($a012) answers */
+    i = *(unsigned *)0xA0FE;
+    ZP[0] = ZP[1] = 0xFF;
+    call(0xA012);
+    n = *(unsigned *)ZP;
+    printf("  net.bin caps %04x, firmware %04x\n", i, n);
+    check(i != 0 && n == i, "caps word and net_caps agree");
+
     printf("%u failed\n", fails);
     return 0;
 }

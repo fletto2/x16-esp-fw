@@ -98,4 +98,33 @@ net {
         &ubyte[4] socket = $0004
     }
     romsub $a00c = net_poll() clobbers(A,X,Y)
+
+    ; capability bits, as in net_caps.h (one bit per release's set of features)
+    const uword CAP_SET1    = $0001
+    const uword CAP_VERA_SD = $0002
+    ; features, as in net_caps.h: several share a bit
+    const uword CAP_NET_CAPS   = CAP_SET1
+    const uword CAP_SOCK_ERROR = CAP_SET1
+    const uword CAP_TCP_SEND   = CAP_SET1
+    const uword CAP_POLL_SYNC  = CAP_SET1
+    const uword CAP_UDP_BIND   = CAP_SET1
+    const uword CAP_URL        = CAP_SET1
+    const uword CAP_ARCHIVE    = CAP_SET1
+    const uword CAP_JSON       = CAP_SET1
+    const uword CAP_SER        = CAP_SET1
+    const uword CAP_BLE        = CAP_SET1
+    const uword CAP_FW_UPDATE  = CAP_SET1
+    const uword CAP_JP1        = CAP_SET1
+    const uword CAP_DIR_FILTER = CAP_SET1
+    const uword CAP_DRIVE0     = CAP_SET1
+    const uword CAP_EOF_ST     = CAP_SET1
+
+    ; the loaded NET.BIN's capability bits;
+    ; $0000 = older NET.BIN without net_caps (don't call it then)
+    &uword bin_caps = $a0fe
+
+    sub caps() {
+        &uword caps = $0004
+    }
+    romsub $a012 = net_caps() clobbers(A,X,Y)
 }

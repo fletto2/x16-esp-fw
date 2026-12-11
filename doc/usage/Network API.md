@@ -15,7 +15,9 @@ To use the API, load NET.BIN into any RAM bank at $a000. Subroutines are impleme
 | $a009        | net_recv                        |
 | $a00c        | net_poll                        |
 | $a00f        | net_gethostbyname               |
-| $a010..$a0ff | reserved for future subroutines |
+| $a012        | net_caps                        |
+| $a015..$a0fd | reserved for future subroutines |
+| $a0fe        | capability bits (word, see below) |
 
 Calling one of these functions can be done like:
 
@@ -29,6 +31,54 @@ To make code easier to read & write, headers are provided for 64tass and prog8 t
 
 - `x16/net/api.asm` - use with 64tass
 - `x16/net/net.p8` - use with prog8
+
+#### Capabilities
+The word at $a0fe (low byte first) says which sets of features the firmware has.
+A bit stands for the features that came out together in a release; the last
+official release (9) and older have $0000 there (the area is zero filled). Treat
+$0000 as "release 9 or older", and do not call `net_caps` then, its jump table
+entry is zeros. Each later set of features gets the next bit.
+
+When NET.BIN is read from the Calypso (`LOAD"NET.BIN"` from its device), the
+firmware puts its own bits in the word as it sends the file, so the word
+describes the firmware you are talking to. A NET.BIN file from elsewhere (a
+card, another implementation) has only bit 0 ($0001); `net_caps` returns the
+firmware's bits then.
+
+| Bit   | Name (`x16/net/net_caps.h`) | Set |
+|-------|-----------------|-----|
+| 0     | NET_CAP_SET1    | set 1, the first after release 9 |
+| 1     | NET_CAP_VERA_SD | VERA's SD card usable next to Calypso's (build option `X_VERA_SD`) |
+| 2..15 | reserved        | 0 |
+
+Test a feature by its own name; several names give the same bit:
+
+| Name               | Bit | Feature |
+|--------------------|-----|---------|
+| NET_CAP_NET_CAPS   | 0 | `net_caps` |
+| NET_CAP_SOCK_ERROR | 0 | `net_poll` error bit 2 with the code in bits 5-7 |
+| NET_CAP_TCP_SEND   | 0 | `net_send` takes what fits in the send buffer, 0 when it is full |
+| NET_CAP_POLL_SYNC  | 0 | `net_poll` waits for the ESP32 before it reads the status |
+| NET_CAP_UDP_BIND   | 0 | UDP `net_open` fails on a port in use |
+| NET_CAP_URL        | 0 | `HTTP://`, `HTTPS://`, `FTP://` files, `CD` to a URL |
+| NET_CAP_ARCHIVE    | 0 | ZIP and gzip archives as directories |
+| NET_CAP_JSON       | 0 | `JSON:`_name_`?`_path_ |
+| NET_CAP_SER        | 0 | `SER:` device |
+| NET_CAP_BLE        | 0 | Bluetooth LE keyboards and mice |
+| NET_CAP_FW_UPDATE  | 0 | `X-F`, `X-R` |
+| NET_CAP_JP1        | 0 | `X-J1`, `X-J0` |
+| NET_CAP_DIR_FILTER | 0 | `$:PATTERN` and `=P`/`=D`/`=A` filters |
+| NET_CAP_DRIVE0     | 0 | `0:NAME`, `@0:NAME`, `S0:NAME` |
+| NET_CAP_EOF_ST     | 0 | ST 64 after the last `GET#`, 2 on a timeout |
+| NET_CAP_VERA_SD    | 1 | VERA's SD card usable next to Calypso's |
+
+The same names are in `api.asm` (`net.CAP_URL`, ..., `net.BIN_CAPS` = $a0fe; without the `NET_` prefix)
+and `net.p8`.
+
+```
+lda $a0fe      ; capability bits, low byte (bank of NET.BIN selected)
+ldx $a0ff      ; high byte
+```
 
 #### IP addresses
 Some subroutines may utilize IP addresses in the `r1` through `r9l` registers. These consist of the bytes of an IPv4 or IPv6 in `r1` through `r8`, and the number `4` or `6` in `r9l`.
@@ -219,3 +269,18 @@ r1..r9l  - IP address (see above)
 r9h      - Result code (see above)
 ```
 A name that is already an address (`192.168.1.5`) is converted without a DNS query. A name that does not resolve returns 1 and the address 0.
+
+### net_caps
+The firmware's capability bits (see "Capabilities"). Only call it when the word
+at $a0fe is not $0000. Not needed for a NET.BIN read from the Calypso, whose
+word already has the firmware's bits.
+##### Arguments
+```
+None
+```
+##### Return values
+```
+r1       - Capability bits, $0000 if the firmware does not have the command or
+           does not answer
+```
+NET_EMU.BIN (for emulators) returns $0000.
