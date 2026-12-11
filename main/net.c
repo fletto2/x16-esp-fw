@@ -463,7 +463,8 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
         return serial_set_params(arg0, arg1);
     case NET_SOCK_UDP:
         LOCK_TCPIP_CORE();
-        s->udp_pcb = udp_new();
+        // any type: datagrams can go to IPv4 and IPv6 addresses
+        s->udp_pcb = udp_new_ip_type(IPADDR_TYPE_ANY);
         // NULL when all pcbs are in use; bind fails if the port is taken
         if (s->udp_pcb == NULL || udp_bind(s->udp_pcb, IP_ANY_TYPE, (uint16_t)arg0 | ((uint16_t)arg1 << 8)) != ERR_OK) {
             if (s->udp_pcb != NULL)
@@ -607,6 +608,43 @@ uint8_t net_send(struct net_iface *net, uint8_t socket, uint8_t *data, uint16_t 
         UNLOCK_TCPIP_CORE();
 
         return err == ERR_OK ? 0 : 1;
+    }
+    case NET_SOCK_UDP: {
+        // A datagram starts with its destination, in the format
+        // net_recv gives the sender in: address (struct net_ip),
+        // then the port (2 bytes, low byte first)
+        const uint16_t hdr = sizeof(struct net_ip) + 2;
+        struct net_ip  ip;
+        uint16_t       port;
+        struct pbuf   *pb;
+        err_t          err;
+
+        *size_out = 0;
+        if (size < hdr || s->udp_pcb == NULL)
+            return 1;
+
+        memcpy(&ip, data, sizeof(struct net_ip));
+        port = (uint16_t)data[sizeof(struct net_ip)] | ((uint16_t)data[sizeof(struct net_ip) + 1] << 8);
+
+        LOCK_TCPIP_CORE();
+        pb = pbuf_alloc(PBUF_TRANSPORT, size - hdr, PBUF_RAM);
+        if (pb == NULL) {
+            UNLOCK_TCPIP_CORE();
+            return 1;
+        }
+        memcpy(pb->payload, data + hdr, size - hdr);
+        err = udp_sendto(s->udp_pcb, pb, net_ip2lwip(&ip), port);
+        // udp_sendto doesn't take the pbuf
+        pbuf_free(pb);
+        UNLOCK_TCPIP_CORE();
+
+        if (err != ERR_OK) {
+            LOG_IF(net, "udp_sendto error: %d", (int)err);
+            return 1;
+        }
+
+        *size_out = size;
+        return 0;
     }
     case NET_SOCK_DBG:
         *size_out = size;

@@ -153,15 +153,15 @@ Pinout
 | RI (in)   | R5     | 4       | USER0 | Unused                     |
 
 ##### SOCK_UDP
-UDP socket. `net_open` binds it to the local port in arg0 (low byte) and arg1 (high byte); the IP address is not used.
+UDP socket. `net_open` binds it to the local port in arg0 (low byte) and arg1 (high byte); port 0 takes any free port. The IP address is not used.
 
-Each `net_recv` returns one datagram, prefixed with its sender:
+Every datagram, sent or received, starts with a 19 byte header: the address and port of the other side. `net_send` sends the data after the header to that address and port, and its "size sent" includes the header. Each `net_recv` returns one datagram, prefixed with its sender:
 
 | Offset | Size | Contents |
 |--------|------|----------|
-| 0      | 16   | Sender IP address (IPv4 in the first 4 bytes) |
+| 0      | 16   | IP address of the other side (IPv4 in the first 4 bytes) |
 | 16     | 1    | Address type, 4 or 6 |
-| 17     | 2    | Sender port, low byte first |
+| 17     | 2    | Port of the other side, low byte first |
 | 19     | n    | Payload |
 
 A datagram longer than the buffer is cut to the buffer size; the rest is lost.
