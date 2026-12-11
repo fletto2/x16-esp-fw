@@ -86,25 +86,45 @@ What the server does:
 - Methods: `OPTIONS`, `GET`, `HEAD`, `PUT`, `DELETE`, `MKCOL`, `COPY`, `MOVE`,
   `PROPFIND`, `PROPPATCH`, `LOCK`, `UNLOCK`, and `PATCH` (SabreDAV partial update,
   `X-Update-Range: append` or `bytes=A-B`). `POST` gets 405.
+- `OPTIONS` answers with `Allow` (the list above), `DAV: 1,2` and
+  `MS-Author-Via: DAV`.
 - `GET` supports `Range` (one range), and sends `Content-Length`, `Last-Modified`,
   `ETag` and `Accept-Ranges`. If the card fails in the middle of a file the
   connection is closed, so the client sees a short file as an error.
 - `PUT` answers 201 for a new file, 204 for a replaced one, 409 if the directory
   does not exist, 507 if the write failed (card full). A file that could not be
   written completely is deleted. Chunked uploads (the macOS Finder) are accepted.
+  `Expect: 100-continue` is answered before the body is read (`PUT`, `PATCH`).
+- `PATCH` answers 404 for a file that does not exist, 405 on a directory, 400
+  when `X-Update-Range` is missing or not one of the two forms.
+- `MKCOL` answers 201, 405 if the name exists, 409 if the parent directory does
+  not exist, 415 if the request has a body.
 - `DELETE` removes a directory with everything in it. `COPY` and `MOVE` follow
   `Overwrite` (412 with `Overwrite: F` on an existing destination) and `Depth: 0`
   on `COPY`; a directory cannot be copied or moved into itself.
+  They answer 201 for a new destination, 204 for a replaced one, 400 for a bad
+  `Destination` header, 404 if the source does not exist, 403 for a copy or move
+  onto itself, onto the root or into itself, 409 if the destination's directory
+  does not exist. `DELETE` of the root gets 403.
 - `PROPFIND` with `Depth` 0 or 1 (`infinity` is answered like 1): type, size,
   time, ETag, and for a directory the free and used space of the card.
   `PROPPATCH` is accepted, nothing is stored.
 - `LOCK` always succeeds and returns a new token; locks are not enforced (one user).
-  A `LOCK` on a free name creates an empty file, as the standard asks.
+  The lock is reported as an exclusive write lock, depth infinity, timeout
+  `Second-3600`. A refresh (`If: (<opaquelocktoken:...>)`) gets the same token
+  back. A `LOCK` on a free name creates an empty file, as the standard asks, and
+  answers 201 (200 otherwise). `UNLOCK` always answers 204.
 - Names: the URL is UTF-8, percent-encoded; on the card names are code page 437.
   A character the card has no code for becomes `_`. A path is at most 119
   characters; longer paths, and paths with `.` or `..` parts, get 400.
 - Limits: directories nested deeper than 12 are not followed by `DELETE` and `COPY`;
   request headers up to 1536 bytes, URL up to 768.
+- Connections: port 80, no authentication. When all sockets are taken the
+  oldest connection is closed. A request whose data stops for 10 seconds, in
+  either direction, is dropped.
+- Logging: CFG.PRG, Logging, WebDAV logs each `GET`, `HEAD`, `PROPFIND`
+  (with its depth), `PUT` (with its length), `PATCH`, `DELETE`, `MKCOL`, `COPY`,
+  `MOVE` (with the destination) and `LOCK` with its path (`GET /log` on port 8080).
 - The server shows the first mounted volume (the SD card, or the USB drive when
   there is no card). File times come from the card as written (UTC if the clock was
   set over the network).
