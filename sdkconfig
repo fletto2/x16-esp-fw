@@ -2569,7 +2569,7 @@ CONFIG_WIFI_PROV_STA_ALL_CHANNEL_SCAN=y
 #
 # Firmware Options
 #
-CONFIG_X_FW_VERSION="Release 9.4"
+CONFIG_X_FW_VERSION="Release 9.5"
 
 #
 # SD Card GPIO
