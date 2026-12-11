@@ -103,7 +103,7 @@ Types of sockets include:
 ##### SOCK_TCP
 Bidirectional TCP sockets. Currently, these sockets always behave as if `TCP_NODELAY` was set, but that may become a configurable option in the future.
 
-`net_open` starts the connection and returns at once. Poll the socket until the connected bit is set before sending. When the server closes the connection, the connected bit is cleared and bit 3 is set; data already received can still be read, and data can still be sent until the socket is closed. Always `net_close` a TCP socket before opening it again: this frees the connection on the ESP32, also when the server closed it first.
+`net_open` starts the connection and returns at once. Poll the socket until the connected bit is set before sending. When the server closes the connection, the connected bit is cleared and bit 3 is set; data already received can still be read, and data can still be sent until the socket is closed. `net_close` frees the connection on the ESP32, also when the server closed it first. `net_open` on a socket that is still open closes it first.
 
 `net_send` takes what fits in the send buffer (about 5.7 KB) and returns that size. A size of 0 with result 0 means the buffer is full: poll and send the rest later.
 

@@ -402,6 +402,10 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     LOG(net, "net_open(%s, %u, %u, %u, %u)", ipaddr_ntoa(net_ip2lwip(ip)), (unsigned)socket, (unsigned)type, (unsigned)arg0, (unsigned)arg1);
 
     s = &net->s[socket];
+    // Still open: close it first, or its connection would leak
+    if (s->type != NET_SOCK_INVALID)
+        net_close(net, socket);
+
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->type = type;
     s->ip = *ip;
