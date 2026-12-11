@@ -9,6 +9,29 @@ Roberts, and is built on his work and that of its other contributors. The
 full upstream history is kept. The changes made here are summarised under
 [Changes in this fork](#changes-in-this-fork).
 
+## Hardware note: the CDONE LED
+
+On the DV1, DV2 and EV2 boards a red LED (D7) hangs on VERA's CDONE line.
+While it is lit it holds CDONE at its forward voltage, about 1.6 V, which is
+below the ESP32-S3's input-high level (2.5 V guaranteed). Calypso then cannot
+see VERA finish its configuration, and it does not take over the SPI bus
+reliably: the card and the X16 driver may not work after a reset. Fix the
+board in one of these ways:
+
+- Remove D7.
+- Replace D7 with a green InGaN LED (forward voltage 2.6 V or more at 0.2 mA).
+  A yellow-green GaP LED (about 2.1 V) is not enough.
+- Put a diode (1N4148 or similar) in series with D7. At the LED's current
+  (about 0.3 mA) one diode adds about 0.55 V, so CDONE sits near 2.15 V: this
+  works on most boards but is under the guaranteed level. Two diodes in
+  series give about 2.7 V.
+- Or put a 15-22k resistor in series with D7 (CDONE about 2.9-3.0 V, the LED
+  stays dimly lit).
+
+Without the fix the firmware takes CDONE anyway 1 s after VERA's reset
+(`X_CDONE_TIMEOUT_MS`), and the configuration menu shows a note when it had
+to do that. This is a workaround, not a fix.
+
 ## How to build
 Install ESP-IDF 5.5.1, then:
 ```
