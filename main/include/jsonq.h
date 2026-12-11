@@ -15,8 +15,9 @@
 // to case.
 //
 // Result: a string without its quotes and escapes; a number, true, false or
-// null as written; an object or array as its JSON text. A carriage return
-// ends it.
+// null as written; an object or array as its JSON text without the white
+// space between tokens. A carriage return ends it; a \n inside a string also
+// becomes one, so a string can give several lines.
 //
 // `petscii`: the path is PETSCII (unshifted letters are lower case, shifted
 // ones upper case) and so is the result. Otherwise both are ISO 8859-15.

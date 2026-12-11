@@ -120,7 +120,7 @@ A datagram longer than the buffer is cut to the buffer size; the rest is lost.
 | Value | Meaning |
 |-------|---------|
 | 0     | Success |
-| 1     | Failure: no free connection, connect refused at once, invalid socket type, send error, or a host name that did not resolve |
+| 1     | Failure: no free connection, connect refused at once, UDP port already in use, invalid socket type, send error, or a host name that did not resolve |
 
 Other non-zero values are failures too.
 
@@ -194,7 +194,7 @@ None
 
 [bit 0] - Data is available for reading (SOCK_STAT_HAS_DATA)
 [bit 1] - Connected (SOCK_STAT_CONNECTED)
-[bit 2] - An error occurred (SOCK_STAT_ERROR)
+[bit 2] - An error occurred (SOCK_STAT_ERROR); bits 5-7 are only valid with it
 [bits 3-4] - Reserved
 [bits 5-7] - Error code (if applicable):
     0 - Connection aborted (SOCK_ERR_ABRT)
@@ -202,6 +202,8 @@ None
     2 - Connection closed (SOCK_ERR_CLSD)
     7 - Other error occurred (SOCK_ERR_OTHER)
 ```
+A refused or reset TCP connection clears the connected bit and sets bit 2 with the code (a refused connect gives `$24`: error, reset). `net_open` on the socket clears both.
+
 `net_poll` waits until the ESP32 is ready to answer before it reads the status (the ESP32 resets its SPI slave for each queued transfer, and a read during that gives wrong bits). The wait is bounded; after it the status is read anyway.
 
 ### net_gethostbyname

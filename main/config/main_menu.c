@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include <stdio.h>
 #include <esp_log.h>
 
 #include "config.h"
@@ -64,8 +65,11 @@ static void draw_main_menu(struct cli *cli)
     if (reset_cdone_led_bug()) {
         cli_print(cli, "\n\n");
         cli_println(cli, "Note: this board has the CDONE LED bug: the LED on VERA's CDONE");
+        char msg[80];
         cli_println(cli, "line keeps it below the ESP32's high level, so CDONE was forced");
-        cli_println(cli, "low after 1 s. Patch: 15-22k resistor in series with that LED.");
+        snprintf(msg, sizeof(msg), "low after %u ms. Patch: 15-22k resistor in series with that LED.",
+            (unsigned)CONFIG_X_CDONE_TIMEOUT_MS);
+        cli_println(cli, msg);
     }
 }
 

@@ -124,6 +124,21 @@ static int hex_val(int ch)
     return (ch >= 'a' && ch <= 'f') ? ch - 'a' + 10 : -1;
 }
 
+// Decodes the UTF-8 sequence whose first byte `ch` was just read, `*p` on
+// the next byte. A bad or cut sequence is U+FFFD.
+static uint32_t utf8_rest(unsigned char ch, const char **p, const char *end)
+{
+    int      more = ch >= 0xF0 ? 3 : ch >= 0xE0 ? 2 : ch >= 0xC0 ? 1 : -1;
+    uint32_t cp = more < 0 ? 0xFFFD : (uint32_t)(ch & (0x3F >> more));
+
+    for (int i = 0; i < more; i++) {
+        if (*p >= end || ((unsigned char)**p & 0xC0) != 0x80)
+            return 0xFFFD;
+        cp = (cp << 6) | ((unsigned char)*(*p)++ & 0x3F);
+    }
+    return cp;
+}
+
 // Reads the string at the cursor (on its opening quote) to `s`, or just past
 // it if `s` is NULL. False if it is not a complete string.
 static bool string(cur *c, sink *s)
@@ -179,16 +194,7 @@ static bool string(cur *c, sink *s)
         } else if (ch < 0x80) {
             cp = ch;
         } else {
-            // UTF-8
-            int more = ch >= 0xF0 ? 3 : ch >= 0xE0 ? 2 : ch >= 0xC0 ? 1 : -1;
-            cp = more < 0 ? 0xFFFD : (uint32_t)(ch & (0x3F >> more));
-            for (int i = 0; i < more; i++) {
-                if (c->p >= c->end || ((unsigned char)*c->p & 0xC0) != 0x80) {
-                    cp = 0xFFFD;
-                    break;
-                }
-                cp = (cp << 6) | ((unsigned char)*c->p++ & 0x3F);
-            }
+            cp = utf8_rest(ch, &c->p, c->end);
         }
         if (s != NULL)
             emit(s, cp);
@@ -474,9 +480,30 @@ jsonq_err jsonq_select(const char *doc, size_t len, const char *path, bool petsc
         const char *start = c.p;
         if (!skip(&c, 0))
             return JSONQ_BAD_JSON;
-        // as written; the strings inside keep their quotes and escapes
-        for (const char *q = start; q < c.p; q++)
-            emit(&s, (unsigned char)*q < 0x80 ? (unsigned char)*q : 0xFFFD);
+        // as written, without the white space between tokens (a line break
+        // there would end the result early); the strings inside keep their
+        // quotes and escapes
+        bool in_str = false, esc = false;
+        for (const char *q = start; q < c.p;) {
+            unsigned char ch = (unsigned char)*q++;
+            if (ch >= 0x80) {
+                emit(&s, utf8_rest(ch, &q, c.p));
+                continue;
+            }
+            if (in_str) {
+                if (esc)
+                    esc = false;
+                else if (ch == '\\')
+                    esc = true;
+                else if (ch == '"')
+                    in_str = false;
+            } else if (ch == '"') {
+                in_str = true;
+            } else if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
+                continue;
+            }
+            emit(&s, ch);
+        }
     }
     put(&s, 0x0D);
     *out_len = s.len;

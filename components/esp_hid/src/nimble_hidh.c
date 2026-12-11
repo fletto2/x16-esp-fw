@@ -40,6 +40,11 @@
 
 static const char *TAG = "NIMBLE_HIDH";
 static SemaphoreHandle_t s_ble_hidh_cb_semaphore = NULL;
+/* calypso: the device esp_ble_hidh_dev_open() is connecting, for the CONNECT
+ * event. Not the GAP callback arg: after a timeout the device is freed and a
+ * late event would use it. Cleared under s_open_lock before any free. */
+static SemaphoreHandle_t s_open_lock = NULL;
+static esp_hidh_dev_t   *s_opening = NULL;
 
 /* variables used for attribute discovery */
 static int services_discovered;
@@ -728,17 +733,20 @@ esp_hidh_gattc_event_handler(struct ble_gap_event *event, void *arg)
 
             rc = ble_gap_conn_find(event->connect.conn_handle, &desc);
             assert(rc == 0);
+            /* calypso: or the device esp_ble_hidh_dev_open() waits on */
+            xSemaphoreTake(s_open_lock, portMAX_DELAY);
             dev = esp_hidh_dev_get_by_bda(desc.peer_ota_addr.val);
-            /* calypso: arg is the device esp_ble_hidh_dev_open() waits on */
             if (!dev)
-                dev = arg;
+                dev = s_opening;
             if (!dev) {
+                xSemaphoreGive(s_open_lock);
                 ESP_LOGE(TAG, "Connect received for unknown device");
                 ble_gap_terminate(event->connect.conn_handle, BLE_ERR_REM_USER_CONN_TERM);
                 return 0;
             }
             dev->status = -1; // set to not found and clear if HID service is found
             dev->ble.conn_id = event->connect.conn_handle;
+            xSemaphoreGive(s_open_lock);
 
             /* Try to set the mtu to the max value */
             rc = ble_att_set_preferred_mtu(BLE_ATT_MTU_MAX);
@@ -754,11 +762,13 @@ esp_hidh_gattc_event_handler(struct ble_gap_event *event, void *arg)
             MODLOG_DFLT(ERROR, "Error: Connection failed; status=%d\n",
                         event->connect.status);
             /* calypso: no dev lookup on this path, use the one being opened */
-            dev = arg;
+            xSemaphoreTake(s_open_lock, portMAX_DELAY);
+            dev = s_opening;
             if (dev) {
                 dev->status = event->connect.status; // ESP_GATT_CONN_FAIL_ESTABLISH;
                 dev->ble.conn_id = -1;
             }
+            xSemaphoreGive(s_open_lock);
             SEND_CB(); // return from connection
         }
         return 0;
@@ -1010,6 +1020,12 @@ esp_err_t esp_ble_hidh_init(const esp_hidh_config_t *config)
     s_ble_hidh_cb_semaphore = xSemaphoreCreateBinary();
     ESP_RETURN_ON_FALSE(s_ble_hidh_cb_semaphore,
                         ESP_ERR_NO_MEM, TAG, "Allocation failed");
+    s_open_lock = xSemaphoreCreateMutex();
+    if (s_open_lock == NULL) {
+        vSemaphoreDelete(s_ble_hidh_cb_semaphore);
+        s_ble_hidh_cb_semaphore = NULL;
+        return ESP_ERR_NO_MEM;
+    }
 
     ble_hs_cfg.reset_cb = nimble_host_reset;
     ble_hs_cfg.sync_cb = nimble_host_synced;
@@ -1022,6 +1038,10 @@ esp_err_t esp_ble_hidh_deinit(void)
     if (s_ble_hidh_cb_semaphore) {
         vSemaphoreDelete(s_ble_hidh_cb_semaphore);
         s_ble_hidh_cb_semaphore = NULL;
+    }
+    if (s_open_lock) {
+        vSemaphoreDelete(s_open_lock);
+        s_open_lock = NULL;
     }
 
     return ESP_OK;
@@ -1052,16 +1072,27 @@ esp_hidh_dev_t *esp_ble_hidh_dev_open(uint8_t *bda, uint8_t address_type)
     memcpy(addr.val, bda, sizeof(addr.val));
     addr.type = address_type;
 
-    /* calypso: pass dev so a failed connect can report on it */
+    /* calypso: the CONNECT event finds dev through s_opening */
     dev->ble.conn_id = -1;
-    ret = ble_gap_connect(own_addr_type, &addr, 30000, NULL, esp_hidh_gattc_event_handler, dev);
+    xSemaphoreTake(s_open_lock, portMAX_DELAY);
+    s_opening = dev;
+    xSemaphoreGive(s_open_lock);
+    ret = ble_gap_connect(own_addr_type, &addr, 30000, NULL, esp_hidh_gattc_event_handler, NULL);
     if (ret) {
+        xSemaphoreTake(s_open_lock, portMAX_DELAY);
+        s_opening = NULL;
+        xSemaphoreGive(s_open_lock);
         esp_hidh_dev_free_inner(dev);
         ESP_LOGE(TAG, "esp_ble_gattc_open failed: %d", ret);
         return NULL;
     }
     if (!WAIT_CB())
         ble_gap_conn_cancel();
+    /* calypso: a CONNECT after this terminates the link (unknown device);
+     * one before it has set conn_id, read below */
+    xSemaphoreTake(s_open_lock, portMAX_DELAY);
+    s_opening = NULL;
+    xSemaphoreGive(s_open_lock);
     /* calypso: progress breadcrumb, see LOGV_IF */
     LOGV_IF("open: connect done, conn %d status %d", dev->ble.conn_id, dev->status);
     if (dev->ble.conn_id < 0) {

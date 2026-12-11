@@ -50,12 +50,24 @@ static volatile uint32_t         s_passkey;
 static int  gap_disc_event(struct ble_gap_event *event, void *arg);
 static void bg_scan_start(void);
 
-static bool is_connected(const uint8_t addr[6])
+// s_lock held
+static bool is_connected_locked(const uint8_t addr[6])
 {
     for (size_t i = 0; i < s_conn_n; i++)
         if (memcmp(s_conn_addr[i], addr, 6) == 0)
             return true;
     return false;
+}
+
+// the list changes in the NimBLE host task
+static bool is_connected(const uint8_t addr[6])
+{
+    bool res;
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    res = is_connected_locked(addr);
+    xSemaphoreGive(s_lock);
+    return res;
 }
 
 // NVS key: the address as 12 hex digits, most significant byte first
@@ -164,7 +176,7 @@ static void user_scan_result(const struct ble_gap_disc_desc *d)
             memcpy(s_scan[i].name, f.name, len);
             s_scan[i].name[len] = 0;
         }
-        s_scan[i].connected = is_connected(d->addr.val);
+        s_scan[i].connected = is_connected_locked(d->addr.val);
     }
     xSemaphoreGive(s_lock);
 }
@@ -292,8 +304,12 @@ static void connect_task(void *arg)
     while (true) {
         if (xQueueReceive(s_connect_q, &e, portMAX_DELAY) != pdTRUE)
             continue;
-        if (is_connected(e.addr))
+        if (is_connected(e.addr)) {
+            // a pairing screen waits for an outcome: it is already there
+            if (s_pair_state == BLE_PAIR_CONNECTING)
+                s_pair_state = BLE_PAIR_DONE;
             continue;
+        }
 
         s_busy = true;
         if (ble_gap_disc_active() && !s_user_scan)

@@ -237,7 +237,25 @@ int main(void)
     printf("  udp %u bytes from %u.%u.%u.%u type %u\n", n, buf[0], buf[1], buf[2], buf[3], buf[16]);
     check((st & 1) && n == 17 + 2 + 5 && buf[16] == 4 && memcmp(buf, pc_ip, 4) == 0 && memcmp(buf + 19, hello, 5) == 0,
         "udp sender address");
+
+    /* T7: a second UDP socket on a port in use must fail */
+    res = sopen(2, 4, NULL, 8792);
+    printf("  second udp open on 8792: res %u\n", res);
+    check(res != 0, "udp open on a port in use fails");
+    sclose(2);
     sclose(3);
+
+    /* T8: refused connect: error bit 2 with the code in bits 5-7 */
+    sopen(2, 1, pc_ip, 8799);
+    st = wait_stat(2, 4, 10);
+    printf("  closed port: status %02x, code %u\n", st, st >> 5);
+    check((st & 4) != 0 && (st & 2) == 0, "error bit on a refused connect");
+    sclose(2);
+    st = poll1(2);
+    sopen(2, 1, pc_ip, 8790);
+    st = wait_stat(2, 2, 10);
+    check((st & 2) != 0 && (st & 4) == 0, "reopen clears the error bit");
+    sclose(2);
 
     printf("%u failed\n", fails);
     return 0;

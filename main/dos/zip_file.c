@@ -146,7 +146,8 @@ static char *url_plain_path(const char *url)
     return out;
 }
 
-// opens the archive file on the card; `path` up to `clen` names it
+// opens the archive file on the card; `path` up to `clen` names it.
+// cpath has the size of the DOS path buffer (vdev pathbuf), so it always fits.
 static dos_status card_from(const char *volume_id, const char *path, size_t clen, zip_from *from, zipr_src *src)
 {
     char    cpath[256];

@@ -60,7 +60,10 @@ int main(void)
     ISO(DOC, "main.temp", "-12.5e1");
     ISO(DOC, "main.ok", "true");
     ISO(DOC, "main.none", "null");
-    ISO(DOC, "main", "{ \"temp\": -12.5e1, \"ok\": true, \"none\": null }");
+    ISO(DOC, "main", "{\"temp\":-12.5e1,\"ok\":true,\"none\":null}");
+    // white space between tokens goes, also line breaks; inside strings it stays
+    ISO("{\"a\": {\n  \"b\": [1,\r\n 2],\t\"c\": \"x  y\"\n}}", "a", "{\"b\":[1,2],\"c\":\"x  y\"}");
+    ISO("{\"a\": [\"Z\xC3\xBCrich\", \"\\\" q\"]}", "a", "[\"Z\xFCrich\",\"\\\" q\"]");
     ISO(DOC, "list.0", "10");
     ISO(DOC, "list[1]", "two");
     ISO(DOC, "list.2.k.2", "3");
@@ -90,7 +93,7 @@ int main(void)
     PET(DOC, "\xCE" "AME", "UPPER");
     PET(DOC, "MAIN.TEMP", "-12.5E1");
     PET(DOC, "MAIN.OK", "TRUE");
-    PET(DOC, "LIST.2", "{ \"K\": [ 1, 2, 3 ] }");
+    PET(DOC, "LIST.2", "{\"K\":[1,2,3]}");
     PET(DOC, "TEXT", "A B\rC ? ? ? CAF? \"Q\" X\xA4Y");
 
     PET("{\"a_b\":1,\"c_d\":2}", "A\xDD" "B", "1");

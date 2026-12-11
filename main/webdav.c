@@ -498,8 +498,6 @@ static esp_err_t body_drain(dav_body *b)
     return b->bad ? ESP_FAIL : ESP_OK;
 }
 
-static esp_err_t dav_reply(httpd_req_t *req, const char *status, const char *headers, const char *body);
-
 // An error reply to a request whose body has not been read
 static esp_err_t dav_refuse(httpd_req_t *req, const char *status, const char *text)
 {

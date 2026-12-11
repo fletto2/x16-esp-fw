@@ -264,8 +264,10 @@ Rules:
   letters are capitals), then without regard to case. The underscore key
   works as `_`.
 - Result: a string without quotes, with its escapes resolved; a number,
-  `true`, `false` or `null` as written; an object or array as JSON text. A
-  carriage return ends it. Read it with `LINPUT#`: `INPUT#` stops at commas
+  `true`, `false` or `null` as written; an object or array as JSON text
+  without spaces or line breaks between its parts. A carriage return ends it.
+  A line break (`\n`) inside a string is a carriage return too, so such a
+  string is read as several lines (`LINPUT#` until ST is 64). Read it with `LINPUT#`: `INPUT#` stops at commas
   and colons.
 - The text is PETSCII: lower-case letters arrive as unshifted letters and
   capitals as shifted ones, so in the default character set capitals show as
@@ -494,7 +496,8 @@ X16 programs can open TCP, UDP and raw IP sockets with `NET.BIN`. See
 - `tests/device/nettest`: `NETTEST.PRG` and its PC server
   (`calypso_net_testsrv.py X16_IP`) check the socket API from the X16: DNS,
   TCP echo, a server that closes first, a 200 KB send to a slow reader, and
-  the UDP sender address. The server uses TCP ports 8790, 8791 and 8793 and
+  the UDP sender address, a UDP port in use, and the error bit of a refused
+  connect. The server uses TCP ports 8790, 8791 and 8793 and
   sends to UDP port 8792 on the X16. The PC's address is compiled in:
   `cl65 -t cx16 -O -DPC_IP=192,168,1,78 -o NETTEST.PRG nettest.c` (the
   included `NETTEST.PRG` uses that one). Load it again before each `RUN`.

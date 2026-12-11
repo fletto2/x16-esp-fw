@@ -27,7 +27,8 @@ struct mouse_layout {
 };
 
 // static, never freed: hid.c can still call set_report after a close.
-// `closed` stops that call until the slot is reused by the next open.
+// A close detaches the slot from its struct hid (host_data = NULL), so a
+// late call cannot reach the device that reuses the slot.
 struct ble_hid_ctx {
     bool                in_use;
     bool                closed;
@@ -191,6 +192,7 @@ static void drop_hid(struct hid *h)
 
     if (h == NULL)
         return;
+    h->host_data = NULL;
     h->remove(h);
     xQueueSend(g_hid_event_queue, &ev, portMAX_DELAY);
 }

@@ -163,6 +163,8 @@ void net_tcp_err_fn(void *arg, err_t err)
     xSemaphoreTake(s->socklock, portMAX_DELAY);
     s->tcp_pcb = NULL;
     s->status &= ~SOCK_STAT_CONNECTED;
+    // the code in bits 5-7 is only valid with this bit: ABRT is code 0
+    s->status |= SOCK_STAT_ERROR;
     switch (err) {
     case ERR_ABRT:
         s->status |= SOCK_ERR_ABRT;
@@ -354,6 +356,11 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     case NET_SOCK_RAW: {
         LOCK_TCPIP_CORE();
         s->raw_pcb = raw_new(arg0);
+        if (s->raw_pcb == NULL) {
+            UNLOCK_TCPIP_CORE();
+            s->type = NET_SOCK_INVALID;
+            return 1;
+        }
         raw_recv(s->raw_pcb, net_raw_recv_fn, s);
         UNLOCK_TCPIP_CORE();
     } break;
@@ -393,7 +400,15 @@ uint8_t net_open(struct net_iface *net, struct net_ip *ip, uint8_t socket, uint8
     case NET_SOCK_UDP:
         LOCK_TCPIP_CORE();
         s->udp_pcb = udp_new();
-        udp_bind(s->udp_pcb, IP_ANY_TYPE, (uint16_t)arg0 | ((uint16_t)arg1 << 8));
+        // NULL when all pcbs are in use; bind fails if the port is taken
+        if (s->udp_pcb == NULL || udp_bind(s->udp_pcb, IP_ANY_TYPE, (uint16_t)arg0 | ((uint16_t)arg1 << 8)) != ERR_OK) {
+            if (s->udp_pcb != NULL)
+                udp_remove(s->udp_pcb);
+            s->udp_pcb = NULL;
+            UNLOCK_TCPIP_CORE();
+            s->type = NET_SOCK_INVALID;
+            return 1;
+        }
         udp_recv(s->udp_pcb, net_udp_recv_fn, s);
         UNLOCK_TCPIP_CORE();
         break;

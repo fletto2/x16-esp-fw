@@ -42,7 +42,7 @@
 
 #define SOCK_STAT_HAS_DATA  1
 #define SOCK_STAT_CONNECTED 2
-#define SOCK_STAT_ERROR     3
+#define SOCK_STAT_ERROR     4
 
 #define SOCK_ERR_ABRT  (0 << 5)
 #define SOCK_ERR_RST   (1 << 5)

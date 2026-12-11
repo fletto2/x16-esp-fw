@@ -845,6 +845,7 @@ void vdev_stop(struct vdev *vdev)
         dos_file *file = vdev->cur_chan->file;
         if (file != NULL)
             file->close(file);
+        vdev->cur_chan->file = NULL;
         if (i != 15) {
             if (!(vdev->cur_chan->mode & DOS_OPEN_FW))
                 free(vdev->chans[i].buf);

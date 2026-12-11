@@ -60,7 +60,13 @@ static dos_status ser_seek(dos_file *file, size_t pos)
 // Baud 300-921600; data bits 5-8, parity N/E/O, stop bits 1 or 2.
 static bool ser_apply_params(const char *p)
 {
-    esp_err_t res = ESP_OK;
+    // parse everything first: a bad field must not leave the port half set
+    long               baud = 0;
+    int                bits = -1;
+    uart_parity_t      parity = UART_PARITY_DISABLE;
+    uart_stop_bits_t   stop = UART_STOP_BITS_1;
+    enum { FLOW_KEEP, FLOW_HW, FLOW_SW, FLOW_NONE } flow = FLOW_KEEP;
+    esp_err_t          res = ESP_OK;
 
     if (*p == 0)
         return true;
@@ -68,26 +74,28 @@ static bool ser_apply_params(const char *p)
         return false;
 
     char *end;
-    long  baud = strtol(p, &end, 10);
+    baud = strtol(p, &end, 10);
     if (end != p) {
         if (baud < 300 || baud > 921600)
             return false;
-        res |= uart_set_baudrate(UART_NUM, (uint32_t)baud);
         p = end;
+    } else {
+        baud = 0;
     }
 
-    if (*p == ',' && isdigit((unsigned char)p[1])) {
-        char bits = p[1], parity = toupper((unsigned char)p[2]), stop = p[3];
-        if (bits < '5' || bits > '8' || (stop != '1' && stop != '2'))
+    if (p[0] == ',' && isdigit((unsigned char)p[1])) {
+        // p[1] is not NUL, so p[2] can be read; p[3] only if p[2] isn't NUL
+        char pc = toupper((unsigned char)p[2]);
+        if (p[1] < '5' || p[1] > '8' || pc == 0 || (p[3] != '1' && p[3] != '2'))
             return false;
-        res |= uart_set_word_length(UART_NUM, (uart_word_length_t)(bits - '5'));
-        res |= uart_set_stop_bits(UART_NUM, stop == '1' ? UART_STOP_BITS_1 : UART_STOP_BITS_2);
-        if (parity == 'N')
-            res |= uart_set_parity(UART_NUM, UART_PARITY_DISABLE);
-        else if (parity == 'E')
-            res |= uart_set_parity(UART_NUM, UART_PARITY_EVEN);
-        else if (parity == 'O')
-            res |= uart_set_parity(UART_NUM, UART_PARITY_ODD);
+        bits = p[1] - '5';
+        stop = p[3] == '1' ? UART_STOP_BITS_1 : UART_STOP_BITS_2;
+        if (pc == 'N')
+            parity = UART_PARITY_DISABLE;
+        else if (pc == 'E')
+            parity = UART_PARITY_EVEN;
+        else if (pc == 'O')
+            parity = UART_PARITY_ODD;
         else
             return false;
         p += 4;
@@ -95,22 +103,42 @@ static bool ser_apply_params(const char *p)
 
     if (*p == ',') {
         p++;
-        if (strcasecmp(p, "HW") == 0) {
-            res |= uart_set_sw_flow_ctrl(UART_NUM, false, 0, 0);
-            // RTS drops at 122 bytes in the 128-byte RX FIFO
-            res |= uart_set_hw_flow_ctrl(UART_NUM, UART_HW_FLOWCTRL_CTS_RTS, 122);
-        } else if (strcasecmp(p, "SW") == 0) {
-            res |= uart_set_hw_flow_ctrl(UART_NUM, UART_HW_FLOWCTRL_DISABLE, 0);
-            // XON below 20 bytes in the RX FIFO, XOFF above 100
-            res |= uart_set_sw_flow_ctrl(UART_NUM, true, 20, 100);
-        } else if (strcasecmp(p, "NONE") == 0) {
-            res |= uart_set_hw_flow_ctrl(UART_NUM, UART_HW_FLOWCTRL_DISABLE, 0);
-            res |= uart_set_sw_flow_ctrl(UART_NUM, false, 0, 0);
-        } else {
+        if (strcasecmp(p, "HW") == 0)
+            flow = FLOW_HW;
+        else if (strcasecmp(p, "SW") == 0)
+            flow = FLOW_SW;
+        else if (strcasecmp(p, "NONE") == 0)
+            flow = FLOW_NONE;
+        else
             return false;
-        }
     } else if (*p != 0) {
         return false;
+    }
+
+    if (baud != 0)
+        res |= uart_set_baudrate(UART_NUM, (uint32_t)baud);
+    if (bits >= 0) {
+        res |= uart_set_word_length(UART_NUM, (uart_word_length_t)bits);
+        res |= uart_set_stop_bits(UART_NUM, stop);
+        res |= uart_set_parity(UART_NUM, parity);
+    }
+    switch (flow) {
+    case FLOW_HW:
+        res |= uart_set_sw_flow_ctrl(UART_NUM, false, 0, 0);
+        // RTS drops at 122 bytes in the 128-byte RX FIFO
+        res |= uart_set_hw_flow_ctrl(UART_NUM, UART_HW_FLOWCTRL_CTS_RTS, 122);
+        break;
+    case FLOW_SW:
+        res |= uart_set_hw_flow_ctrl(UART_NUM, UART_HW_FLOWCTRL_DISABLE, 0);
+        // XON below 20 bytes in the RX FIFO, XOFF above 100
+        res |= uart_set_sw_flow_ctrl(UART_NUM, true, 20, 100);
+        break;
+    case FLOW_NONE:
+        res |= uart_set_hw_flow_ctrl(UART_NUM, UART_HW_FLOWCTRL_DISABLE, 0);
+        res |= uart_set_sw_flow_ctrl(UART_NUM, false, 0, 0);
+        break;
+    default:
+        break;
     }
     return res == ESP_OK;
 }

@@ -30,9 +30,11 @@ Local changes:
   leaving it blocked. A failed PnP ID read no longer reuses the previous
   string buffer.
 - Writes and subscriptions that fail to start do not wait for a callback.
-- The device being opened is passed as the GAP callback argument, so a
-  failed connect is reported on it instead of dereferencing NULL; a connect
-  for an unknown device is terminated.
+- The CONNECT event finds the device being opened through a pointer that
+  `esp_ble_hidh_dev_open()` sets and clears under a mutex, so a failed
+  connect is reported on it instead of dereferencing NULL, and an event that
+  arrives after a timeout freed the device does not use it. A connect for an
+  unknown device is terminated.
 - After connecting, `esp_ble_hidh_dev_open()` starts link encryption
   (`ble_gap_security_initiate`) and waits up to 30 s for it, which leaves
   time to type a passkey. HID devices need an encrypted link and NimBLE does

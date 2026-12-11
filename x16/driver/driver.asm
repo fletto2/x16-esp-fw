@@ -824,10 +824,11 @@ chunk	#begin_cs
 +	sta VERA_SPI_DATA
 	phx
 	ldx #40
--	lda VERA_DATA0
+loop	lda VERA_DATA0
+	#wait_busy_or_nop
 	sta VERA_SPI_DATA
 	dex
-	bne -
+	bne loop
 	plx
 	#wait_busy_or_nop
 	#disable_cs
